@@ -6,6 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ThemeDef } from './api'
+import { quotePaths, resolveDropPaths } from './dropPaths'
 import { resolveFontStack } from './fonts'
 
 interface Props {
@@ -380,6 +381,29 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
       onContextMenu={(e) => {
         e.preventDefault()
         onContextMenu(e.clientX, e.clientY)
+      }}
+      // 文件管理器拖文件进终端 → 单引号引用的绝对路径插入命令行（GNOME
+      // Terminal 同款）。dragover 只对 Files 拖拽 preventDefault（HTML5 语义
+      // 里这是「本元素可作落点」的声明，标签重排拖拽 types 不含 Files 不受
+      // 影响）；drop 无条件 preventDefault——dragover 放行后 Chromium 对文件
+      // drop 的默认动作是把整个窗口导航到 file:// 预览，必须拦下
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        const files = e.dataTransfer?.files
+        if (!files || files.length === 0) return
+        const text = quotePaths(resolveDropPaths([...files]))
+        if (!text) return
+        // 与 Ctrl+Shift+V 粘贴同通路（paste → onData → App 广播路由）：
+        // bracketed paste 下 shell 把它当粘贴原样进命令行不执行；注入后
+        // 焦点归位目标终端
+        termRef.current?.paste(text)
+        termRef.current?.focus()
       }}
     >
       <div className="term-mount" ref={ref} />

@@ -1049,6 +1049,87 @@ async function runInputSequence(win: BrowserWindow): Promise<void> {
   }
 }
 
+// ── 文件拖入终端回归（--e2e-drop）：dragover/drop → webUtils 路径解析 →
+// 单引号转义 → term.paste 注入 ──
+// 真实 OS 级拖拽无法合成（XTest 只到 dragover、CDP 无 drop 手势，历次实测
+// 结论），套件经 __e2eDropFiles 派发携带合成 File 的 DragEvent，路径解析
+// 结果按序预置注入（dropPaths.setDropPathOverride）：合成 File 无真实拖拽
+// 元数据，webUtils.getPathForFile 只能返回空串，注入覆盖的仅是「File→路径」
+// 这一段桥接（preload 通道），drop 事件处理、转义、paste 注入、广播路由
+// 全是真实链路。另覆盖非文件拖拽（纯文本 dataTransfer）安全忽略与注入后
+// 焦点归位
+async function runDropSequence(win: BrowserWindow): Promise<void> {
+  const js = <T,>(expr: string): Promise<T> =>
+    win.webContents.executeJavaScript(expr, true) as Promise<T>
+  const json = async <T,>(expr: string): Promise<T> =>
+    JSON.parse(await js<string>(`JSON.stringify(${expr})`))
+  const results: string[] = []
+  const check = (name: string, ok: boolean, extra = ''): void => {
+    results.push(ok ? name : `FAIL:${name}`)
+    console.log(`E2E_DROP ${name} ${ok ? 'ok' : 'FAIL'}${extra ? ' ' + extra : ''}`)
+  }
+  const q = (p: string) => `'${p.replaceAll("'", "'\\''")}'`
+
+  // 0) preload 桥真实可达：合成 File（无拖拽元数据）经 webUtils 解析为空串
+  //    ——真实构建的 app 里直调暴露的 pathForFiles，确认桥已暴露、可调，
+  //    且「空路径即丢弃」的过滤前提成立
+  const bridged = await json<string[]>(
+    'window.api.pathForFiles([new File(["x"], "a.txt")])'
+  )
+  check(
+    'drop-bridge',
+    Array.isArray(bridged) && bridged.length === 1 && bridged[0] === '',
+    JSON.stringify(bridged)
+  )
+
+  // 1) 引用纯函数基准：空格字面化、内嵌单引号按 POSIX '\'' 转义
+  const q1 = await js<string>(`window.__e2eQuotePath(${JSON.stringify('/tmp/a b.txt')})`)
+  check('drop-quote-basic', q1 === q('/tmp/a b.txt'), q1)
+  const q2 = await js<string>(`window.__e2eQuotePath(${JSON.stringify("/tmp/it's.txt")})`)
+  check('drop-quote-escape', q2 === q("/tmp/it's.txt"), q2)
+
+  // 2) 全链：拖两个路径（带空格 + 带单引号）进新建标签，命令行出现转义串
+  await js('window.__e2eStart(1)')
+  await waitUntil(
+    async () => await json<boolean>('window.__e2e && window.__e2e.done && window.__e2e.created >= 1'),
+    60000
+  )
+  const uid = randomUUID().slice(0, 6)
+  const p1 = `/tmp/e2e-drop-${uid}/a b.txt`
+  const p2 = `/tmp/e2e-drop-${uid}/it's.txt`
+  const expected = `${q(p1)} ${q(p2)}`
+  check('drop-dispatch', (await js<boolean>(`window.__e2eDropFiles(1, ${JSON.stringify([p1, p2])})`)) === true)
+  check(
+    'drop-multi',
+    await waitUntil(
+      () => json<boolean>(`window.__e2ePaneHas(1, ${JSON.stringify(expected)})`),
+      6000
+    ),
+    `期望命令行出现 ${expected}`
+  )
+
+  // 3) 非文件拖拽（dataTransfer 仅 text/plain）不注入
+  const txt = `DROPTEXT${uid}`
+  await js(`window.__e2eDropFiles(1, ${JSON.stringify([txt])}, true)`)
+  await delay(500)
+  check(
+    'drop-nonfile-ignored',
+    !(await json<boolean>(`window.__e2ePaneHas(1, ${JSON.stringify(txt)})`)),
+    '纯文本拖拽不应注入终端'
+  )
+
+  // 4) 注入后焦点归位目标终端
+  const st = await json<{ focused: number }>('window.__e2eInputState()')
+  check('drop-focus', st.focused === 1, JSON.stringify(st))
+
+  const allOk = !results.some((r) => r.startsWith('FAIL:'))
+  console.log('E2E_DROP_RESULT ' + JSON.stringify({ ok: allOk, results }))
+  if (argvHas('--e2e-quit')) {
+    await backend.dispose()
+    app.exit(allOk ? 0 : 1)
+  }
+}
+
 // ── 终端查找回归（--e2e-search）：Ctrl+Shift+F 真实快捷键通路（sendInputEvent
 // 可信事件）开合与再聚焦、匹配计数与 Enter/Shift+Enter 跳转、匹配点埋进
 // scrollback 的滚动定位、大小写/正则开关、无匹配文案、Esc 关闭归还焦点（打字
@@ -4146,6 +4227,7 @@ const themesE2E = __E2E__ ? argvHas('--e2e-themes') : false
 const pluginsE2E = __E2E__ ? argvHas('--e2e-plugins') : false
 const codePluginsE2E = __E2E__ ? argvHas('--e2e-code-plugins') : false
 const agentsE2E = __E2E__ ? argvHas('--e2e-agents') : false
+const dropE2E = __E2E__ ? argvHas('--e2e-drop') : false
 const webglE2E = __E2E__ ? argvHas('--e2e-webgl') || argvHas('--e2e-webgl-fallback') : false
 const isolatedRun =
   argvHas('--smoke') ||
@@ -4161,6 +4243,7 @@ const isolatedRun =
   pluginsE2E ||
   codePluginsE2E ||
   agentsE2E ||
+  dropE2E ||
   webglE2E ||
   sessionE2E !== undefined ||
   keepE2E !== undefined
@@ -4549,6 +4632,7 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
           pluginsE2E ||
           codePluginsE2E ||
           agentsE2E ||
+          dropE2E ||
           webglE2E ||
           keepE2E) &&
         mainWindow
@@ -4581,6 +4665,7 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
               else if (pluginsE2E) await runPluginsSequence(win)
               else if (codePluginsE2E) await runCodePluginsSequence(win)
               else if (agentsE2E) await runAgentsSequence(win)
+              else if (dropE2E) await runDropSequence(win)
               else if (webglE2E) await runWebglSequence(win)
               else if (keepE2E === 'seed') await runKeepSeedSequence(win)
               else if (keepE2E === 'open') await runKeepOpenSequence(win)

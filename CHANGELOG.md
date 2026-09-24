@@ -52,6 +52,19 @@ All notable changes to Term Manager are documented in this file.
   local clipboard, no X forwarding). Works with zero tmux configuration; payloads are
   decode-capped at 1 MB per write, the read direction (`?` query) is never answered,
   and a settings toggle (Terminal page, on by default) disables the pathway.
+- **Drag-and-drop file paths**: dropping files from the file manager onto a terminal
+  inserts their absolute paths at the cursor as quoted arguments (GNOME Terminal
+  behavior): each path is single-quoted POSIX-style with embedded quotes escaped
+  (`'\''`), multiple files joined with spaces. The insert rides the terminal's paste
+  path, so under bracketed paste it lands on the command line without executing and
+  broadcast groups receive it like typed input; only file drops are claimed, the
+  tab/sidebar drag reorder is untouched. Paths resolve via `webUtils.getPathForFile`
+  in the preload (the only legal channel since Electron 32 removed `File.path`).
+  Covered by the new `--e2e-drop` suite (7 assertions) — real OS drags cannot be
+  synthesized (XTest stops at dragover, CDP has no drop gesture), so the suite
+  dispatches DragEvents carrying synthetic Files with the File→path bridge
+  pre-seeded, while drop handling, quoting, paste delivery and focus are the real
+  chain.
 
 ### 中文
 
@@ -89,6 +102,15 @@ All notable changes to Term Manager are documented in this file.
   （远端 `vim` / `tmux copy-mode` 的复制直接落到本地剪贴板，无需 X 转发）。
   零 tmux 配置；单次写入解码上限 1MB，读方向（`?` 查询）一律不响应，设置页
   （终端页，默认开）可整体关闭。
+- **拖拽文件填路径**：从文件管理器把文件拖进终端，绝对路径以带引用的参数
+  插入光标处（GNOME Terminal 同款行为）：每个路径按 POSIX 风格单引号包裹、
+  内嵌单引号转义（`'\''`），多文件空格连接。插入走终端粘贴通路，bracketed
+  paste 下落到命令行不执行、广播组像普通输入一样送达；仅认领文件拖放，标签/
+  侧栏的拖拽重排不受影响。路径解析经 preload 的 `webUtils.getPathForFile`
+  （Electron 32 移除 `File.path` 后的唯一合法通道）。回归落在新增
+  `--e2e-drop` 套件（7 断言）——真实 OS 拖拽无法合成（XTest 只到 dragover、
+  CDP 无 drop 手势），套件派发携带合成 File 的 DragEvent 并按序预置
+  File→路径桥接结果，drop 处理、转义、粘贴送达与焦点全走真实链路。
 
 ## 0.3.0 — 2026-09-17
 
