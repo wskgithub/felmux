@@ -60,13 +60,13 @@ All notable changes to Term Manager are documented in this file.
   the AI-Agent, plugins, and permission-prompt areas. Switches keep the native
   checkbox underneath (`data-setting` unchanged), so keyboard behavior and e2e
   contracts are untouched.
-- **Smart session keep on exit**: closing the window no longer parks every terminal
-  on tmux forever. Each tab is checked at exit for a running program or command —
-  tabs whose foreground is just an idle shell prompt (no background jobs, no
-  suspended processes) are killed and fully reclaimed (PTY, shell, and children);
-  only tabs with something actually running survive on the tmux server for the next
-  attach. An all-idle exit terminates the server and clears the record, leaving
-  nothing in the background.
+- **Background terminals** let you move a busy tab and its splits to tmux when
+  closing the tab or window. Idle tabs close immediately. Restore or end jobs from
+  the new-tab menu. Moving jobs to the background on exit prompts once on the
+  next launch. `Ctrl+Shift+Q` closes only foreground terminals.
+- **Scrollback** is configurable from 100 to 1,000,000 lines (default 2,000).
+  Rapid alternate-screen switches now preserve both bottom following and the
+  position of readers browsing earlier output.
 - **Fix**: launching from the file manager right-click menu (`--open-dir` / the agent
   submenu) while a kept session exists no longer hangs on a permanently blank tab.
   Two defects combined: the renderer skipped session restore whenever an external
@@ -169,11 +169,11 @@ All notable changes to Term Manager are documented in this file.
   10、控件 8、紧凑件 6）、随 accent 派生的输入/按钮焦点环、AI-Agent/插件/权限
   弹窗共用一套中性/primary/danger 按钮语言。开关底层仍是原生 checkbox
   （`data-setting` 不变），键盘行为与 e2e 契约不受影响。
-- **退出智能保留会话**：关闭窗口不再把所有终端永久挂在 tmux 上。退出时逐标签
-  检查是否有程序或命令在执行——前台只是空闲 shell 提示符（无后台任务、无挂起
-  作业）的标签立即 kill 并彻底回收（PTY、shell 及其子进程）；只有真正有程序
-  在跑的标签留在 tmux 服务器上等下次附着恢复。全部空闲则服务器一并终结、
-  记录清空，后台零残留。
+- **后台终端**支持在关闭标签或窗口时，把运行中的任务连同分屏移到后台，空闲标签直接关闭。
+  新建标签菜单可恢复或结束后台终端。退出时选择移到后台，下次启动会询问一次是否恢复。
+  `Ctrl+Shift+Q` 只关闭前台终端。
+- **回滚行数**可设为 100 到 1,000,000 行，默认 2,000 行。修复了快速切换备用屏幕时
+  视口跳到顶部或被新输出拉回底部的问题。
 - **修复**：存在在保会话时从文件管理器右键（`--open-dir` / agent 子菜单）冷启动，
   不再卡在永久空白的标签页。此前两个缺陷叠加：渲染层只要有外部目录请求就整体
   跳过会话恢复；且该请求触发的 `new-window` 与附着流程竞态——建进了附着清场时

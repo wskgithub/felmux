@@ -72,6 +72,9 @@ Windows Terminal: category navigation on the left — "Appearance" and "Terminal
   see [Group sidebar](#group-sidebar) below).
 - **Session** (Terminal page): the "keep sessions on exit" toggle (on by default, see
   [Session persistence](#session-persistence) below).
+- **Scrollback** on the Terminal page accepts 100 to 1,000,000 lines and defaults to
+  2,000. The display buffer updates immediately. tmux sets its history capacity when
+  it creates a pane, so the new limit takes full effect in new tabs and splits.
 - **Group broadcast** (Terminal page): the "broadcast input to group" toggle
   (**off by default**, see [Group broadcast](#group-broadcast) below).
 - **OSC 52 clipboard** (Terminal page): the "terminal programs may write the clipboard"
@@ -275,30 +278,24 @@ semantic.
 
 ## Session persistence
 
-Closing the window keeps the tmux sessions alive by default: running jobs (builds, ssh,
-training) and terminal state survive, and the next launch restores all tabs — including
-pin/group/manual-rename/active-tab state and **screen replay** (`capture-pane -e`
-colored history + cursor repositioning, exact for both shell prompts and full-screen
-apps like vim/htop). Crashes are recoverable the same way: session state is persisted on
-every change (`sessions.json`) and windows are reconciled/adopted on restart.
+With **Keep sessions on exit** enabled (the default), idle tabs close immediately.
+If a job is running, you can move the tab to the background, end it, or cancel.
+All split panes in a tab move together.
 
-What survives is decided **per tab**: on exit each terminal is checked for a running
-program or command. A tab whose foreground is just the shell prompt — with no background
-jobs or suspended processes — is considered idle and killed on the spot (kill-window
-reclaims the PTY, the shell, and its children). Only tabs with something actually
-running (vim/ssh/a training script, or a shell holding background jobs) stay on the
-tmux server for the next attach. When every tab is idle the tmux server itself is
-terminated and the record cleared — nothing is left running in the background.
+- When closing the window, choose **Move to background** to close idle tabs and
+  leave running jobs on tmux. The next launch asks once whether to restore them.
+  Deferring restoration leaves the jobs running in the background.
+- Choose **Close idle tabs only** to keep the window open. **Close all** and
+  `Ctrl+Shift+Q` end all foreground terminals and quit. Terminals already in the
+  background survive both actions, even if you turn off session persistence.
+- Open **Background terminals** from the new-tab menu to see commands and working
+  directories, restore or end individual terminals, or restore them all. Restored
+  tabs retain their splits, groups, pins and custom names. Screen contents replay
+  and the terminals remain interactive.
 
-- The settings page (Terminal → Session) can turn this off to return to
-  "exit terminates everything" (no idle/busy distinction)
-- `Ctrl+Shift+Q` explicitly terminates all sessions and exits at any time
-- Restored terminals remain fully interactive (not a read-only snapshot); tabs whose
-  shell had already exited are not restored
-- Cold-starting from the file manager right-click menu (`--open-dir` / the agent
-  submenu) restores the kept session first and then opens the requested directory
-  tab — external directory requests no longer skip restore, nor do they race the
-  attach flow
+The app saves session metadata in `sessions.json` so it can reconnect to surviving
+tmux windows after a crash. Launching from the file manager with `--open-dir` or
+the agent submenu handles session restoration before opening the requested directory.
 
 ## Group broadcast
 
@@ -355,7 +352,7 @@ and hand focus back to the terminal. Four command families:
 - **Grouping & broadcast**: add to a new group, leave the group, broadcast toggle
   (gated by the master settings switch; the enabling action is shown in warning color)
 - **App-level**: sidebar toggle, settings page, theme switching (current theme grayed
-  out and marked), quit and terminate all sessions (warning color)
+  out and marked), close all foreground terminals and quit (warning color)
 
 Every command maps onto existing app callbacks (no new IPC or data flow);
 context-sensitive entries appear and flip with state (e.g. "leave group" only exists
@@ -637,6 +634,16 @@ sudo dnf remove term-manager
 
 ## E2E tests
 
+On first launch, the files plugin permission prompt can intercept input and tab
+clicks. To isolate those tests, use a temporary configuration in a dedicated shell.
+`--e2e-files` uses its own configuration to exercise the permission dialog.
+
+```bash
+export XDG_CONFIG_HOME="$(mktemp -d)"
+mkdir -p "$XDG_CONFIG_HOME/Electron"
+printf '%s\n' '{"version":1,"disabled":["files"]}' > "$XDG_CONFIG_HOME/Electron/plugin-state.json"
+```
+
 ```bash
 # 20-tab end-to-end: batch create → per-tab echo latency → screenshots → keyboard
 # injection → performance summary → auto-quit
@@ -663,6 +670,19 @@ npx electron out/main/index.js --e2e-agents --open-dir=/tmp/e2e-agents-ud --agen
 # high-volume CJK text shows no mojibake, and group broadcast behaves (settings-gated
 # UI, delivery to both group panes but not outsiders, independence restored when off)
 npx electron out/main/index.js --e2e-input --e2e-quit --no-sandbox
+```
+
+```bash
+# Check that alternate-screen switches preserve bottom following and scroll position.
+npx electron out/main/index.js --e2e-scroll --e2e-quit --no-sandbox
+
+# Exercise the background menu, splits and quit choices, then defer restoration
+# and recover the terminal from the list on the following launch.
+npx electron out/main/index.js --e2e-park=ui --e2e-user-data="$(mktemp -d)" --no-sandbox
+U=$(mktemp -d)
+for phase in seed no again; do
+  npx electron out/main/index.js --e2e-park="$phase" --e2e-user-data="$U" --no-sandbox || break
+done
 ```
 
 ```bash
@@ -815,7 +835,7 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs (when a terminal has focus this is intercepted
   by the xterm keyboard hook; when focus is outside terminals a window-level listener is
   the fallback — the Tab family never bubbles once claimed by xterm)
-- `Ctrl+Shift+Q` quit and terminate all sessions (the tmux server and its shells end)
+- `Ctrl+Shift+Q` close all foreground terminals and quit, leaving background terminals running
 - `Ctrl+Shift+B` toggle the group sidebar (works whether focus is in a terminal or not)
 - `Ctrl+Shift+P` toggle the command palette (same; see [Command palette](#command-palette))
 - `Ctrl+Shift+F` terminal buffer search, scrollback included (see
@@ -854,10 +874,8 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
       and exit-pruning regressions)
 - [x] Pinned tabs + tab groups (colored groups in the tab bar: collapse by clicking the
       group head, right-click to rename/recolor/dissolve; pin and group are mutually exclusive)
-- [x] Session persistence: exit keeps only tabs with something running (idle terminals
-      are killed and reclaimed; an all-idle exit terminates the server); relaunch
-      re-attaches and restores tabs/pin/group/rename state plus screen replay
-      (covered by `--e2e-session` and `--e2e-keep`)
+- [x] Session persistence and background terminals with idle tab cleanup, restart
+      recovery and screen replay (covered by `--e2e-session`, `--e2e-keep` and `--e2e-park`)
 - [x] Per-group broadcast input (tab granularity, beyond Terminator; settings toggle
       off by default, broadcast state does not survive restart, covered by `--e2e-input`)
 - [x] electron-builder deb packaging (desktop entry / icons / dependency metadata included)
