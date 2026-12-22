@@ -1,3 +1,4 @@
+import { activePane, inputTargets, ownerTab } from './panes'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import type { SearchAddon } from '@xterm/addon-search'
@@ -66,7 +67,6 @@ import {
   initPluginHost,
   loadCodePlugins,
   onHostChange,
-  permissionDecided,
   setActivePanel,
   type HostSnapshot,
   type PluginPermPrompt,
@@ -127,28 +127,20 @@ export default function App() {
   // Tier 2 待批准的插件网络权限队列（每次弹队首；决策后 pluginHost 补挂帧）
   const [permPrompts, setPermPrompts] = useState<PluginPermPrompt[]>([])
 
-  // 权限批准入队（已在队列的插件不重复弹——refreshProfiles 会反复到达）
-  const enqueuePermPrompts = (prompts: PluginPermPrompt[]) => {
-    if (!prompts.length) return
-    setPermPrompts((q) => [...q, ...prompts.filter((p) => !q.some((x) => x.id === p.id))])
-  }
-  // 决策落盘（允许 = 授权声明的 origin；拒绝 = null）→ pluginHost 补挂帧 → 出队；
-  // 再回流刷新一次（设置页插件卡的权限状态即时更新；对队列无副作用——已决策者
-  // 不会再产生 prompt，enqueue 去重兜底）
   const decidePerm = (allow: boolean) => {
     const p = permPrompts[0]
     if (!p) return
-    // 允许 = 主进程侧当前声明全集（connect origins + fs 档位一起授予）；
-    // 拒绝 = 两维全空。声明以注册表为准，渲染层不回传列表
-    void api.grantPluginPermission(p.id, allow).then(() => {
-      permissionDecided(p.id)
-      setPermPrompts((q) => q.slice(1))
-      refreshProfiles()
-      // 点击按钮决策后焦点留在已卸载的按钮上（落回 body）：归还活跃终端，
-      // 用户决策前的输入节奏不被打断；队列还有下一个弹窗时同样无害——
-      // 弹窗不夺焦点（见 PluginPermissionModal），焦点本就该在终端
-      focusActiveTerm()
-    })
+    void api.grantPluginPermission(p.id, p.requestId, allow)
+      .catch((e) => {
+        console.error('[plugins] permission save failed:', e)
+        setCreateError('插件授权保存失败，请检查配置目录后重试')
+        setPermPrompts([])
+      })
+      .finally(() => {
+        // 过期请求也重扫，始终以最新清单重建弹窗和帧。
+        refreshProfiles()
+        focusActiveTerm()
+      })
   }
   // 标签分组：UI 态由渲染层维护，经 session:sync 上报主进程随会话持久化（跨重启恢复）
   const [groups, setGroups] = useState<TabGroup[]>([])
@@ -224,16 +216,10 @@ export default function App() {
   const unzoomedGeoms = useRef<Record<string, PaneGeom[]>>({})
   const activePanesRef = useRef(activePanes)
   activePanesRef.current = activePanes
-  // pane termId → 所属 tabId（paneGeoms 反查；兜底期 pane 不在表里，回退 tab
-  // 命中判定）。pane 数很小，O(n) 遍历足够
-  const tabOfPane = (id: string): string | undefined => {
-    for (const [tid, list] of Object.entries(paneGeomsRef.current)) {
-      if (list.some((p) => p.id === id)) return tid
-    }
-    return undefined
-  }
-  // tab 的活跃 pane（无记录 = 首 pane）；「当前终端」= 活跃 tab 的活跃 pane
-  const activePaneOf = (tabId: string): string => activePanesRef.current[tabId] ?? tabId
+  const tabOfPane = (id: string) => ownerTab(paneGeomsRef.current, id) ??
+    tabsRef.current.find((t) => t.id === id)?.id
+  const activePaneOf = (tabId: string) =>
+    activePane(tabId, paneGeomsRef.current[tabId], activePanesRef.current[tabId])
   const resolveActiveTermId = (): string => activePaneOf(activeRef.current)
   const groupsRef = useRef<TabGroup[]>([])
   groupsRef.current = groups
@@ -281,6 +267,8 @@ export default function App() {
   useEffect(() => {
     applyUiVars(scheme.ui)
     rememberSchemeVars(dark, scheme)
+    // 等宿主的 CSS 变量生效后再通知插件读取，包含系统深浅切换。
+    emitTmEvent('scheme-changed', { schemeId: scheme.id })
   }, [scheme, dark])
   // xterm 画布不走 CSS：所有已开终端随方案整体换调色板（partial 已在 pickScheme
   // 与内建合并成套，不会出现缺省色打回 xterm 默认的问题）
@@ -313,25 +301,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePanes[activeId], activeId])
 
-  // 会话持久化上报：标签顺序/固定/分组/活跃/改名态变化后 debounce 全量推送主进程
-  //（数据量极小，全量快照比增量补丁简单可靠），主进程与窗口映射对账后落盘
+  // 正常变化合并上报，停泊和退出前立即刷新，避免刚改过的标题或分组丢失。
+  const syncSession = () => {
+    api.syncSession({
+      tabs: tabsRef.current.map((t) => ({ ...t, renamed: renamed.current.has(t.id) })),
+      groups: groupsRef.current,
+      activeId: activeRef.current
+    })
+  }
   useEffect(() => {
     if (!tabs.length) return
-    const timer = setTimeout(() => {
-      api.syncSession({
-        tabs: tabs.map((t) => ({
-          id: t.id,
-          profileId: t.profileId,
-          title: t.title,
-          color: t.color,
-          pinned: t.pinned,
-          groupId: t.groupId,
-          renamed: renamed.current.has(t.id)
-        })),
-        groups: groups.map((g) => ({ ...g })),
-        activeId
-      })
-    }, 300)
+    const timer = setTimeout(syncSession, 300)
     return () => clearTimeout(timer)
   }, [tabs, groups, activeId])
 
@@ -347,9 +327,9 @@ export default function App() {
       getSettings: () => settingsRef.current,
       applySettings,
       openSettings: () => setSettingsOpen(true),
-      writeInput: (id, data) => api.write(id, data),
+      writeInput: (tabId, data) => api.write(activePaneOf(tabId), data),
       pluginFsCall: (id, op, args) => api.pluginFsCall(id, op, args),
-      termCwd: (id) => api.termCwd(id),
+      termCwd: (tabId) => api.termCwd(activePaneOf(tabId)),
       closePluginPanel: () => {
         setPluginPanelOpen(false)
         focusActiveTerm()
@@ -389,7 +369,7 @@ export default function App() {
       setPluginInfos(infos)
       // 带 entry 的插件在此挂沙箱 iframe（Tier 2 隔离宿主）；声明了网络权限
       // 且未决策的进批准队列
-      enqueuePermPrompts(loadCodePlugins(infos))
+      setPermPrompts(loadCodePlugins(infos))
       void api.cliReady().then(async (dirs) => {
         if (!alive) return
         // 会话恢复先于外部目录请求：--open-dir / --agent 冷启动（Nautilus 右键）
@@ -438,11 +418,15 @@ export default function App() {
     })
     const offData = api.onData((id, d) => {
       writeTerm(id, d)
-      dispatchTermData(id, d)
+      dispatchTermData(tabOfPane(id) ?? id, d)
     })
     // pane 布局权威推送（split/resize/pane 死亡塌缩后的 %layout-change 对账）
     const offPanes = api.onPanes((tabId, panes) => {
       setPaneGeoms((prev) => ({ ...prev, [tabId]: panes }))
+      setActivePanes((prev) => {
+        const id = activePane(tabId, panes, prev[tabId])
+        return id === prev[tabId] ? prev : { ...prev, [tabId]: id }
+      })
       // 未 zoom 的几何快照：zoom 态下 paneGeoms 是满铺值（邻接导航判定失效），
       // Ctrl+Alt+方向导航换用快照算目标。zoomed pane 自身的原几何无从恢复，
       // 快照缺失时（恢复即 zoom 的边角）导航静默无动作，退出放大后自然补齐
@@ -453,10 +437,10 @@ export default function App() {
       // 除名（tmux 已销毁该 pane，幸存者拉伸补位）；首 pane（id==tabId）死且
       // window 还有别的 pane → tab 仍在、活跃 pane 迁移；否则 window 级死亡
       // → 现状语义：保留最后一帧画面 + [会话已退出] 标记
-      const tabId = tabOfPane(id) ?? (tabsRef.current.some((t) => t.id === id) ? id : undefined)
+      const tabId = tabOfPane(id)
       if (!tabId) return // tab 已删（closeTab 竞态残留）：静默
       const rest = (paneGeomsRef.current[tabId] ?? []).filter((p) => p.id !== id)
-      if (id !== tabId || rest.length > 0) {
+      if (rest.length > 0) {
         setPaneGeoms((prev) =>
           tabId in prev ? { ...prev, [tabId]: (prev[tabId] ?? []).filter((p) => p.id !== id) } : prev
         )
@@ -468,7 +452,7 @@ export default function App() {
       writeTerm(id, '\r\n\x1b[90m[会话已退出]\x1b[0m\r\n')
       setExited((s) => {
         const next = new Set(s)
-        next.add(id)
+        next.add(tabId)
         return next
       })
     })
@@ -579,7 +563,7 @@ export default function App() {
     const tabId = tabOfPane(id)
     if (!tabId) return
     const rest = (paneGeomsRef.current[tabId] ?? []).filter((p) => p.id !== id)
-    if (id === tabId && rest.length === 0) {
+    if (rest.length === 0) {
       closeTab(tabId)
       return
     }
@@ -647,7 +631,7 @@ export default function App() {
       setPluginInfos(infos)
       // 代码级插件：新出现的挂帧、消失的摘注册物销毁 realm（与 plugins:list
       // 同一节拍）；未决策的网络权限进批准队列
-      enqueuePermPrompts(loadCodePlugins(infos))
+      setPermPrompts(loadCodePlugins(infos))
     })
   }
 
@@ -685,8 +669,6 @@ export default function App() {
     })
     // 代码级插件事件：通告本次变更请求（同步语义，非回包确认）
     if (patch.theme) emitTmEvent('theme-changed', { theme: patch.theme })
-    if (patch.darkTheme) emitTmEvent('scheme-changed', { schemeId: patch.darkTheme })
-    if (patch.lightTheme) emitTmEvent('scheme-changed', { schemeId: patch.lightTheme })
   }
 
   // 声明式插件的面板命令段：动作词汇在此映射到 App 既有回调——launch 走
@@ -740,42 +722,38 @@ export default function App() {
   }
 
   // 从界面拿掉标签，不碰 tmux。先写 ref，避免紧接着的 term:exit 还把已关标签画成「会话已退出」
-  const removeTab = (id: string) => {
-    const idx = tabsRef.current.findIndex((t) => t.id === id)
-    const next = tabsRef.current.filter((t) => t.id !== id)
+  const removeTabs = (ids: string[]) => {
+    if (!ids.length) return
+    const removed = new Set(ids)
+    const before = tabsRef.current
+    const idx = before.findIndex((t) => t.id === activeRef.current)
+    const next = before.filter((t) => !removed.has(t.id))
     tabsRef.current = next
     setTabs(next)
     pruneGroups(next)
-    // 分屏级联：该 tab 的 pane 布局与活跃 pane 记录一并清（各 pane 的 TermView
-    // 随 PaneLayout 卸载自行注销；后端 kill-window 对全部 pane 发 term:exit，
-    // 到达时 tab 已不在，onExit 静默）
-    setPaneGeoms((prev) => {
-      if (!(id in prev)) return prev
-      const next2 = { ...prev }
-      delete next2[id]
-      return next2
-    })
-    delete unzoomedGeoms.current[id]
-    setActivePanes((prev) => {
-      if (!(id in prev)) return prev
-      const next2 = { ...prev }
-      delete next2[id]
-      return next2
-    })
-    setExited((s) => {
-      const n = new Set(s)
-      n.delete(id)
-      return n
-    })
-    if (activeRef.current === id) {
-      setActiveId(next[Math.min(idx, next.length - 1)]?.id ?? '')
+    const omitRemoved = <T,>(prev: Record<string, T>) => {
+      const kept = { ...prev }
+      for (const id of removed) delete kept[id]
+      return kept
     }
-    emitTmEvent('tab-closed', { id })
+    setPaneGeoms(omitRemoved)
+    setActivePanes(omitRemoved)
+    setExited((prev) => new Set([...prev].filter((id) => !removed.has(id))))
+    if (removed.has(activeRef.current)) {
+      const right = before.slice(idx + 1).find((t) => !removed.has(t.id))
+      activeRef.current = right?.id ?? next.at(-1)?.id ?? ''
+      setActiveId(activeRef.current)
+    }
+    for (const id of removed) {
+      delete unzoomedGeoms.current[id]
+      renamed.current.delete(id)
+      emitTmEvent('tab-closed', { id })
+    }
   }
 
   // 直接结束：先摘界面再杀窗口，term:exit 到达时标签已不在
   const killTab = (id: string) => {
-    removeTab(id)
+    removeTabs([id])
     api.kill(id)
   }
 
@@ -800,8 +778,9 @@ export default function App() {
 
   const parkTab = (id: string) => {
     setChoice(null)
+    syncSession()
     void api.parkTab(id).then((ok) => {
-      if (ok) removeTab(id)
+      if (ok) removeTabs([id])
     })
   }
 
@@ -845,7 +824,7 @@ export default function App() {
   // 各 tab 的活跃 pane，手动改名（renamed 按 tabId 记）后任何 pane 都不再覆盖
   const shellTitle = (id: string, title: string) => {
     if (!title) return
-    const tabId = tabOfPane(id) ?? (tabsRef.current.some((t) => t.id === id) ? id : undefined)
+    const tabId = tabOfPane(id)
     if (!tabId || renamed.current.has(tabId)) return
     if (id !== activePaneOf(tabId)) return
     setTabs((ts) => ts.map((t) => (t.id === tabId ? { ...t, title } : t)))
@@ -944,29 +923,23 @@ export default function App() {
   const togglePluginPanel = () => {
     const next = !pluginPanelOpenRef.current
     setPluginPanelOpen(next)
-    if (next) {
-      const target = hostSnap.panels.find((p) => p.pluginId === activePanel)?.pluginId ?? hostSnap.panels[0]?.pluginId
-      if (target) selectPluginPanel(target)
-    } else {
-      focusActiveTerm()
-    }
+    if (!next) focusActiveTerm()
   }
   // 切换可见面板帧（多面板插件共用一个 body 区）：pluginHost 侧同步显隐，
   // 渲染层 state 驱动 header 高亮，焦点随切换进帧
   const selectPluginPanel = (pluginId: string) => {
     setActivePanel_(pluginId)
-    setActivePanel(pluginId)
-    focusPanelFrame(pluginId)
   }
 
-  // 面板清单变化（面板插件装/卸/禁用）时校正激活态：当前激活面板不在列表
-  // 中则回落第一个（pluginHost 侧已顺延帧显隐，这里同步渲染层 state）
+  // 全局快捷键只在初次渲染时绑定，等面板可见且帧已加载再交接焦点。
+  const panelId = hostSnap.panels.find((p) => p.pluginId === activePanel)?.pluginId ??
+    hostSnap.panels[0]?.pluginId
   useEffect(() => {
-    if (hostSnap.panels.length && !hostSnap.panels.some((p) => p.pluginId === activePanel)) {
-      setActivePanel_(hostSnap.panels[0]!.pluginId)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hostSnap.panels])
+    if (!panelId) return
+    setActivePanel_(panelId)
+    setActivePanel(panelId)
+    if (pluginPanelOpen) focusPanelFrame(panelId)
+  }, [pluginPanelOpen, panelId])
 
   // 侧栏树拖拽落点执行（不变量仍由本组件单点维护）：
   // 组头落点 = 入组（固定标签永不入组、同组无意义，静默忽略）；标签行落点 =
@@ -1004,14 +977,11 @@ export default function App() {
   // 键盘输入路由：普通标签直达自己的 pane；广播组内的标签则同段输入发往全组
   //（含自身）。粘贴走 xterm paste → onData，同样被广播——向多机贴同一段命令
   // 正是广播的用途，属用户显式动作
-  const sendInput = (id: string, data: string) => {
-    const ts = tabsRef.current
-    const gid = ts.find((t) => t.id === id)?.groupId
-    if (gid && settingsRef.current.groupBroadcast && broadcastRef.current.has(gid)) {
-      for (const t of ts) if (t.groupId === gid) api.write(t.id, data)
-    } else {
-      api.write(id, data)
-    }
+  const sendInput = (paneId: string, data: string) => {
+    const targets = settingsRef.current.groupBroadcast
+      ? inputTargets(paneId, tabsRef.current, paneGeomsRef.current, activePanesRef.current, broadcastRef.current)
+      : [paneId]
+    for (const target of targets) api.write(target, data)
   }
 
   const renameGroup = (gid: string, name: string) => {
@@ -1361,7 +1331,7 @@ export default function App() {
               tabId={t.id}
               visible={t.id === activeId}
               panes={paneGeoms[t.id] ?? []}
-              activePaneId={activePanes[t.id] ?? t.id}
+              activePaneId={activePaneOf(t.id)}
               fontFamily={settings.fontFamily}
               fontSize={settings.fontSize}
               scrollback={settings.scrollbackLines}
@@ -1455,9 +1425,9 @@ export default function App() {
         }}
       />
       {/* Tier 2 权限批准弹窗：最顶层（面板/菜单/设置页之上），Esc/Enter 快捷决策。
-          key 按插件 id 强制重建——弹窗内的防双击 ref 不跨插件复用 */}
+          key 按声明快照强制重建——弹窗内的防双击 ref 不跨插件复用 */}
       {permPrompts.length > 0 && permPrompts[0] && (
-        <PluginPermissionModal key={permPrompts[0].id} prompt={permPrompts[0]} onDecide={decidePerm} />
+        <PluginPermissionModal key={permPrompts[0].requestId} prompt={permPrompts[0]} onDecide={decidePerm} />
       )}
       {choice?.type === 'tab' && (
         <SessionPrompt
@@ -1475,20 +1445,23 @@ export default function App() {
       {choice?.type === 'quit' && (
         <SessionPrompt
           kind="quit"
-          onCancel={() => setChoice(null)}
+          onCancel={() => {
+            setChoice(null)
+            void api.quitChoice('cancel')
+          }}
           onAll={() => {
             setChoice(null)
+            syncSession()
             void api.quitChoice('all')
           }}
           onPark={() => {
             setChoice(null)
+            syncSession()
             void api.quitChoice('park')
           }}
           onIdle={() => {
             setChoice(null)
-            void api.quitChoice('idle').then((ids) => {
-              for (const id of ids) removeTab(id)
-            })
+            void api.quitChoice('idle').then(removeTabs)
           }}
         />
       )}

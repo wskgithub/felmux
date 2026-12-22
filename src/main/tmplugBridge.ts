@@ -165,6 +165,7 @@ export const BRIDGE_BODY = `
       stat: function (path) { return fsCall('stat', [path]) },
       readText: function (path) { return fsCall('readText', [path]) },
       readBase64: function (path) { return fsCall('readBase64', [path]) },
+      create: function (path) { return fsCall('create', [path]) },
       write: function (path, content) { return fsCall('write', [path, content]) },
       mkdir: function (path) { return fsCall('mkdir', [path]) },
       rename: function (from, to) { return fsCall('rename', [from, to]) },
@@ -208,11 +209,4 @@ export const BRIDGE_BODY = `
     }
   }
 })()
-`
-
-// e2e 标记（仅 __E2E__ 构建由 servePluginBridge 附加，发布构建零痕迹）：
-// 帧内脚本据它挂 window.__e2ePlugin 快照钩子。跨源 iframe 的状态/键位断言
-// 走主进程 WebFrameMain.frames 直接在帧内执行 JS（--e2e-code-plugins 序列的
-// 既有做法），不经 postMessage 协议
-export const BRIDGE_E2E_EXTRA = `;window.__TMPLUG_E2E__ = 1
 `

@@ -60,8 +60,8 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
       <div className="perm-card">
         <div className="perm-title">插件权限请求</div>
         <p className="perm-text">
-          代码插件「<strong>{prompt.name}</strong>」声明了以下权限请求。批准后该插件即获得对应能力；
-          拒绝则插件正常加载，但这些能力不可用：
+          {prompt.builtin ? '内置' : '用户安装的'}插件「<strong>{prompt.name}</strong>」请求以下权限。
+          拒绝后插件仍会加载，但无法使用这些能力。
         </p>
         {prompt.fs.length > 0 && (
           <ul className="perm-hosts">

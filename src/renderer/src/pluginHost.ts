@@ -64,6 +64,8 @@ export interface HostSnapshot {
 
 // 权限批准请求（App 渲染弹窗队列）
 export interface PluginPermPrompt {
+  requestId: string
+  builtin: boolean
   id: string
   name: string
   hosts: string[]
@@ -108,7 +110,7 @@ type TmFrameMsg = TmFrameCall | TmFrameLog
 
 interface FrameEntry {
   id: string
-  version: string
+  frameKey: string
   frame: HTMLIFrameElement
   /** 帧的 origin（`tmplug://<id>`），回执与推送的 targetOrigin */
   origin: string
@@ -124,12 +126,6 @@ let container: HTMLDivElement | null = null
 const pluginMeta = new Map<string, { name: string; version?: string }>()
 // 已挂载的插件 iframe（id → 帧）；版本号记在 entry 里，变更即重建换 realm
 const frames = new Map<string, FrameEntry>()
-// 等待权限决策的插件（id → 建 frame 所需信息）：决策落盘后由
-// permissionDecided() 补挂；插件消失则一并清掉
-const pendingFrames = new Map<
-  string,
-  { entry: string; version: string; panel?: { title: string; icon?: string } }
->()
 // 当前激活的面板插件 id（多面板插件时 body 内只显示一个；首挂面板默认激活，
 // 移除后顺延到剩余面板，无面板则清空）
 let activePanelId: string | null = null
@@ -403,6 +399,7 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
     'fs.stat': (path) => fsPassthrough(id, 'stat', [path]),
     'fs.readText': (path) => fsPassthrough(id, 'readText', [path]),
     'fs.readBase64': (path) => fsPassthrough(id, 'readBase64', [path]),
+    'fs.create': (path) => fsPassthrough(id, 'create', [path]),
     'fs.write': (path, content) => fsPassthrough(id, 'write', [path, content]),
     'fs.mkdir': (path) => fsPassthrough(id, 'mkdir', [path]),
     'fs.rename': (from, to) => fsPassthrough(id, 'rename', [from, to]),
@@ -445,7 +442,7 @@ function fsPassthrough(
   pluginId: string,
   op: string,
   args: unknown[]
-): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
+): Promise<FsCallShape> {
   if (!deps) return Promise.resolve({ ok: false, error: 'host not ready' })
   return deps.pluginFsCall(pluginId, op, args)
 }
@@ -518,7 +515,7 @@ function ensureContainer(): void {
   document.body.appendChild(container)
 }
 
-function createFrame(id: string, entry: string, version: string, panel?: { title: string; icon?: string }): void {
+function createFrame(id: string, entry: string, frameKey: string, panel?: { title: string; icon?: string }): void {
   if (frames.has(id)) return
   const body = panel ? deps?.getPanelBodyEl() ?? null : null
   if (panel) panelDefs.set(id, { title: panel.title, icon: panel.icon })
@@ -539,7 +536,7 @@ function createFrame(id: string, entry: string, version: string, panel?: { title
   else container!.appendChild(frame)
   frames.set(id, {
     id,
-    version,
+    frameKey,
     frame,
     origin: `tmplug://${id}`,
     impls: buildImpls(id),
@@ -584,73 +581,38 @@ export function focusPanelFrame(pluginId: string): void {
   if (f?.panel) f.frame.focus()
 }
 
-/**
- * 消费一次 plugins:list：新出现的 entry 插件挂 iframe，消失的摘除注册物
- * 并销毁 realm；版本号变更 → 重建 iframe 重新执行。声明了网络权限但还没
- * 决策的插件先入挂起队列，返回待批准列表（App 弹窗，决策后调
- * permissionDecided 补挂）。帧加载失败（entry 语法错误等）只影响该插件
- * 自己的声明式贡献不受波及
- */
+// 每次扫描都返回完整的待确认列表。仅挂载当前已决策的帧，来源、版本、
+// 声明变化后必须销毁旧帧和注册物，避免沿用旧 CSP。
 export function loadCodePlugins(infos: PluginInfo[]): PluginPermPrompt[] {
   const prompts: PluginPermPrompt[] = []
   const present = new Set<string>()
   for (const info of infos) {
+    if (info.disabled || !info.entry || !info.requestId) continue
+    const perm = info.permDecision
+    if (perm && !perm.decided) {
+      prompts.push({
+        id: info.id, name: info.name, requestId: info.requestId,
+        builtin: !!info.builtin, hosts: perm.hosts, fs: perm.fs
+      })
+      continue
+    }
     present.add(info.id)
-    // 禁用（管理 UI）：已有帧/挂起一律拆除（语义等价卸载），也不产生权限
-    // 弹窗——重新启用后按正常流程走（未决策会再弹）
-    if (info.disabled) {
-      if (frames.has(info.id)) {
-        removeFrame(info.id)
-        teardown(info.id)
-      }
-      pendingFrames.delete(info.id)
-      continue
-    }
-    if (!info.entry) continue
-    const version = info.version ?? ''
-    // 未决策（首次加载，或管理 UI「重新询问」清除了决策）：不允许存在运行中的
-    // 帧——已挂的先拆（旧帧 CSP 基于已被清除的授权，语义失效），决策落盘后由
-    // permissionDecided 以新 CSP 重建
-    if (info.permDecision && !info.permDecision.decided) {
-      if (frames.has(info.id)) {
-        removeFrame(info.id)
-        teardown(info.id)
-      }
-      pluginMeta.set(info.id, { name: info.name, version: info.version })
-      if (!pendingFrames.has(info.id)) {
-        pendingFrames.set(info.id, { entry: info.entry, version, panel: info.panel })
-        prompts.push({ id: info.id, name: info.name, hosts: info.permDecision.hosts, fs: info.permDecision.fs })
-      }
-      continue
-    }
-    pluginMeta.set(info.id, { name: info.name, version: info.version })
-    // 挂起期间决策被补挂过（或残留）：先清挂起态
-    if (frames.has(info.id) && pendingFrames.has(info.id)) pendingFrames.delete(info.id)
+    const frameKey = JSON.stringify([info.requestId, info.version, info.panel, perm?.denied])
     const existing = frames.get(info.id)
-    if (existing && existing.version === version) continue
+    if (existing?.frameKey === frameKey) continue
     if (existing) {
       removeFrame(info.id)
       teardown(info.id)
     }
-    createFrame(info.id, info.entry, version, info.panel)
+    pluginMeta.set(info.id, { name: info.name, version: info.version })
+    createFrame(info.id, info.entry, frameKey, info.panel)
   }
-  for (const id of [...frames.keys(), ...pendingFrames.keys()]) {
+  for (const id of frames.keys()) {
     if (present.has(id)) continue
-    if (frames.has(id)) {
-      removeFrame(id)
-      teardown(id)
-    }
-    pendingFrames.delete(id)
+    removeFrame(id)
+    teardown(id)
   }
   return prompts
-}
-
-/** 权限批准/拒绝落盘后由 App 调用：补挂等待中的插件帧 */
-export function permissionDecided(id: string): void {
-  const p = pendingFrames.get(id)
-  pendingFrames.delete(id)
-  if (!p || !pluginMeta.has(id)) return
-  createFrame(id, p.entry, p.version, p.panel)
 }
 
 function teardown(pid: string): void {

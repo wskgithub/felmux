@@ -293,9 +293,14 @@ All split panes in a tab move together.
   tabs retain their splits, groups, pins and custom names. Screen contents replay
   and the terminals remain interactive.
 
-The app saves session metadata in `sessions.json` so it can reconnect to surviving
-tmux windows after a crash. Launching from the file manager with `--open-dir` or
+The app replaces `sessions.json` atomically and stores up to 200 UTF-16 code
+units per title. If it cannot save background jobs on exit, it keeps the window
+open for a retry. After a crash it reconnects to the saved tmux session and
+leaves unrelated servers alone. Launching from the file manager with `--open-dir` or
 the agent submenu handles session restoration before opening the requested directory.
+
+Splitting an agent tab starts the same agent using its current configuration and
+the source pane's working directory.
 
 ## Group broadcast
 
@@ -303,7 +308,7 @@ When operating many machines at once (e.g. running the same command across a clu
 a tab group can be set to **synchronize keyboard input** (paste included) across all of
 its terminals: light up the broadcast toggle on the group head (or use the group
 context menu's "Broadcast input to group"), and whatever is typed into any tab of that
-group is delivered to every tab in it. Groups are user-defined logical sets, not tied
+group goes once to the active pane of each tab in the group. Groups are user-defined logical sets, not tied
 to window layout — more flexible than Terminator's split-pane-bound broadcast groups.
 
 Mistakenly broadcasting is expensive (a password or `rm` hitting several machines at
@@ -533,7 +538,8 @@ this path).
 ```
 src/
 ├── main/            # Electron main process
-│   ├── index.ts     # entry, window, IPC, smoke/E2E orchestration
+│   ├── index.ts     # entry, window, IPC
+│   ├── testRunner.ts # isolated smoke and E2E tests
 │   ├── tmux.ts      # tmux Control Mode backend (session hosting / input / output / resize / attach & replay)
 │   ├── profiles.ts  # profile registry (JSON persistence)
 │   ├── settings.ts  # app settings (font/size) + fc-list font enumeration
@@ -543,6 +549,7 @@ src/
 ├── preload/         # contextBridge API
 └── renderer/src/
     ├── App.tsx      # tab state machine + single-point data fan-out + hotkeys + settings state
+    ├── panes.ts     # active pane selection and group input routing
     ├── TabBar.tsx   # rename / drag reorder / profile menu / settings entry
     ├── Sidebar.tsx  # group sidebar tree view (replaces the tab bar when enabled)
     ├── NewTabMenu.tsx # + split button / profile dropdown (shared by tab bar & sidebar)
@@ -634,20 +641,20 @@ sudo dnf remove term-manager
 
 ## E2E tests
 
-On first launch, the files plugin permission prompt can intercept input and tab
-clicks. To isolate those tests, use a temporary configuration in a dedicated shell.
-`--e2e-files` uses its own configuration to exercise the permission dialog.
+Run `npm run build` first. Smoke and E2E runs isolate `HOME`, app configuration
+and `TMUX_TMPDIR` automatically. Only the files and code plugin suites enable the
+files permission prompt. For multi-phase tests, pass the same fresh `mktemp -d`
+directory to each phase via `--e2e-user-data`. The phases share its `.tm-test`
+subdirectory. Release builds omit the test runner.
 
 ```bash
-export XDG_CONFIG_HOME="$(mktemp -d)"
-mkdir -p "$XDG_CONFIG_HOME/Electron"
-printf '%s\n' '{"version":1,"disabled":["files"]}' > "$XDG_CONFIG_HOME/Electron/plugin-state.json"
+npx electron out/main/index.js --e2e-files --e2e-quit --no-sandbox
 ```
 
 ```bash
 # 20-tab end-to-end: batch create → per-tab echo latency → screenshots → keyboard
 # injection → performance summary → auto-quit
-npx electron out/main/index.js --e2e-tabs=20 --e2e-out=/tmp/e2e --e2e-quit --no-sandbox
+npx electron out/main/index.js --e2e-tabs=20 --e2e-out="$(mktemp -d)" --e2e-quit --no-sandbox
 ```
 
 Watch the `E2E_RESULT` log line; screenshots land in `--e2e-out` (boot/tabs5/all-tabs/
@@ -661,7 +668,7 @@ after-typing). Add `--e2e-settings` to also open the settings page and capture
 # hide toggle and custom-agent flow end to end → hot delivery and unresolved-agent
 # fallback. The fixture is a fake agent on a prepended PATH dir; assertions never
 # depend on what is actually installed on the machine
-npx electron out/main/index.js --e2e-agents --open-dir=/tmp/e2e-agents-ud --agent=c-fake --e2e-quit --no-sandbox
+npx electron out/main/index.js --e2e-agents --e2e-quit --no-sandbox
 ```
 
 ```bash
@@ -690,10 +697,10 @@ done
 # an app restart). Phase 1 creates tabs + pin + group + rename + a marker string, then
 # exits keeping the session; phase 2 re-attaches and asserts tabs/pin/group/rename/
 # screen replay/interactivity, then terminates and cleans up.
-U=/tmp/e2e-sess-ud; rm -rf $U; mkdir -p $U
-M=$(npx electron out/main/index.js --e2e-session=phase1 --e2e-user-data=$U --no-sandbox 2>&1 \
+U=$(mktemp -d)
+M=$(npx electron out/main/index.js --e2e-session=phase1 --e2e-user-data="$U" --no-sandbox 2>&1 \
   | grep -oE 'E2E_SESS1_MARKER [A-Za-z0-9_]+' | cut -d' ' -f2)
-npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data=$U --e2e-sess-marker=$M --no-sandbox
+npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data="$U" --e2e-sess-marker=$M --no-sandbox
 ```
 
 ```bash
@@ -705,11 +712,12 @@ npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data=$U --e2e-ses
 # with it, leaving a permanently blank tab). prune covers exit-time reclamation:
 # 3 idle tabs + 1 busy (foreground sleep) → only the busy window survives, pruned
 # tabs flip to "session exited" in the UI, and sessions.json keeps just the busy tab.
-U=/tmp/e2e-keep-ud; rm -rf $U; mkdir -p $U /tmp/e2e-keep-open
-npx electron out/main/index.js --e2e-keep=seed --e2e-user-data=$U --no-sandbox
-npx electron out/main/index.js --e2e-keep=open --e2e-user-data=$U --open-dir=/tmp/e2e-keep-open --no-sandbox
-rm -rf $U; mkdir -p $U
-npx electron out/main/index.js --e2e-keep=prune --e2e-user-data=$U --no-sandbox
+U=$(mktemp -d)
+mkdir "$U/open"
+npx electron out/main/index.js --e2e-keep=seed --e2e-user-data="$U" --no-sandbox
+npx electron out/main/index.js --e2e-keep=open --e2e-user-data="$U" --open-dir="$U/open" --no-sandbox
+U=$(mktemp -d)
+npx electron out/main/index.js --e2e-keep=prune --e2e-user-data="$U" --no-sandbox
 ```
 
 ```bash
@@ -861,11 +869,9 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
       is the user's login shell; ssh remotes are user-defined profiles in profiles.json.
       Availability refreshes at runtime — opening the `+` menu or the command palette
       re-probes PATH and merges in newly installed built-in shells, no restart needed
-- [x] tmux Control Mode backend: UTF-8 (StringDecoder for multi-byte characters across
-      chunks), adaptive sizing, input debounce batching (5 ms/8 KB), process-failure
-      fallback (a missing/killed tmux no longer crashes the main process), cleanup of
-      tmux servers left behind by crashed instances on startup (socket names embed the
-      creator pid for liveness probing)
+- [x] The tmux Control Mode backend handles split UTF-8 sequences, adaptive sizing,
+      input batching (5 ms, 2 KiB chunks) and process failures. Each new server
+      gets a random socket name.
 - [x] Settings page (appearance: font picker / font size, fc-list monospace enumeration,
       applied live + persisted)
 - [x] E2E test infrastructure (smoke + 20-tab benchmark + screenshots + keyboard

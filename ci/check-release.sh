@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# 在独立的 Xvfb 上运行。验证真实分发物的会话保存、单实例投递和测试代码剔除。
+set -euo pipefail
+package=${1:-dist/linux-unpacked}
+node - "$package/resources" <<'JS'
+const fs = require('node:fs')
+const path = require('node:path')
+const asar = require('@electron/asar')
+const root = process.argv[2]
+const archive = path.join(root, 'app.asar')
+function check(file, text) {
+  const match = text.match(/--e2e-|--smoke\b|__e2e\w+|SMOKE_OK|E2E_FAIL/i)
+  if (match) throw new Error(`${file} contains ${match[0]}`)
+}
+for (const name of asar.listPackage(archive)) {
+  if (!name.endsWith('.js')) continue
+  check(name, asar.extractFile(archive, name.slice(1)).toString())
+}
+const files = path.join(root, 'plugins/files/main.js')
+check(files, fs.readFileSync(files, 'utf8'))
+JS
+
+root=$(mktemp -d)
+export HOME="$root" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache"
+export XDG_DATA_HOME="$root/share" TMUX_TMPDIR="$root" SHELL=/bin/bash
+unset TMUX TMUX_PANE
+data="$XDG_CONFIG_HOME/term-manager"
+mkdir -p "$data" "$root/second"
+printf '%s\n' '{"version":1,"disabled":["files"]}' > "$data/plugin-state.json"
+app="$package/term-manager"
+"$app" --no-sandbox --e2e-input --smoke --open-dir="$root" &
+pid=$!
+wait_for_tabs() {
+  for i in {1..100}; do
+    kill -0 "$pid"
+    if [[ -f "$data/sessions.json" ]] &&
+       node -e 'const s=require(process.argv[1]); process.exit(Number(!(s.ownerPid===+process.argv[2] && s.tabs.length===+process.argv[3])))' \
+       "$data/sessions.json" "$pid" "$1"; then return 0; fi
+    sleep 0.1
+  done
+  echo "Unexpected session for $1 tabs" >&2
+  return 1
+}
+wait_for_tabs 1
+timeout 15 "$app" --no-sandbox --e2e-tabs=20 --open-dir="$root/second"
+wait_for_tabs 2
+window=$(xdotool search --onlyvisible --pid "$pid" | head -1)
+xdotool windowfocus --sync "$window" key ctrl+shift+q
+wait "$pid"
+node -e 'if (require(process.argv[1]).tabs.length) process.exit(1)' "$data/sessions.json"
+echo 'Release checks passed'

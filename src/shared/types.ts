@@ -110,6 +110,8 @@ export interface PluginInfo {
   // 创建 tmplug:// 沙箱 iframe（隔离宿主），entry 经查询参数传给合成宿主页。
   // 缺省 = 纯声明式插件（L2）
   entry?: string
+  // 代码插件的来源、入口和权限声明快照，供授权确认和帧重建共用。
+  requestId?: string
   // 面板声明（manifest panel 字段，已校验）：带 entry 的插件可把自己的沙箱帧
   // 挂进应用右侧的可开合面板（缺省挂 0 尺寸隐藏容器——面板是帧的唯一可见
   // 形态，帧本体仍常驻 DOM，开合走 CSS 防 realm 重载）
@@ -120,7 +122,7 @@ export interface PluginInfo {
   builtin?: boolean
   // manifest 声明的权限（已校验）：主进程据此合成逐插件 CSP，渲染层据此弹批准框
   permissions?: PluginPermissions
-  // 权限决策状态（仅带 entry 且声明了 connect 的插件附带）：decided=false 时
+  // 权限决策状态（仅带 entry 且声明了 connect 或 fs 的插件附带）：decided=false 时
   // 渲染层先弹批准框，决策落盘后才挂 iframe（合成的 CSP 取已授权 ∩ 已声明）
   permDecision?: PluginPermDecision
   // 管理 UI 的禁用态（主进程 plugin-state.json 持久化）：禁用 = 声明式贡献清空
@@ -145,7 +147,7 @@ export interface PluginPermissions {
 }
 
 // fs 权限档位：read 涵盖 list/stat/readText/readBase64，write 涵盖
-// write/mkdir/rename/trash。文件管理器类插件需要全盘寻址（跟随终端 cwd），
+// create/write/mkdir/rename/trash/copy/move。文件管理器类插件需要全盘寻址（跟随终端 cwd），
 // 授权粒度是档位而非目录白名单——删除只走回收站（可逆）是对 write 档位的
 // 固定收敛，不提供真删
 export type PluginFsScope = 'read' | 'write'
@@ -280,7 +282,7 @@ export interface FsFindResult {
 }
 
 /** fs 通道的 IPC 形状（永不 reject，错误在 ok:false 里） */
-export type FsCallShape = { ok: true; value: unknown } | { ok: false; error: string }
+export type FsCallShape<T = unknown> = { ok: true; value: T } | { ok: false; error: string }
 
 /** HostSnapshot.panels 条目：面板 header 切换器的展示数据 */
 export interface TmPanelEntry {
@@ -338,6 +340,8 @@ export interface TmScopedApi {
     readText(path: string): Promise<FsTextResult>
     /** 读二进制为 base64（≤8MB 截断；图片预览用） */
     readBase64(path: string): Promise<FsBlobResult>
+    /** 排他创建空文件，已有同名目录项时拒绝 */
+    create(path: string): Promise<void>
     /** 覆盖/新建文件（内容 ≤1MB；父目录必须已存在） */
     write(path: string, content: string): Promise<void>
     /** 建目录（递归） */
@@ -500,6 +504,7 @@ export type SplitDir = 'h' | 'v'
 // 首个 pane 的 termId 恒等于 tabId（与 term:data/term:exit 通道协议一致）。
 // x/y/left、cols/rows 为 window 内的绝对 cell 坐标（含 1-cell 分隔缝的占位）
 export interface PaneGeom {
+  active?: boolean
   id: string
   x: number
   y: number
@@ -579,4 +584,80 @@ export interface PersistedSession {
   groups: TabGroup[]
   activeId: string
   promptRestore: boolean
+}
+
+// contextBridge 公开接口。两端共用同一份签名。
+export interface Api {
+  listProfiles(): Promise<Profile[]>
+  getSettings(): Promise<AppSettings>
+  setSettings(patch: Partial<AppSettings>): Promise<AppSettings>
+  listFonts(): Promise<string[]>
+  listThemes(): Promise<ThemeDef[]>
+  listPlugins(): Promise<PluginInfo[]>
+  // Tier 2 权限批准落盘（allow=false 表示拒绝；允许 = 主进程侧声明全集）
+  grantPluginPermission(id: string, requestId: string, allow: boolean): Promise<boolean>
+  // 插件 fs 通道（透传给主进程 pluginFs gate）：{ok,value}|{ok,error} 永不 reject
+  pluginFsCall(
+    pluginId: string,
+    op: string,
+    args: unknown[]
+  ): Promise<FsCallShape>
+  // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
+  termCwd(id: string): Promise<string | undefined>
+  // 管理 UI：禁用开关（禁用 = 贡献清空 + 代码帧拆除，plugin-state.json 持久化）
+  setPluginEnabled(id: string, enabled: boolean): Promise<void>
+  // 管理 UI：清除权限决策（「重新询问」），下次扫描重新弹批准框
+  resetPluginPermission(id: string): Promise<void>
+  // 管理 UI：在文件管理器打开插件根目录，返回 {path, error?}
+  openPluginsDir(): Promise<{ path: string; error?: string }>
+  // 管理 UI：插件根目录路径（纯查询，无副作用）
+  pluginsDirPath(): Promise<string>
+  createTerm(profileId: string, cwd?: string): Promise<TermInfo>
+  // AI Agent 列表（每次调用主进程重探）：右键子菜单/设置页数据源
+  listAgents(): Promise<AgentEntry[]>
+  // 新标签启动 agent：cwd 取 dir（外部指名）或 fromTermId 所在 pane 的当前目录。
+  // 只传 id，命令体由主进程注册表解析（term:create 同一安全约定）
+  launchAgent(agentId: string, opts?: { dir?: string; fromTermId?: string }): Promise<TermInfo>
+  cliReady(): Promise<OpenDirRequest[]>
+  restoreSession(): Promise<RestoredSession | null>
+  replayTerm(id: string): Promise<string>
+  syncSession(payload: SessionUiSync): void
+  quitAll(): void
+  // 前台标签是否符合移到后台（有程序在跑，或 shell 还有活子进程）
+  tabBusy(id: string): Promise<boolean>
+  parkTab(id: string): Promise<boolean>
+  listBackground(): Promise<BackgroundTerm[]>
+  unpark(id: string): Promise<UnparkedTab | null>
+  unparkAll(): Promise<UnparkedTab[]>
+  killBackground(id: string): Promise<void>
+  // 启动询问选「暂不恢复」：清掉标记，以后启动不再问
+  dismissRestorePrompt(): Promise<void>
+  // 关程序对话框。idle 返回被关掉的空闲标签 id；all/park 会退出进程
+  quitChoice(choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]>
+  onQuitPrompt(cb: () => void): () => void
+  onOpenDir(cb: (req: OpenDirRequest) => void): () => void
+  write(id: string, data: string): void
+  resize(id: string, cols: number, rows: number): void
+  kill(id: string): void
+  // 分屏：在 fromId pane 旁分出新 pane（同 tab 的 profile），返回新 pane 的 termId
+  splitPane(tabId: string, fromId: string, dir: SplitDir): Promise<string>
+  // 把手拖拽落点：pane 级尺寸（resize-pane，window 总尺寸不变）
+  resizePane(id: string, cols: number, rows: number): void
+  // 同步 tmux 侧 active pane（点击/键盘导航后）
+  selectPane(id: string): void
+  // 窗格放大/还原（resize-pane -Z 的 toggle 语义）
+  zoomPane(id: string): void
+  // 关闭单个 pane（window 里只剩它时降级为关标签）
+  killPane(id: string): void
+  // pane 布局权威推送（%layout-change → list-panes 对账后的几何清单）
+  onPanes(cb: (tabId: string, panes: PaneGeom[]) => void): () => void
+  writeClipboard(text: string): void
+  readClipboard(): Promise<string>
+  // 文件拖入终端：File[] → 绝对路径数组（preload webUtils 通道，无拖拽
+  // 元数据的合成 File 得空串）
+  pathForFiles(files: File[]): string[]
+  // 终端里点击的链接交给系统浏览器（主进程 http/https 白名单）
+  openExternal(url: string): void
+  onData(cb: (id: string, data: string) => void): () => void
+  onExit(cb: (id: string, code: number) => void): () => void
 }

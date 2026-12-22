@@ -69,7 +69,8 @@
         "libatspi2.0-0",
         "libuuid1",
         "libsecret-1-0",
-        "tmux"
+        "tmux",
+        "coreutils"
       ],
       "recommends": [
         "libappindicator3-1",
@@ -92,7 +93,8 @@
         "at-spi2-core",
         "libuuid",
         "libsecret",
-        "tmux"
+        "tmux",
+        "coreutils"
       ],
       "fpm": [
         "build/nautilus-python/term_manager_nautilus.py=/usr/share/nautilus-python/extensions/term_manager_nautilus.py",

@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AgentEntry,
+  Api,
+  FsCallShape,
   AppSettings,
   OpenDirRequest,
   PaneGeom,
@@ -28,15 +30,15 @@ const api = {
   // Tier 2 权限批准：allow=false 拒绝（connect/fs 两维全空）；允许 = 主进程侧
   // 当前声明全集一次授予（声明以注册表为准，渲染层不回传列表）。落盘后由
   // 渲染层重挂插件 iframe（新合成页的 CSP 才含授权）
-  grantPluginPermission: (id: string, allow: boolean): Promise<void> =>
-    ipcRenderer.invoke('plugins:grant-perm', id, allow),
+  grantPluginPermission: (id: string, requestId: string, allow: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('plugins:grant-perm', id, requestId, allow),
   // 插件 fs 通道：渲染层只透传「插件 id + 操作名 + 参数」，权限 gate 与防御
   // 全在主进程 pluginFs（见其文件头）。返回 {ok,value}|{ok,error}，永不 reject
   pluginFsCall: (
     pluginId: string,
     op: string,
     args: unknown[]
-  ): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> =>
+  ): Promise<FsCallShape> =>
     ipcRenderer.invoke('plugins:fs-call', pluginId, op, args),
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
   termCwd: (id: string): Promise<string | undefined> => ipcRenderer.invoke('term:cwd', id),
@@ -126,8 +128,8 @@ const api = {
     ipcRenderer.on('term:exit', handler)
     return () => ipcRenderer.removeListener('term:exit', handler)
   }
-}
+} satisfies Api
 
-export type Api = typeof api
+export type { Api } from '../shared/types'
 
 contextBridge.exposeInMainWorld('api', api)

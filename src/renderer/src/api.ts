@@ -1,23 +1,9 @@
 // 领域类型（Profile/AppSettings/TermInfo/TabGroup）与主进程同源自 src/shared/types，
 // 此处 re-export 供渲染层各组件统一从 './api' 导入
-import type {
-  AgentEntry,
-  AppSettings,
-  OpenDirRequest,
-  PaneGeom,
-  PluginInfo,
-  Profile,
-  BackgroundTerm,
-  RestoredSession,
-  SessionUiSync,
-  SplitDir,
-  TabGroup,
-  TermInfo,
-  ThemeDef,
-  UnparkedTab
-} from '../../shared/types'
+import type { Api, TabGroup } from '../../shared/types'
 
 export type {
+  Api,
   AppSettings,
   Profile,
   TermInfo,
@@ -66,81 +52,6 @@ export function nextGroupColor(groups: TabGroup[]): string {
   return GROUP_COLORS.reduce((best, c) =>
     (counts.get(c) ?? 0) < (counts.get(best) ?? 0) ? c : best
   )
-}
-
-export interface Api {
-  listProfiles(): Promise<Profile[]>
-  getSettings(): Promise<AppSettings>
-  setSettings(patch: Partial<AppSettings>): Promise<AppSettings>
-  listFonts(): Promise<string[]>
-  listThemes(): Promise<ThemeDef[]>
-  listPlugins(): Promise<PluginInfo[]>
-  // Tier 2 权限批准落盘（allow=false 表示拒绝；允许 = 主进程侧声明全集）
-  grantPluginPermission(id: string, allow: boolean): Promise<void>
-  // 插件 fs 通道（透传给主进程 pluginFs gate）：{ok,value}|{ok,error} 永不 reject
-  pluginFsCall(
-    pluginId: string,
-    op: string,
-    args: unknown[]
-  ): Promise<{ ok: true; value: unknown } | { ok: false; error: string }>
-  // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
-  termCwd(id: string): Promise<string | undefined>
-  // 管理 UI：禁用开关（禁用 = 贡献清空 + 代码帧拆除，plugin-state.json 持久化）
-  setPluginEnabled(id: string, enabled: boolean): Promise<void>
-  // 管理 UI：清除权限决策（「重新询问」），下次扫描重新弹批准框
-  resetPluginPermission(id: string): Promise<void>
-  // 管理 UI：在文件管理器打开插件根目录，返回 {path, error?}
-  openPluginsDir(): Promise<{ path: string; error?: string }>
-  // 管理 UI：插件根目录路径（纯查询，无副作用）
-  pluginsDirPath(): Promise<string>
-  createTerm(profileId: string, cwd?: string): Promise<TermInfo>
-  // AI Agent 列表（每次调用主进程重探）：右键子菜单/设置页数据源
-  listAgents(): Promise<AgentEntry[]>
-  // 新标签启动 agent：cwd 取 dir（外部指名）或 fromTermId 所在 pane 的当前目录。
-  // 只传 id，命令体由主进程注册表解析（term:create 同一安全约定）
-  launchAgent(agentId: string, opts?: { dir?: string; fromTermId?: string }): Promise<TermInfo>
-  cliReady(): Promise<OpenDirRequest[]>
-  restoreSession(): Promise<RestoredSession | null>
-  replayTerm(id: string): Promise<string>
-  syncSession(payload: SessionUiSync): void
-  quitAll(): void
-  // 前台标签是否符合移到后台（有程序在跑，或 shell 还有活子进程）
-  tabBusy(id: string): Promise<boolean>
-  parkTab(id: string): Promise<boolean>
-  listBackground(): Promise<BackgroundTerm[]>
-  unpark(id: string): Promise<UnparkedTab | null>
-  unparkAll(): Promise<UnparkedTab[]>
-  killBackground(id: string): Promise<void>
-  // 启动询问选「暂不恢复」：清掉标记，以后启动不再问
-  dismissRestorePrompt(): Promise<void>
-  // 关程序对话框。idle 返回被关掉的空闲标签 id；all/park 会退出进程
-  quitChoice(choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]>
-  onQuitPrompt(cb: () => void): () => void
-  onOpenDir(cb: (req: OpenDirRequest) => void): () => void
-  write(id: string, data: string): void
-  resize(id: string, cols: number, rows: number): void
-  kill(id: string): void
-  // 分屏：在 fromId pane 旁分出新 pane（同 tab 的 profile），返回新 pane 的 termId
-  splitPane(tabId: string, fromId: string, dir: SplitDir): Promise<string>
-  // 把手拖拽落点：pane 级尺寸（resize-pane，window 总尺寸不变）
-  resizePane(id: string, cols: number, rows: number): void
-  // 同步 tmux 侧 active pane（点击/键盘导航后）
-  selectPane(id: string): void
-  // 窗格放大/还原（resize-pane -Z 的 toggle 语义）
-  zoomPane(id: string): void
-  // 关闭单个 pane（window 里只剩它时降级为关标签）
-  killPane(id: string): void
-  // pane 布局权威推送（%layout-change → list-panes 对账后的几何清单）
-  onPanes(cb: (tabId: string, panes: PaneGeom[]) => void): () => void
-  writeClipboard(text: string): void
-  readClipboard(): Promise<string>
-  // 文件拖入终端：File[] → 绝对路径数组（preload webUtils 通道，无拖拽
-  // 元数据的合成 File 得空串）
-  pathForFiles(files: File[]): string[]
-  // 终端里点击的链接交给系统浏览器（主进程 http/https 白名单）
-  openExternal(url: string): void
-  onData(cb: (id: string, data: string) => void): () => void
-  onExit(cb: (id: string, code: number) => void): () => void
 }
 
 export const api: Api = (window as unknown as { api: Api }).api

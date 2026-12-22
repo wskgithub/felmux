@@ -144,7 +144,7 @@ EOF
 - 批准的 origin 进插件帧 CSP 的 `connect-src`。
 
 `fs`（档位：`read` 涵盖 `fs.list` / `fs.stat` / `fs.readText` / `fs.readBase64` /
-`fs.find`；`write` 涵盖 `fs.write` / `fs.mkdir` / `fs.rename` / `fs.trash` /
+`fs.find`；`write` 涵盖 `fs.create` / `fs.write` / `fs.mkdir` / `fs.rename` / `fs.trash` /
 `fs.copy` / `fs.move`）：
 
 - 文件管理器类插件需要全盘寻址（跟随终端 cwd），所以授权粒度是**档位**而非目录白名单；
@@ -153,7 +153,12 @@ EOF
   回退内部删源，对外仍不暴露真删通路）；
 - 声明后首次加载弹批准框（两维权益一起列出）；允许 = 声明全集一次授予，拒绝 =
   零网络**且**零文件访问；
-- 改声明集合（加 `write`、加 origin……）会重新弹——落盘的决策快照两维都记。
+- 决策绑定弹窗显示的插件、来源目录、入口和声明集合。任一项变化时旧点击失效，
+  需要重新确认。升级前的记录缺少来源，首次加载会再询问一次。
+  同 ID 的用户插件不会继承内置插件的授权。
+
+Linux 下不能覆盖目标的移动和改名依赖 GNU coreutils 的 `mv -nT`。
+`fs.create` 与 `fs.write` 都要求父目录已经存在。
 
 两个维度都只对带 `entry` 的插件有意义（纯声明式插件没有代码，无从调用）。
 
@@ -442,7 +447,8 @@ const text = await tm.fs.readText('/path/to/file') // { text, size, truncated }�
 //                                                   行数上限由插件自己控制；前 8KB 含
 //                                                   NUL 判二进制拒绝
 const blob = await tm.fs.readBase64('/img.png')    // { data, size, truncated }：≤8MB（图片预览）
-await tm.fs.write('/path/new.txt', '内容')          // ≤1MB；父目录必须已存在
+await tm.fs.create('/path/new.txt')                // 排他创建空文件，已有同名项则失败
+await tm.fs.write('/path/new.txt', '内容')          // 新建或覆盖，最多 1 MB
 await tm.fs.mkdir('/path/new-dir')                 // 递归
 await tm.fs.rename('/from', '/to')                 // 目标已存在即拒绝
 await tm.fs.trash('/path')                         // 唯一的删除通路——系统回收站

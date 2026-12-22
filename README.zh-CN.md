@@ -271,7 +271,8 @@ iFlow CLI），点击即在**该 pane 的当前工作目录**开新标签启动�
 ```
 src/
 ├── main/            # Electron 主进程
-│   ├── index.ts     # 入口、窗口、IPC、冒烟/E2E 编排
+│   ├── index.ts     # 入口、窗口、IPC
+│   ├── testRunner.ts # 隔离运行冒烟和 E2E 测试
 │   ├── tmux.ts      # tmux Control Mode 后端（会话托管/输入/输出/尺寸/附着恢复/屏幕回放）
 │   ├── profiles.ts  # profile 注册表（JSON 持久化）
 │   ├── settings.ts  # 应用设置（字体/字号）+ fc-list 字体枚举
@@ -281,6 +282,7 @@ src/
 ├── preload/         # contextBridge API
 └── renderer/src/
     ├── App.tsx      # 标签状态机 + 单点数据分发 + 快捷键 + 设置状态
+    ├── panes.ts     # 活动窗格解析和组内广播路由
     ├── TabBar.tsx   # 重命名/拖拽排序/profile 菜单/设置入口
     ├── Sidebar.tsx  # 分组侧栏树视图（开启时取代标签栏）
     ├── NewTabMenu.tsx # ＋分体按钮/profile 下拉（标签栏与侧栏共用）
@@ -367,18 +369,18 @@ sudo dnf remove term-manager
 
 ## E2E 测试
 
-首次启动时，文件面板的权限弹窗会挡住输入和标签页测试。可在测试用的 shell 中
-使用临时配置禁用该插件。`--e2e-files` 会单独创建配置，覆盖真实授权流程。
+先运行 `npm run build`。冒烟和 E2E 运行器会自动隔离 `HOME`、应用配置和
+`TMUX_TMPDIR`。只有文件和代码插件套件启用文件面板的授权弹窗。跨启动测试
+为每组阶段创建独立的 `mktemp -d` 目录，同一组通过 `--e2e-user-data` 共享
+其中的 `.tm-test` 子目录。发布构建不包含这些测试入口。
 
 ```bash
-export XDG_CONFIG_HOME="$(mktemp -d)"
-mkdir -p "$XDG_CONFIG_HOME/Electron"
-printf '%s\n' '{"version":1,"disabled":["files"]}' > "$XDG_CONFIG_HOME/Electron/plugin-state.json"
+npx electron out/main/index.js --e2e-files --e2e-quit --no-sandbox
 ```
 
 ```bash
 # 20 标签端到端：批量创建 → 逐标签回显测延迟 → 截图 → 键盘注入 → 性能汇总 → 自动退出
-npx electron out/main/index.js --e2e-tabs=20 --e2e-out=/tmp/e2e --e2e-quit --no-sandbox
+npx electron out/main/index.js --e2e-tabs=20 --e2e-out="$(mktemp -d)" --e2e-quit --no-sandbox
 ```
 
 结果看 `E2E_RESULT` 日志行；截图落在 `--e2e-out` 目录（boot/tabs5/all-tabs/after-typing 四张）。
@@ -389,7 +391,7 @@ npx electron out/main/index.js --e2e-tabs=20 --e2e-out=/tmp/e2e --e2e-quit --no-
 #（→ 展开、Esc 先收子菜单）→ 点击启动（cwd 取右键 pane 实际目录）→ 设置页隐藏开关/
 # 自定义 agent 全链路 → 热投递与解析失败回退。夹具是 PATH 前插的假 agent（fake-claude），
 # 断言不依赖本机真实装了哪些 agent
-npx electron out/main/index.js --e2e-agents --open-dir=/tmp/e2e-agents-ud --agent=c-fake --e2e-quit --no-sandbox
+npx electron out/main/index.js --e2e-agents --e2e-quit --no-sandbox
 ```
 
 ```bash
@@ -415,10 +417,10 @@ done
 # 会话保持两段回归（隔离 userData，两个进程模拟"重启应用"）：
 # phase1 建标签+固定+建组+改名+打标记串 → 保留退出（detach）；
 # phase2 附着恢复 → 断言标签/固定/分组/改名/屏幕回放/可继续交互 → 终结清场
-U=/tmp/e2e-sess-ud; rm -rf $U; mkdir -p $U
-M=$(npx electron out/main/index.js --e2e-session=phase1 --e2e-user-data=$U --no-sandbox 2>&1 \
+U=$(mktemp -d)
+M=$(npx electron out/main/index.js --e2e-session=phase1 --e2e-user-data="$U" --no-sandbox 2>&1 \
   | grep -oE 'E2E_SESS1_MARKER [A-Za-z0-9_]+' | cut -d' ' -f2)
-npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data=$U --e2e-sess-marker=$M --no-sandbox
+npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data="$U" --e2e-sess-marker=$M --no-sandbox
 ```
 
 ```bash
@@ -426,15 +428,16 @@ npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data=$U --e2e-ses
 # seed 建标签打标记 → 保留退出；open 以 --open-dir=<dir> 冷启动模拟 Nautilus
 # 右键 → 断言恢复标签与目录标签并存、两个标签都可交互（历史 bug：new-window
 # 抢在附着前执行落进副产品 session 被连带销毁，标签永久空白）
-U=/tmp/e2e-keep-ud; rm -rf $U; mkdir -p $U /tmp/e2e-keep-open
-npx electron out/main/index.js --e2e-keep=seed --e2e-user-data=$U --no-sandbox
-npx electron out/main/index.js --e2e-keep=open --e2e-user-data=$U --open-dir=/tmp/e2e-keep-open --no-sandbox
+U=$(mktemp -d)
+mkdir "$U/open"
+npx electron out/main/index.js --e2e-keep=seed --e2e-user-data="$U" --no-sandbox
+npx electron out/main/index.js --e2e-keep=open --e2e-user-data="$U" --open-dir="$U/open" --no-sandbox
 
 # 退出裁剪回归：3 空闲标签 + 1 前台 sleep 的忙碌标签 → pruneIdleWindows
 # 只留忙碌窗口；被裁标签渲染层呈现「会话已退出」态、忙碌标签可交互、
 # 落盘只剩忙碌标签
-U=/tmp/e2e-keep-ud; rm -rf $U; mkdir -p $U
-npx electron out/main/index.js --e2e-keep=prune --e2e-user-data=$U --no-sandbox
+U=$(mktemp -d)
+npx electron out/main/index.js --e2e-keep=prune --e2e-user-data="$U" --no-sandbox
 ```
 
 ```bash
@@ -566,14 +569,18 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 - 打开新建标签菜单里的**后台终端**，可以查看命令和工作目录、逐个恢复或结束，也可以全部恢复。
   恢复时会重建分屏、分组、固定状态和手动标题，回放屏幕内容，并可继续输入。
 
-应用将会话信息写入 `sessions.json`，崩溃后可重新连接仍存活的 tmux 窗口。
+应用以原子替换方式保存 `sessions.json`。标题在存档中最多保留 200 个 UTF-16 代码单元。
+退出时若无法保存后台任务，窗口会保持打开并提示重试。崩溃后，应用按存档重新连接
+仍存活的 tmux 窗口，不主动清理无法确认归属的服务。
 从文件管理器用 `--open-dir` 或 Agent 子菜单启动时，会先处理会话恢复，再打开目标目录。
+
+在 Agent 标签中分屏会按当前配置再次启动同一 Agent，沿用来源窗格的工作目录。
 
 ## 组内广播
 
 对多台机器做同样操作（如集群批量执行命令）时，可让一个分组内的所有终端**同步接收同一段
 键盘输入**（含粘贴）：在组头点亮广播开关（或组右键菜单「广播输入到全组」），之后组内任一
-标签的输入会同时发往全组。分组是用户自定义的逻辑集合，不受窗口布局约束——比 Terminator
+标签的输入会同时发往全组。每个标签只接收一份，目标是各自的活动窗格。分组是用户自定义的逻辑集合，不受窗口布局约束——比 Terminator
 绑定分屏布局的 broadcast group 更灵活。
 
 误广播代价高（密码/删除类命令同时进多台机器），安全设计三重：
@@ -720,8 +727,8 @@ pane 一个不少。
 - [x] 双击重命名（标题覆盖语义）
 - [x] 标签拖拽排序
 - [x] profile 系统：`+` 菜单列出本机 shell 类型（bash / zsh / fish / pwsh / Docker Shell，按 PATH 探测、未安装置灰），默认 profile 为用户登录 shell；ssh 等远程连接由用户在 profiles.json 自定义 profile 实现。可用性支持运行中刷新：打开 `+` 菜单或命令面板时重探 PATH 并补齐新装的内建 shell，无需重启
-- [x] tmux Control Mode 后端：UTF-8（StringDecoder 处理跨 chunk 多字节字符）、自适应尺寸、输入防抖合批（5ms/8KB）、
-      进程异常兜底（tmux 缺失/被杀不再崩主进程）、启动时清理崩溃实例遗留的 tmux 服务器（socket 名内嵌 pid 探活）
+- [x] tmux Control Mode 后端支持 UTF-8 跨块解码、自适应尺寸、输入合批（5 ms，按 2 KiB 分包）
+      和进程异常处理。每次新建服务器使用独立的随机 socket 名。
 - [x] 设置页（外观：字体选择/字号，fc-list 枚举本机等宽字体，即时生效 + 持久化）
 - [x] E2E 测试设施（冒烟 + 20 标签基准 + 截图 + 键盘注入 + 输入回归[含广播路由] + 会话保持两段回归 + 在保会话×外部目录冷启动/退出裁剪回归）
 - [x] 固定标签页 + 标签分组（标签栏内颜色组：组头单击折叠、右键重命名/换色/解散；固定与分组互斥）

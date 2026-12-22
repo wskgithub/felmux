@@ -573,7 +573,7 @@ function showInput(mode, initial) {
 function hideInput() {
   S.mode = null
   elInputLine.classList.remove('show')
-  elList.focus()
+  if (document.hasFocus()) elList.focus()
 }
 
 elInput.addEventListener('input', () => {
@@ -607,19 +607,32 @@ function submitInput() {
       return
     }
     const path = joinPath(S.cwd, name)
-    const p = isDir ? tm.fs.mkdir(path) : tm.fs.write(path, '')
+    const p = isDir ? tm.fs.mkdir(path) : tm.fs.create(path)
     p.then(() => loadDir(S.cwd, { select: name, quiet: true }).then(() => setMsg('已创建 ' + name)))
-      .catch((err) => setMsg('创建失败：' + String((err && err.message) || err), true))
+      .catch((err) => {
+        const reason = String((err && err.message) || err)
+        setMsg(reason === 'EEXIST' ? '已存在同名文件或目录，未覆盖 ' + name : '创建失败：' + reason, true)
+      })
     hideInput()
   } else if (S.mode === 'rename' && v && S.renameFrom) {
     if (v.includes('/')) {
       setMsg('名称不能含 /', true)
       return
     }
-    const to = joinPath(S.cwd, v)
-    tm.fs.rename(S.renameFrom, to)
-      .then(() => loadDir(S.cwd, { select: v, quiet: true }).then(() => setMsg('已改名 ' + baseName(S.renameFrom) + ' → ' + v)))
-      .catch((err) => setMsg('改名失败：' + String((err && err.message) || err), true))
+    // 搜索结果的父目录不一定是当前浏览目录，异步完成前也可能再次改名。
+    const from = S.renameFrom
+    const parent = parentOf(from)
+    const to = joinPath(parent, v)
+    const seq = S.listSeq
+    tm.fs.rename(from, to).then(
+      () => {
+        if (S.selected.delete(from)) S.selected.add(to)
+        if (seq !== S.listSeq) return
+        setMsg('已改名 ' + baseName(from) + ' → ' + v)
+        void loadDir(parent, { select: v, quiet: true })
+      },
+      (err) => setMsg('改名失败：' + String((err && err.message) || err), true)
+    )
     S.renameFrom = null
     hideInput()
   } else if (S.mode === 'goto' && v) {
@@ -1051,7 +1064,7 @@ document.addEventListener('keydown', (ev) => {
     const e = S.filtered[S.sel]
     if (e) {
       S.renameFrom = absOf(e)
-      showInput('rename', e.name)
+      showInput('rename', baseName(S.renameFrom))
     }
   } else if (k === 'x' || k === 'Delete') {
     ev.preventDefault()
@@ -1176,40 +1189,6 @@ async function applyColors() {
 tm.on('scheme-changed', () => {
   void applyColors()
 })
-
-// ── e2e 快照（帧桥应答器存在时才挂：发布构建无 responder，这段永不激活）──
-if (window.__TMPLUG_E2E__) {
-  window.__e2ePlugin = () => ({
-    cwd: S.cwd,
-    sel: S.filtered[S.sel] ? S.filtered[S.sel].name : null,
-    selKind: S.filtered[S.sel] ? S.filtered[S.sel].kind : null,
-    count: S.filtered.length,
-    total: S.entries.length,
-    filter: S.filter,
-    mode: S.mode,
-    follow: S.follow,
-    confirm: S.confirmTrash,
-    preview: S.preview.kind,
-    msg: S.msg,
-    // 批量选择 / 剪贴板 / 排序 / 历史 / 查找视图
-    selN: S.selected.size,
-    visual: S.visual != null,
-    clip: S.clip ? S.clip.mode + ':' + S.clip.paths.length : null,
-    sort: S.sort.by + (S.sort.dirsFirst ? '+d' : ''),
-    histN: S.hist.length,
-    histAt: S.histAt,
-    view: S.findResults ? 'find' : 'dir',
-    findQ: S.findResults ? S.findResults.q : null,
-    names: S.filtered.slice(0, 10).map((e) => e.name),
-    // 布局几何：前三个渲染行的视口 top（严格递增才算行真正铺开）、空态遮罩
-    // 可见性、预览折叠态——纯视觉缺陷状态快照照不见，用几何量守
-    rowTops: [...document.querySelectorAll('#list .row')]
-      .slice(0, 3)
-      .map((r) => Math.round(r.getBoundingClientRect().top)),
-    emptyShown: !elEmpty.hidden,
-    pvFold: S.pvFold
-  })
-}
 
 // ── 启动 ──
 void applyColors()

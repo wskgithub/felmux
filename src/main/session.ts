@@ -1,64 +1,79 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { randomUUID } from 'crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { PersistedSession, SessionTab, TabGroup } from '../shared/types'
 
 export type { PersistedSession, SessionTab, TabGroup } from '../shared/types'
 
 const SESSION_VERSION = 1
-// 校验上限：超过即视为坏数据整条丢弃，防止异常膨胀的配置拖垮启动
-const MAX_TABS = 200
-const MAX_GROUPS = 50
 const TITLE_MAX = 200
 
 function validId(s: unknown): s is string {
   return typeof s === 'string' && s.length > 0 && s.length <= 100
 }
 
-function validTab(t: unknown): t is SessionTab {
-  if (typeof t !== 'object' || t === null) return false
-  const r = t as Record<string, unknown>
-  if (!validId(r.id) || !validId(r.profileId)) return false
-  if (typeof r.title !== 'string' || r.title.length > TITLE_MAX) return false
-  if (!validId(r.windowId)) return false
-  if (r.color !== undefined && typeof r.color !== 'string') return false
-  if (r.pinned !== undefined && typeof r.pinned !== 'boolean') return false
-  if (r.groupId !== undefined && !validId(r.groupId)) return false
-  if (r.renamed !== undefined && typeof r.renamed !== 'boolean') return false
-  return true
+function label(s: unknown, max: number, fallback: string): string {
+  if (typeof s !== 'string' || !s) return fallback
+  return s.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')
 }
 
-function validGroup(g: unknown): g is TabGroup {
-  if (typeof g !== 'object' || g === null) return false
-  const r = g as Record<string, unknown>
-  if (!validId(r.id) || !validId(r.name) || !validId(r.color)) return false
-  if (r.collapsed !== undefined && typeof r.collapsed !== 'boolean') return false
-  return true
-}
-
-function validSession(raw: unknown): raw is PersistedSession {
-  if (typeof raw !== 'object' || raw === null) return false
-  const r = raw as Record<string, unknown>
-  if (r.version !== SESSION_VERSION) return false
-  if (!validId(r.socketName) || !validId(r.sessionName)) return false
-  if (typeof r.ownerPid !== 'number' || !Number.isInteger(r.ownerPid) || r.ownerPid <= 0) return false
-  if (typeof r.activeId !== 'string') return false
-  if (!Array.isArray(r.tabs) || r.tabs.length > MAX_TABS) return false
-  if (!Array.isArray(r.groups) || r.groups.length > MAX_GROUPS) return false
-  // 旧存档没有这两个字段：缺省当「无后台、不用询问」，不要把整份会话判废
-  if (r.background !== undefined && (!Array.isArray(r.background) || r.background.length > MAX_TABS)) {
-    return false
+// 读写走同一套规则。服务器身份必须完整，展示字段和单个坏条目不能阻止
+// 已有任务重新附着。未登记的窗口仍会由后端按实际 tmux 清单收回。
+function normalizeSession(raw: unknown): PersistedSession | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Partial<PersistedSession>
+  if (r.version !== SESSION_VERSION ||
+      !validId(r.socketName) || !/^termmgr-\d+$/.test(r.socketName) ||
+      !validId(r.sessionName) || !/^tmgr-\d+$/.test(r.sessionName) ||
+      typeof r.ownerPid !== 'number' || !Number.isSafeInteger(r.ownerPid) || r.ownerPid <= 0) {
+    return null
   }
-  if (r.promptRestore !== undefined && typeof r.promptRestore !== 'boolean') return false
-  const background = Array.isArray(r.background) ? r.background : []
-  return r.tabs.every(validTab) && background.every(validTab) && r.groups.every(validGroup)
-}
 
-function normalizeSession(raw: PersistedSession): PersistedSession {
+  const groups = new Map<string, TabGroup>()
+  for (const g of Array.isArray(r.groups) ? r.groups : []) {
+    if (!validId(g?.id) || !validId(g.color)) continue
+    groups.set(g.id, {
+      id: g.id, name: label(g.name, 100, '组'), color: g.color, collapsed: g.collapsed === true
+    })
+  }
+  const ids = new Set<string>()
+  const windows = new Set<string>()
+  function collect(list: unknown): SessionTab[] {
+    const out: SessionTab[] = []
+    for (const t of Array.isArray(list) ? list : []) {
+      if (!validId(t?.id) || ids.has(t.id) || !validId(t.windowId) ||
+          !/^@\d+$/.test(t.windowId) || windows.has(t.windowId)) continue
+      ids.add(t.id)
+      windows.add(t.windowId)
+      out.push({
+        id: t.id,
+        windowId: t.windowId,
+        profileId: typeof t.profileId === 'string' && t.profileId && t.profileId.length <= 256
+          ? t.profileId : 'restored',
+        title: label(t.title, TITLE_MAX, '会话'),
+        color: validId(t.color) ? t.color : undefined,
+        pinned: t.pinned === true,
+        groupId: !t.pinned && groups.has(t.groupId) ? t.groupId : undefined,
+        renamed: t.renamed === true
+      })
+    }
+    return out
+  }
+
+  const background = collect(r.background)
+  const tabs = collect(r.tabs)
   return {
-    ...raw,
-    background: raw.background ?? [],
-    promptRestore: raw.promptRestore ?? false
+    version: SESSION_VERSION,
+    socketName: r.socketName,
+    sessionName: r.sessionName,
+    ownerPid: r.ownerPid,
+    savedAt: typeof r.savedAt === 'string' ? r.savedAt : '',
+    groups: [...groups.values()],
+    tabs,
+    background,
+    activeId: tabs.find((t) => t.id === r.activeId)?.id ?? tabs[0]?.id ?? '',
+    promptRestore: background.length > 0 && r.promptRestore === true
   }
 }
 
@@ -81,7 +96,7 @@ function pidAlive(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (e) {
-    // ESRCH = 进程确实死了；EPERM 等其它错误保守当作活着（与 sweepStaleServers 同策略）
+    // ESRCH = 进程确实死了；EPERM 等其它错误保守当作活着
     return (e as NodeJS.ErrnoException).code !== 'ESRCH'
   }
 }
@@ -101,8 +116,8 @@ export class SessionStore {
     try {
       const raw = JSON.parse(readFileSync(this.file, 'utf-8')) as unknown
       if (isClearedTombstone(raw)) return
-      if (!validSession(raw)) throw new Error('unexpected sessions.json structure')
       this.session = normalizeSession(raw)
+      if (!this.session) throw new Error('invalid session identity')
     } catch (e) {
       console.error('[session] bad sessions.json, ignoring:', e)
       this.session = null
@@ -121,44 +136,37 @@ export class SessionStore {
     const s = this.session
     if (!s) return null
     if (pidAlive(s.ownerPid)) return null
-    if (!/^termmgr-\d+$/.test(s.socketName)) return null
     return s
   }
 
   /** 渲染层 UI 态上报后与后端窗口映射 join 落盘；tabs 为空时清空记录。 */
-  update(patch: {
-    socketName: string
-    sessionName: string
-    tabs: SessionTab[]
-    background: SessionTab[]
-    groups: TabGroup[]
-    activeId: string
-    promptRestore: boolean
-  }): void {
-    this.session = {
+  update(patch: Omit<PersistedSession, 'version' | 'ownerPid' | 'savedAt'>): boolean {
+    const next = normalizeSession({
+      ...patch,
       version: SESSION_VERSION,
       ownerPid: process.pid,
-      savedAt: new Date().toISOString(),
-      ...patch
-    }
-    this.save()
+      savedAt: new Date().toISOString()
+    })
+    return !!next && this.save(next)
   }
 
-  clear(): void {
-    this.session = null
-    this.save()
+  clear(): boolean {
+    return this.save(null)
   }
 
-  private save(): void {
+  private save(next: PersistedSession | null): boolean {
+    const tmp = `${this.file}.${randomUUID()}.tmp`
     try {
       mkdirSync(app.getPath('userData'), { recursive: true })
-      if (!this.session) {
-        writeFileSync(this.file, JSON.stringify({ version: SESSION_VERSION, tabs: [] }, null, 2))
-        return
-      }
-      writeFileSync(this.file, JSON.stringify(this.session, null, 2))
+      const data = next ?? { version: SESSION_VERSION, tabs: [] }
+      writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600, flag: 'wx', flush: true })
+      renameSync(tmp, this.file)
+      this.session = next
+      return true
     } catch (e) {
+      try { unlinkSync(tmp) } catch { /* 临时文件可能尚未创建 */ }
       console.error('[session] failed to write sessions.json:', e)
+      return false
     }
   }
 }

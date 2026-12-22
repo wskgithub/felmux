@@ -160,7 +160,7 @@ scopes):
 - approved origins enter the plugin frame CSP's `connect-src`.
 
 `fs` (scopes: `read` covers `fs.list` / `fs.stat` / `fs.readText` / `fs.readBase64` /
-`fs.find`; `write` covers `fs.write` / `fs.mkdir` / `fs.rename` / `fs.trash` / `fs.copy` /
+`fs.find`; `write` covers `fs.create` / `fs.write` / `fs.mkdir` / `fs.rename` / `fs.trash` / `fs.copy` /
 `fs.move`):
 
 - file-manager-style plugins need full-disk addressing (they follow the terminal's cwd),
@@ -171,8 +171,13 @@ scopes):
   cross-device fallback — there is still no exposed delete op);
 - first load after declaring shows the approval dialog (both dimensions listed); allow =
   the whole declared set at once, deny = zero network **and** zero file access;
-- changing the declared set (adding `write`, adding an origin, …) re-prompts — the stored
-  decision snapshots both dimensions.
+- the decision applies to the displayed plugin, its source directory, entry and
+  declared permissions. If any of these changes, the app discards pending clicks
+  and asks again. Upgrading from records without a source requires one new
+  confirmation. A user plugin cannot inherit a bundled plugin's grant.
+
+Linux file moves and renames that must preserve an existing target use GNU
+coreutils `mv -nT`. Both `fs.create` and `fs.write` require an existing parent directory.
 
 Both dimensions are meaningful only for plugins with an `entry` (purely declarative
 plugins have no code to call anything).
@@ -490,7 +495,8 @@ const text = await tm.fs.readText('/path/to/file') // { text, size, truncated }:
 //                                                   lines is your concern; a NUL byte in the
 //                                                   first 8KB rejects as binary
 const blob = await tm.fs.readBase64('/img.png')    // { data, size, truncated }: ≤8MB (image previews)
-await tm.fs.write('/path/new.txt', 'content')      // ≤1MB; the parent directory must exist
+await tm.fs.create('/path/new.txt')                // exclusively create an empty file
+await tm.fs.write('/path/new.txt', 'content')      // creates or overwrites up to 1 MB
 await tm.fs.mkdir('/path/new-dir')                 // recursive
 await tm.fs.rename('/from', '/to')                 // refuses when the target exists
 await tm.fs.trash('/path')                         // the only deletion path — system trash

@@ -1,9 +1,13 @@
 import { shell } from 'electron'
-import { access, cp, lstat, mkdir, readFile, readdir, readlink, rename, rm, stat, writeFile } from 'fs/promises'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
+import { constants } from 'fs'
+import { copyFile, cp, lstat, mkdir, open, readdir, readlink, rename, rm, stat, writeFile } from 'fs/promises'
 import { dirname, resolve } from 'path'
 import type { Stats } from 'fs'
 import type {
   FsBlobResult,
+  FsCallShape,
   FsEntry,
   FsEntryKind,
   FsFindItem,
@@ -21,7 +25,7 @@ import type {
 // 不提供真删。
 //
 // 权限语义：op→档位映射固定（read: list/stat/readText/readBase64/find；
-// write: write/mkdir/rename/trash/copy/move），实授权 = pluginPerms 的已决策 ∩ 当前
+// write: create/write/mkdir/rename/trash/copy/move），实授权 = pluginPerms 的已决策 ∩ 当前
 // manifest 声明（declaredFs），未声明/未决策/被拒一律 error。禁用插件
 // （plugin-state.json）同样拒绝——帧虽已拆除，这里再兜一层。
 
@@ -31,6 +35,7 @@ export type FsOp =
   | 'readText'
   | 'readBase64'
   | 'write'
+  | 'create'
   | 'mkdir'
   | 'rename'
   | 'trash'
@@ -44,6 +49,7 @@ const OP_SCOPE: Record<FsOp, PluginFsScope> = {
   readText: 'read',
   readBase64: 'read',
   write: 'write',
+  create: 'write',
   mkdir: 'write',
   rename: 'write',
   trash: 'write',
@@ -81,7 +87,7 @@ export interface PluginFsDeps {
   effectiveFs(id: string, declared: PluginFsScope[]): PluginFsScope[]
 }
 
-export type FsCallResult<T> = { ok: true; value: T } | { ok: false; error: string }
+export type FsCallResult<T> = FsCallShape<T>
 
 /** 路径防御：必须是字符串、以 / 开头（绝对路径，防 cwd 歧义）、无 NUL、
  *  ≤4096；resolve 消掉 ./ 与 ../ 段后返回（符号链接不解析——文件管理器
@@ -183,38 +189,50 @@ async function statPath(pluginId: string, path: string | null): Promise<FsCallRe
   })
 }
 
+// 限制实际读取量。用同一个句柄取元信息和内容，避免预览排队期间文件被替换。
+async function readPrefix(path: string, limit: number) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
+  try {
+    const st = await file.stat()
+    if (!st.isFile()) throw new Error('not a regular file')
+    // 比上限多读一字节用于判断截断。空文件只分配一字节。
+    const buf = Buffer.allocUnsafe(Math.min(st.size, limit) + 1)
+    let n = 0
+    while (n < buf.length) {
+      const { bytesRead } = await file.read(buf, n, buf.length - n, null)
+      if (!bytesRead) break
+      n += bytesRead
+    }
+    const used = Math.min(n, limit)
+    return { buf: buf.subarray(0, used), size: st.size, truncated: n > used || st.size > used }
+  } finally {
+    await file.close()
+  }
+}
+
 async function readText(pluginId: string, path: string | null): Promise<FsCallResult<FsTextResult>> {
   if (!path) return err('bad path')
   return gated(pluginId, async () => {
-    const st = await stat(path)
-    if (!st.isFile()) throw new Error('not a regular file')
-    const buf = await readFile(path)
-    const sniffEnd = Math.min(buf.length, SNIFF_BYTES)
-    for (let i = 0; i < sniffEnd; i++) {
-      if (buf[i] === 0) throw new Error('binary file (NUL in head)')
-    }
-    const truncated = buf.length > MAX_TEXT_BYTES
-    const text = (truncated ? buf.subarray(0, MAX_TEXT_BYTES) : buf).toString('utf-8')
-    return { text, size: buf.length, truncated } satisfies FsTextResult
+    const { buf, size, truncated } = await readPrefix(path, MAX_TEXT_BYTES)
+    if (buf.subarray(0, SNIFF_BYTES).includes(0)) throw new Error('binary file (NUL in head)')
+    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf, { stream: truncated })
+    return { text, size, truncated }
   })
 }
 
 async function readBlob(pluginId: string, path: string | null): Promise<FsCallResult<FsBlobResult>> {
   if (!path) return err('bad path')
   return gated(pluginId, async () => {
-    const st = await stat(path)
-    if (!st.isFile()) throw new Error('not a regular file')
-    const buf = await readFile(path)
-    const truncated = buf.length > MAX_BLOB_BYTES
-    const data = (truncated ? buf.subarray(0, MAX_BLOB_BYTES) : buf).toString('base64')
-    return { data, size: buf.length, truncated } satisfies FsBlobResult
+    const { buf, size, truncated } = await readPrefix(path, MAX_BLOB_BYTES)
+    return { data: buf.toString('base64'), size, truncated }
   })
 }
 
 async function writeFileGuarded(
   pluginId: string,
   path: string | null,
-  content: unknown
+  content: unknown,
+  exclusive = false
 ): Promise<FsCallResult<null>> {
   if (!path) return err('bad path')
   if (typeof content !== 'string') return err('content must be a string')
@@ -224,7 +242,7 @@ async function writeFileGuarded(
     // 拼错路径悄悄建出整串目录）
     const parent = await stat(dirname(path))
     if (!parent.isDirectory()) throw new Error('parent is not a directory')
-    await writeFile(path, content, 'utf-8')
+    await writeFile(path, content, { encoding: 'utf8', flag: exclusive ? 'wx' : 'w' })
     return null
   })
 }
@@ -244,18 +262,9 @@ async function renameGuarded(
 ): Promise<FsCallResult<null>> {
   if (!from || !to) return err('bad path')
   return gated(pluginId, async () => {
-    // 目标必须不存在（POSIX rename 会静默覆盖，文件管理器语义应显式拒绝
-    // 覆盖——要覆盖得先删目标）；目标父目录必须存在（不隐式建）
-    await access(from)
-    try {
-      await access(to)
-      throw new Error('target exists')
-    } catch (e) {
-      if ((e as { code?: string }).code !== 'ENOENT') throw e
-    }
-    const parent = await stat(dirname(to))
-    if (!parent.isDirectory()) throw new Error('target parent is not a directory')
-    await rename(from, to)
+    const st = await assertCopyShape(from, to)
+    await refuseIfExists(to, false)
+    await renameExclusive(from, to, st)
     return null
   })
 }
@@ -320,11 +329,38 @@ function overwriteArg(raw: unknown): boolean {
 async function refuseIfExists(dst: string, overwrite: boolean): Promise<void> {
   if (overwrite) return
   try {
-    await access(dst)
+    await lstat(dst)
     throw new Error('target exists')
   } catch (e) {
     if ((e as { code?: string }).code !== 'ENOENT') throw e
   }
+}
+
+// Node 的 rename 不能要求 RENAME_NOREPLACE。Linux 下由 coreutils 执行
+// 无覆盖移动，-T 禁止意外移入已有目录。-n 跳过目标也返回 0，需核对源项。
+const execFileAsync = promisify(execFile)
+async function renameExclusive(src: string, dst: string, st: Stats): Promise<void> {
+  if (st.dev !== (await stat(dirname(dst))).dev) {
+    throw Object.assign(new Error('cross-device move'), { code: 'EXDEV' })
+  }
+  await execFileAsync('/usr/bin/mv', ['-nT', '--', src, dst])
+  try {
+    await lstat(src)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw e
+  }
+  throw new Error('target exists')
+}
+
+async function copyChecked(src: string, dst: string, st: Stats, overwrite: boolean): Promise<void> {
+  if (st.isDirectory()) await assertTreeBudget(src)
+  else if (st.size > MAX_COPY_BYTES) throw new Error('copy too large')
+  if (st.isFile() && !overwrite) {
+    await copyFile(src, dst, constants.COPYFILE_EXCL)
+    return
+  }
+  await cp(src, dst, { recursive: true, force: overwrite, errorOnExist: !overwrite, verbatimSymlinks: true })
 }
 
 async function copyGuarded(
@@ -338,9 +374,7 @@ async function copyGuarded(
   return gated(pluginId, async () => {
     const st = await assertCopyShape(src, dst)
     await refuseIfExists(dst, overwrite)
-    if (st.isDirectory()) await assertTreeBudget(src)
-    else if (st.size > MAX_COPY_BYTES) throw new Error('copy too large')
-    await cp(src, dst, { recursive: true, force: overwrite, errorOnExist: !overwrite })
+    await copyChecked(src, dst, st, overwrite)
     return null
   })
 }
@@ -359,15 +393,15 @@ async function moveGuarded(
     try {
       // 同盘：rename 原子完成（POSIX rename 对已存在文件是覆盖语义，上面
       // 已按需拒绝；目录对已存在目录会 ENOTEMPTY 上抛）
-      await rename(src, dst)
+      if (overwrite) await rename(src, dst)
+      else await renameExclusive(src, dst, st)
       return null
     } catch (e) {
       if ((e as { code?: string }).code !== 'EXDEV') throw e
     }
     // 跨盘：复制后删源。删源只发生在「移动」语义内部（用户明确把文件搬走
     // 的动作），不构成对外暴露的真删通路——trash 仍是唯一删除 op
-    await assertTreeBudget(src)
-    await cp(src, dst, { recursive: true, force: overwrite, errorOnExist: !overwrite })
+    await copyChecked(src, dst, st, overwrite)
     await rm(src, { recursive: true, force: true })
     return null
   })
@@ -480,6 +514,8 @@ export async function pluginFsCall(
       return readText(pluginId, checkPath(args[0]))
     case 'readBase64':
       return readBlob(pluginId, checkPath(args[0]))
+    case 'create':
+      return writeFileGuarded(pluginId, checkPath(args[0]), '', true)
     case 'write':
       return writeFileGuarded(pluginId, checkPath(args[0]), args[1])
     case 'mkdir':

@@ -1,5 +1,6 @@
 import { app } from 'electron'
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'fs'
+import { createHash } from 'crypto'
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
 import { join } from 'path'
 import type {
   PluginAction,
@@ -394,6 +395,21 @@ export class PluginRegistry {
         }
         seen.add(plugin.id)
         plugin.builtin = root === this.builtinDir
+        if (plugin.entry) {
+          // 来源不能只看 id，用户目录可以覆盖内置插件。将真实目录纳入快照，
+          // 只把摘要传给渲染层，不暴露插件的绝对路径。
+          let dir: string
+          try {
+            dir = realpathSync(plugin.dir)
+          } catch {
+            continue
+          }
+          const snapshot = [
+            plugin.id, plugin.name, plugin.builtin, dir, plugin.entry,
+            [...(plugin.permissions?.connect ?? [])].sort(), [...plugin.declaredFs].sort()
+          ]
+          plugin.requestId = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
+        }
         found.push(plugin)
       }
     }
@@ -413,6 +429,7 @@ export class PluginRegistry {
         commands: disabled ? [] : p.commands,
         themes: disabled ? [] : p.themes,
         entry: p.entry,
+        requestId: p.requestId,
         ...(p.builtin ? { builtin: true } : {}),
         ...(p.panel ? { panel: { ...p.panel } } : {}),
         ...(disabled ? { disabled: true } : {})
@@ -425,16 +442,15 @@ export class PluginRegistry {
         if (declaredFs.length) info.permissions.fs = [...declaredFs]
         // 决策状态只对带 entry 的插件附带：纯声明式插件没有代码，权限声明无意义；
         // granted 是实授权（∩ 当前声明），denied 是显式拒绝——设置页据此展示
-        const decided = this.perms?.isDecided(p.id, declared, declaredFs) ?? false
+        const d = this.perms?.get(p.id, p.requestId)
         const perm: PluginPermDecision = {
           hosts: declared,
-          granted: decided ? this.perms!.effectiveConnect(p.id, declared) : [],
+          granted: this.effectiveConnect(p.id),
           fs: [...declaredFs],
-          fsGranted: decided ? this.perms!.effectiveFs(p.id, declaredFs) : [],
-          decided
+          fsGranted: this.effectiveFs(p.id),
+          decided: !!d
         }
-        const d = this.perms?.get(p.id)
-        if (decided && d?.denied) perm.denied = true
+        if (d?.denied) perm.denied = true
         info.permDecision = perm
       }
       return info
@@ -468,10 +484,30 @@ export class PluginRegistry {
     return p ? { name: p.name, version: p.version } : undefined
   }
 
-  /** tmplug:// 合成宿主页用：entry 插件声明的 connect 白名单（无 entry/未声明为空） */
-  declaredConnect(id: string): string[] {
-    const p = this.plugins.find((x) => x.id === id)
-    return p?.entry && p.permissions?.connect?.length ? p.permissions.connect : []
+  // 用户点击时再读取一次磁盘，拒绝已失效的弹窗，不能批准用户未看到的新声明。
+  decide(id: string, requestId: string, allow: boolean): boolean {
+    this.refresh()
+    const p = this.plugins.find((p) => p.id === id)
+    if (!this.perms || !p?.entry || !requestId || requestId !== p.requestId ||
+        this.state?.isDisabled(id) || this.perms.get(id, requestId)) return false
+    const hosts = p.permissions?.connect ?? []
+    if (!hosts.length && !p.declaredFs.length) return false
+    this.perms.decide(id, requestId, hosts, p.declaredFs, allow)
+    return true
+  }
+
+  effectiveConnect(id: string): string[] {
+    const p = this.plugins.find((p) => p.id === id)
+    const d = this.perms?.get(id, p?.requestId)
+    if (!p?.entry || this.state?.isDisabled(id) || !d || d.denied) return []
+    return d.connect.filter((o) => p.permissions?.connect?.includes(o))
+  }
+
+  effectiveFs(id: string): PluginFsScope[] {
+    const p = this.plugins.find((p) => p.id === id)
+    const d = this.perms?.get(id, p?.requestId)
+    if (!p?.entry || this.state?.isDisabled(id) || !d || d.denied) return []
+    return d.fs.filter((s) => p.declaredFs.includes(s))
   }
 
   /** fs gate 用：entry 插件声明的 fs 档位（无 entry/未声明为空） */
