@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "description": "Linux 终端管理器：标签页重命名/分组/排序 + 多 profile，类似 Windows Terminal",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -75,12 +75,12 @@
         "libappindicator3-1",
         "python3-nautilus"
       ],
-    "fpm": [
-      "build/nautilus-python/term_manager_nautilus.py=/usr/share/nautilus-python/extensions/term_manager_nautilus.py",
-      "src/shared/agents.json=/usr/share/nautilus-python/extensions/term-manager-agents.json"
-    ]
-  },
-  "rpm": {
+      "fpm": [
+        "build/nautilus-python/term_manager_nautilus.py=/usr/share/nautilus-python/extensions/term_manager_nautilus.py",
+        "src/shared/agents.json=/usr/share/nautilus-python/extensions/term-manager-agents.json"
+      ]
+    },
+    "rpm": {
       "depends": [
         "gtk3",
         "libnotify",
@@ -94,12 +94,12 @@
         "libsecret",
         "tmux"
       ],
-    "fpm": [
-      "build/nautilus-python/term_manager_nautilus.py=/usr/share/nautilus-python/extensions/term_manager_nautilus.py",
-      "src/shared/agents.json=/usr/share/nautilus-python/extensions/term-manager-agents.json"
-    ]
-  }
-},
+      "fpm": [
+        "build/nautilus-python/term_manager_nautilus.py=/usr/share/nautilus-python/extensions/term_manager_nautilus.py",
+        "src/shared/agents.json=/usr/share/nautilus-python/extensions/term-manager-agents.json"
+      ]
+    }
+  },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-search": "^0.15.0",
