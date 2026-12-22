@@ -26,6 +26,7 @@ interface Props {
   onReorder: (from: number, to: number) => void
   onNewTab: (profileId: string) => void
   onOpenSettings: () => void
+  onOpenBackground: () => void
   // ＋菜单打开时重拉 profile 列表（透传给 NewTabMenu）
   onRefreshProfiles: () => void
   // 打开分组侧栏（侧栏开启时隐藏标签栏，按钮承担切回入口）
@@ -67,6 +68,7 @@ export function TabBar(props: Props) {
     onReorder,
     onNewTab,
     onOpenSettings,
+    onOpenBackground,
     onRefreshProfiles,
     onToggleSidebar,
     onTogglePluginPanel,
@@ -299,6 +301,7 @@ export function TabBar(props: Props) {
         defaultProfileId={defaultProfileId}
         onNewTab={onNewTab}
         onOpenSettings={onOpenSettings}
+        onOpenBackground={onOpenBackground}
         onOpenMenu={onRefreshProfiles}
       />
 

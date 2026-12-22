@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type AgentEntry, type AppSettings, type PluginInfo, type Profile, type ThemeDef } from './api'
+import { SCROLLBACK_MAX, SCROLLBACK_MIN } from '../../shared/types'
 import { PluginManager } from './PluginManager'
 import { resolveFontStack } from './fonts'
 import { BotIcon, PackageIcon, PaletteIcon, TerminalIcon } from './ContextMenu'
@@ -146,6 +147,7 @@ export function SettingsPage({
   const [section, setSection] = useState<SectionKey>(initialSection ?? 'appearance')
   const [fonts, setFonts] = useState<string[]>([])
   const [sizeDraft, setSizeDraft] = useState(String(settings.fontSize))
+  const [sbDraft, setSbDraft] = useState(String(settings.scrollbackLines))
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -166,6 +168,10 @@ export function SettingsPage({
   useEffect(() => {
     setSizeDraft(String(settings.fontSize))
   }, [settings.fontSize])
+
+  useEffect(() => {
+    setSbDraft(String(settings.scrollbackLines))
+  }, [settings.scrollbackLines])
 
   useEffect(() => {
     if (initialSection) setSection(initialSection)
@@ -242,6 +248,28 @@ export function SettingsPage({
       : settings.fontSize
     setSizeDraft(String(next))
     if (next !== settings.fontSize) onChange({ fontSize: next })
+  }
+
+  // 回滚行数提交（同 commitSize 手感：Enter/blur 提交、非法回退、钳制到取值域）
+  const commitScrollback = () => {
+    if (!sbDraft.trim()) {
+      setSbDraft(String(settings.scrollbackLines))
+      return
+    }
+    const n = Math.round(Number(sbDraft))
+    const next = Number.isFinite(n)
+      ? Math.min(SCROLLBACK_MAX, Math.max(SCROLLBACK_MIN, n))
+      : settings.scrollbackLines
+    setSbDraft(String(next))
+    if (next !== settings.scrollbackLines) onChange({ scrollbackLines: next })
+  }
+
+  const stepScrollback = (delta: number) => {
+    const next = Math.min(
+      SCROLLBACK_MAX,
+      Math.max(SCROLLBACK_MIN, settings.scrollbackLines + delta)
+    )
+    if (next !== settings.scrollbackLines) onChange({ scrollbackLines: next })
   }
 
   // 手改 settings.json 指定了未安装/未枚举的字体时，保证已存值在下拉里可见而不是空白
@@ -436,6 +464,49 @@ export function SettingsPage({
                 </Row>
                 <Note>设置后点击 + 直接以此新建标签页，+ 旁的箭头仍可选择其他 shell；未设置时 + 打开菜单</Note>
               </Group>
+              <Group title="回滚历史">
+                <Row name="回滚行数" desc={`行（${SCROLLBACK_MIN}–${SCROLLBACK_MAX}，默认 2000）`}>
+                  <div className="stepper">
+                    <button
+                      onClick={() => stepScrollback(-100)}
+                      disabled={settings.scrollbackLines <= SCROLLBACK_MIN}
+                      title="减小"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={SCROLLBACK_MIN}
+                      max={SCROLLBACK_MAX}
+                      step={100}
+                      data-setting="scrollbackLines"
+                      value={sbDraft}
+                      onChange={(e) => setSbDraft(e.target.value)}
+                      onBlur={commitScrollback}
+                      onKeyDown={(e) => {
+                        // Enter 直接提交（同字号输入：提交语义不依赖 input 持有
+                        // 焦点），随后 blur 维持「Enter 后离开输入框」手感
+                        if (e.key === 'Enter') {
+                          commitScrollback()
+                          ;(e.target as HTMLInputElement).blur()
+                        }
+                      }}
+                    />
+                    <button
+                      onClick={() => stepScrollback(100)}
+                      disabled={settings.scrollbackLines >= SCROLLBACK_MAX}
+                      title="增大"
+                    >
+                      +
+                    </button>
+                  </div>
+                </Row>
+                <Note>
+                  单个终端可向上翻看的最大行数，默认 2000。修改对新标签完整生效；已开标签的
+                  tmux 侧历史容量在创建时即固定（tmux 语义），仅当前显示缓冲即时跟随新值。上限越大内存占用越高（历史驻留在
+                  tmux 服务端进程），100 万为刻意设防的上界
+                </Note>
+              </Group>
               <Group title="组内广播">
                 <ToggleRow
                   name="广播输入到全组"
@@ -470,12 +541,15 @@ export function SettingsPage({
               <Group title="会话">
                 <ToggleRow
                   name="退出时保留会话"
-                  desc="关闭窗口后终端与正在运行的任务继续存活，下次启动自动恢复标签、固定/分组与屏幕内容"
+                  desc="关闭正在运行的终端前先询问：移到后台继续跑，或直接结束。空闲终端关闭时直接退出。从新建菜单的「后台终端」可以恢复或结束"
                   input={toggleInput('keepSessionOnExit', settings.keepSessionOnExit, (v) =>
                     onChange({ keepSessionOnExit: v })
                   )}
                 />
-                <Note>关闭后可用 Ctrl+Shift+Q 一次性终结全部会话再退出</Note>
+                <Note>
+                  关掉开关后，新的关闭不再移到后台。已经在后台的终端不会被自动结束。Ctrl+Shift+Q
+                  只关闭前台终端并退出
+                </Note>
               </Group>
             </div>
           </div>

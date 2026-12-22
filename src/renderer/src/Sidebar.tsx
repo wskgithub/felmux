@@ -30,6 +30,7 @@ interface Props {
   onRenameEnd: (id: string) => void
   onNewTab: (profileId: string) => void
   onOpenSettings: () => void
+  onOpenBackground: () => void
   // ＋菜单打开时重拉 profile 列表（透传给 NewTabMenu）
   onRefreshProfiles: () => void
   onToggleSidebar: () => void
@@ -70,6 +71,7 @@ export function Sidebar(props: Props) {
     onRenameEnd,
     onNewTab,
     onOpenSettings,
+    onOpenBackground,
     onRefreshProfiles,
     onToggleSidebar,
     onDrop,
@@ -232,6 +234,7 @@ export function Sidebar(props: Props) {
           defaultProfileId={defaultProfileId}
           onNewTab={onNewTab}
           onOpenSettings={onOpenSettings}
+          onOpenBackground={onOpenBackground}
           onOpenMenu={onRefreshProfiles}
         />
         <button

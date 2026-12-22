@@ -24,6 +24,8 @@ interface Props {
   activePaneId: string
   fontFamily: string
   fontSize: number
+  // 回滚行数（settings.scrollbackLines）：透传给 TermView 作 xterm scrollback
+  scrollback: number
   scheme: ThemeDef
   gpu: boolean
   osc52: boolean
@@ -47,6 +49,7 @@ export function PaneLayout({
   activePaneId,
   fontFamily,
   fontSize,
+  scrollback,
   scheme,
   gpu,
   osc52,
@@ -276,6 +279,7 @@ export function PaneLayout({
                 termId={b.id}
                 fontFamily={fontFamily}
                 fontSize={fontSize}
+                scrollback={scrollback}
                 scheme={scheme}
                 gpu={gpu}
                 osc52={osc52}
@@ -315,6 +319,7 @@ export function PaneLayout({
                   termId={p.id}
                   fontFamily={fontFamily}
                   fontSize={fontSize}
+                  scrollback={scrollback}
                   scheme={scheme}
                   gpu={gpu}
                   osc52={osc52}

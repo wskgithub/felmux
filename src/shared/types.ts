@@ -436,6 +436,11 @@ export interface AppSettings {
   // 的主通路。有 1MB 解码上限防滥用；读方向（'?' 查询）一律不响应，剪贴板
   // 内容不外流。即时生效，不重建已开终端
   osc52Copy: boolean
+  // 单终端回滚历史行数上限，三处同源消费（改值须三处同时生效，见 SCROLLBACK_MAX）：
+  // 1) 渲染层 xterm scrollback（TermView，热应用）
+  // 2) tmux 服务端 history-limit（pane 创建时的真实容量上限，启动/改值时下发全局）
+  // 3) 会话回放 capture-pane 行数（TmuxBackend.takeReplay）
+  scrollbackLines: number
   // 自定义 AI Agent 条目（设置页增删）：id 由渲染层生成（c- 前缀），与内置
   // 注册表合并后进「启动 AI Agent」子菜单；Nautilus 右键子菜单也会读它
   customAgents: CustomAgent[]
@@ -443,11 +448,20 @@ export interface AppSettings {
   hiddenAgents: string[]
 }
 
+// 回滚行数取值域（主进程 sanitize 钳制 + 设置页输入校验共用，共享单源）。
+// 上限 100 万的依据：历史实存在 tmux 服务端进程内存里（后台标签不占渲染层
+// 缓冲），满宽行 KB 级、1M 行即 GB 级；tmux 硬上限是 2^31-1，但把它暴露成
+// 可输入值等于给 OOM 留门。下限 100 保证「基本不留历史」仍可用而不踩
+// history-limit=0 的退化语义
+export const SCROLLBACK_MIN = 100
+export const SCROLLBACK_MAX = 1000000
+
 // 主进程 settings.ts 的兜底值，渲染层 App 也用它做异步加载前的初值
 //（避免终端闪一下默认字体）——两边必须同源
 export const DEFAULT_SETTINGS: AppSettings = {
   fontFamily: '',
   fontSize: 14,
+  scrollbackLines: 2000,
   defaultProfileId: '',
   theme: 'dark',
   darkTheme: 'mocha',
@@ -510,12 +524,29 @@ export interface SessionTab {
   windowId: string
 }
 
+// 后台终端列表的一行：标题来自停泊时的标签，命令与工作目录是打开列表时向 tmux 现查的
+export interface BackgroundTerm {
+  id: string
+  title: string
+  command: string
+  cwd: string
+}
+
+// 把一个后台终端拉回前台：标签本体 + 停泊时记下的改名标记与分组（组可能已不在前台）
+export interface UnparkedTab {
+  tab: TermInfo
+  renamed: boolean
+  group?: TabGroup
+}
+
 // 会话恢复数据（session:restore 一次性返回给渲染层）
 export interface RestoredSession {
   tabs: TermInfo[]
   groups: TabGroup[]
   activeId: string
   renamed: string[]
+  // 上次是「运行中的终端移到后台」后退出：这次启动要先问要不要把后台终端拉回前台
+  promptRestore: boolean
 }
 
 // 渲染层上报的标签 UI 态快照（session:sync，debounce 合并后全量推送）
@@ -534,7 +565,9 @@ export interface SessionUiSync {
 }
 
 // sessions.json：应用退出保留会话后，下次启动按
-// socketName 重连既有 tmux 服务器、按 tabs[].windowId 对账恢复标签列表
+// socketName 重连既有 tmux 服务器、按 tabs[].windowId 对账恢复前台标签。
+// background 是已移到后台的标签（不进标签栏）；promptRestore 只在
+// 「退出时选择把运行中的终端移到后台」之后为 true，用户回答过一次就清掉
 export interface PersistedSession {
   version: 1
   socketName: string
@@ -542,6 +575,8 @@ export interface PersistedSession {
   ownerPid: number
   savedAt: string
   tabs: SessionTab[]
+  background: SessionTab[]
   groups: TabGroup[]
   activeId: string
+  promptRestore: boolean
 }

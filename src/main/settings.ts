@@ -2,7 +2,13 @@ import { app } from 'electron'
 import { execFile } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { DEFAULT_SETTINGS, type AppSettings, type CustomAgent } from '../shared/types'
+import {
+  DEFAULT_SETTINGS,
+  SCROLLBACK_MAX,
+  SCROLLBACK_MIN,
+  type AppSettings,
+  type CustomAgent
+} from '../shared/types'
 
 export type { AppSettings, ThemeOption } from '../shared/types'
 export { DEFAULT_SETTINGS }
@@ -121,6 +127,13 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
   if (raw.fontSize !== undefined) {
     const n = Math.round(Number(raw.fontSize))
     if (Number.isFinite(n)) out.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, n))
+  }
+  // 回滚行数：与 fontSize 同款取整钳制（取值域与依据见 shared 的常量注释）
+  if (raw.scrollbackLines !== undefined) {
+    const n = Math.round(Number(raw.scrollbackLines))
+    if (Number.isFinite(n)) {
+      out.scrollbackLines = Math.min(SCROLLBACK_MAX, Math.max(SCROLLBACK_MIN, n))
+    }
   }
   return out
 }

@@ -8,6 +8,8 @@ interface Props {
   defaultProfileId: string
   onNewTab: (profileId: string) => void
   onOpenSettings: () => void
+  // 打开后台终端列表（开关关掉后入口仍在，用来恢复或结束已经停泊的终端）
+  onOpenBackground: () => void
   // 菜单打开瞬间回调：App 借机重拉 profile 列表（主进程重探 PATH），
   // 运行中安装的 shell 打开菜单即出现/解灰
   onOpenMenu?: () => void
@@ -16,7 +18,14 @@ interface Props {
 /** ＋新建下拉（自 TabBar 平移，标签栏与分组侧栏共用）：
     设置了默认终端时 + 为分体按钮——本体直接创建，箭头才开菜单；
     未设置时 + 仍是菜单开关。菜单含 profile 列表与设置入口 */
-export function NewTabMenu({ profiles, defaultProfileId, onNewTab, onOpenSettings, onOpenMenu }: Props) {
+export function NewTabMenu({
+  profiles,
+  defaultProfileId,
+  onNewTab,
+  onOpenSettings,
+  onOpenBackground,
+  onOpenMenu
+}: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   // 打开回调经 ref 取最新闭包，不进 effect 依赖（避免每次渲染重挂监听）
   const onOpenMenuRef = useRef(onOpenMenu)
@@ -99,6 +108,18 @@ export function NewTabMenu({ profiles, defaultProfileId, onNewTab, onOpenSetting
             </div>
           ))}
           {profiles.length === 0 && <div className="menu-item muted">加载中…</div>}
+          <div className="menu-sep" />
+          <div
+            className="menu-item"
+            data-key="background-terms"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setMenuOpen(false)
+              onOpenBackground()
+            }}
+          >
+            后台终端
+          </div>
           <div className="menu-sep" />
           <div
             className="menu-item menu-settings"

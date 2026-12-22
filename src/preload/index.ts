@@ -6,11 +6,13 @@ import type {
   PaneGeom,
   PluginInfo,
   Profile,
+  BackgroundTerm,
   RestoredSession,
   SessionUiSync,
   SplitDir,
   TermInfo,
-  ThemeDef
+  ThemeDef,
+  UnparkedTab
 } from '../shared/types'
 
 export type { RestoredSession, SessionUiSync } from '../shared/types'
@@ -64,6 +66,20 @@ const api = {
   replayTerm: (id: string): Promise<string> => ipcRenderer.invoke('session:replay', id),
   syncSession: (payload: SessionUiSync): void => ipcRenderer.send('session:sync', payload),
   quitAll: (): void => ipcRenderer.send('session:quit-all'),
+  tabBusy: (id: string): Promise<boolean> => ipcRenderer.invoke('session:tab-busy', id),
+  parkTab: (id: string): Promise<boolean> => ipcRenderer.invoke('session:park', id),
+  listBackground: (): Promise<BackgroundTerm[]> => ipcRenderer.invoke('session:background'),
+  unpark: (id: string): Promise<UnparkedTab | null> => ipcRenderer.invoke('session:unpark', id),
+  unparkAll: (): Promise<UnparkedTab[]> => ipcRenderer.invoke('session:unpark-all'),
+  killBackground: (id: string): Promise<void> => ipcRenderer.invoke('session:kill-background', id),
+  dismissRestorePrompt: (): Promise<void> => ipcRenderer.invoke('session:dismiss-prompt'),
+  quitChoice: (choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]> =>
+    ipcRenderer.invoke('session:quit-choice', choice),
+  onQuitPrompt: (cb: () => void): (() => void) => {
+    const handler = (): void => cb()
+    ipcRenderer.on('session:quit-prompt', handler)
+    return () => ipcRenderer.removeListener('session:quit-prompt', handler)
+  },
   onOpenDir: (cb: (req: OpenDirRequest) => void): (() => void) => {
     const handler = (_e: Electron.IpcRendererEvent, req: OpenDirRequest): void => cb(req)
     ipcRenderer.on('cli:open-dir', handler)

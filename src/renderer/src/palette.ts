@@ -207,7 +207,7 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
     })),
     {
       key: 'quit',
-      label: '退出并终结全部会话',
+      label: '关闭全部前台终端并退出',
       hint: 'Ctrl+Shift+Q',
       keywords: 'quit exit',
       danger: true,

@@ -5,7 +5,16 @@ import os from 'os'
 import { basename, join } from 'path'
 import { StringDecoder } from 'string_decoder'
 import type { Profile } from './profiles'
-import type { PaneGeom, PersistedSession, SplitDir, TermInfo } from '../shared/types'
+import type {
+  BackgroundTerm,
+  PaneGeom,
+  PersistedSession,
+  SessionTab,
+  SplitDir,
+  TabGroup,
+  TermInfo,
+  UnparkedTab
+} from '../shared/types'
 
 export type { TermInfo } from '../shared/types'
 
@@ -14,6 +23,15 @@ interface Tab {
   info: TermInfo
   window: string // @N
   alive: boolean
+}
+
+// 移到后台的标签：tmux window 继续活着，但不在前台 tabs 里（windowIds 不含它，
+// 标签栏看不见）。分组快照单独留下，前台把组剪掉之后恢复仍能把组带回来
+interface Parked {
+  info: TermInfo
+  window: string
+  renamed: boolean
+  group?: TabGroup
 }
 
 // pane 级记录：termId → 所属 tab 与 tmux pane。首个 pane 的 termId 恒等于
@@ -70,8 +88,8 @@ const FLUSH_CHUNK = 8 * 1024
 const RESIZE_DEBOUNCE_MS = 120
 // %layout-change 合并对账的防抖：拖拽与连锁重排会连发事件
 const PANE_SYNC_DEBOUNCE_MS = 150
-// 会话回放取的历史行数：对齐渲染层 xterm scrollback
-const REPLAY_LINES = 2000
+// 会话回放取的历史行数不再用常量：对齐渲染层 xterm scrollback（设置项
+// scrollbackLines），经构造注入的 getter 实时读取（takeReplay 调用时刻的值）
 // 附着时等待目标 session 出现的轮询上限
 const ATTACH_TIMEOUT_MS = 4000
 
@@ -159,6 +177,9 @@ export function sweepStaleServers(keepSocket?: string): void {
 export class TmuxBackend {
   private proc: ChildProcessWithoutNullStreams | null = null
   private tabs = new Map<string, Tab>()
+  // 后台标签。pane 映射仍留着（恢复时首 pane 的 termId 必须还是 tabId），
+  // 输出在 emitOutput 里直接丢掉，拉回前台时用 capture-pane 回放
+  private parked = new Map<string, Parked>()
   // %N → termId；paneRecords 是反向全表（termId → {tabId, pane}）
   private paneToTerm = new Map<string, string>()
   private paneRecords = new Map<string, PaneRec>()
@@ -207,7 +228,12 @@ export class TmuxBackend {
   // 连带销毁（Nautilus --open-dir 冷启动 + 在保会话时必现，标签永久空白）
   private starting: Promise<TermInfo[]> | null = null
 
-  constructor(private emit: (channel: string, ...args: unknown[]) => void) {}
+  constructor(
+    private emit: (channel: string, ...args: unknown[]) => void,
+    /** 当前生效的回滚行数（settings.scrollbackLines）：takeReplay 抓取行数与
+        history-limit 下发的单一来源，由 index.ts 注入 settingsStore getter */
+    private getScrollback: () => number
+  ) {}
 
   /**
    * 启动后端。传入 attach（上次会话的持久化记录）时尝试附着既有服务器并恢复
@@ -230,14 +256,34 @@ export class TmuxBackend {
   private async doStart(attach?: PersistedSession): Promise<TermInfo[]> {
     if (attach) {
       try {
-        return await this.startAttach(attach)
+        const restored = await this.startAttach(attach)
+        await this.applyScrollback()
+        return restored
       } catch (e) {
         console.error('[tmux] attach failed, falling back to fresh start:', e)
         await this.stopClient()
       }
     }
     await this.startFresh()
+    await this.applyScrollback()
     return []
+  }
+
+  /**
+   * 把回滚行数下发为 tmux 全局 pane 选项（set-option -gp history-limit）。
+   * 隔离 socket 实测的语义边界：
+   * - 只对「此后创建」的 pane 生效——tmux 的 pane 历史容量冻结在创建时刻，
+   *   事后 set-option -p 只改选项表、网格不跟（既有 pane 保持旧上限，设置页
+   *   文案已说明「仅新标签生效」）
+   * - 必须等会话存在后经控制通道下发：一次性 client 预设全局再退出时，零会话
+   *   服务器随之退场、全局选项丢失
+   * - fresh 启动的自动窗口 pane 拿到的是 tmux 默认 2000，但它在首个真实标签
+   *   建成后即被 kill（见 create()），只存活几秒、无用户历史，不作处理
+   */
+  async applyScrollback(): Promise<void> {
+    const n = Math.round(this.getScrollback())
+    if (!Number.isFinite(n) || n <= 0) return
+    await this.send(`set-option -gp history-limit ${n}`)
   }
 
   /** tmux 私有 socket 目录（spawn 只传 -L 名，路径规则与 tmux/sweep 一致）。
@@ -406,6 +452,14 @@ export class TmuxBackend {
       this.adopt(info, w.pane, saved.windowId)
       restored.push(info)
     }
+    // 后台标签不进恢复列表：进程还在，等用户从列表拉回，或启动询问里选择恢复
+    for (const saved of a.background ?? []) {
+      if (hit.has(saved.windowId)) continue
+      const w = live.get(saved.windowId)
+      if (!w) continue
+      hit.add(saved.windowId)
+      this.adoptParked(saved, w.pane, saved.windowId, a.groups)
+    }
     for (const [win, w] of live) {
       if (hit.has(win)) continue
       const info: TermInfo = { id: randomUUID(), profileId: 'restored', title: w.name || '会话' }
@@ -413,6 +467,23 @@ export class TmuxBackend {
       restored.push(info)
     }
     return restored
+  }
+
+  /** 登记一个后台标签（不回放、不推给渲染层）。额外 pane 由 syncPanes 静默补登记 */
+  private adoptParked(saved: SessionTab, pane: string, window: string, groups: TabGroup[]): void {
+    const info: TermInfo = {
+      id: saved.id,
+      profileId: saved.profileId,
+      title: saved.title,
+      color: saved.color,
+      pinned: saved.pinned,
+      groupId: saved.groupId
+    }
+    const group = saved.groupId ? groups.find((g) => g.id === saved.groupId) : undefined
+    this.parked.set(info.id, { info, window, renamed: !!saved.renamed, group })
+    this.registerPane(info.id, info.id, pane)
+    this.windowToTerm.set(window, info.id)
+    void this.syncPanes(window)
   }
 
   /** 登记一个恢复的标签（首 pane 挂起回放等待渲染层取走），并异步对账该 window 的全部 pane */
@@ -470,7 +541,9 @@ export class TmuxBackend {
     if (!rec || !this.replayPending.has(id)) return ''
     let text = ''
     try {
-      const cap = await this.send(`capture-pane -p -e -t ${rec.pane} -S -${REPLAY_LINES}`)
+      const cap = await this.send(
+        `capture-pane -p -e -t ${rec.pane} -S -${Math.round(this.getScrollback())}`
+      )
       text = cap.join('\r\n')
       const pos = await this.send(`display-message -p -t ${rec.pane} '#{cursor_y} #{cursor_x} #{pane_height}'`)
       const m = (pos[pos.length - 1] ?? '').trim().match(/^(\d+) (\d+) (\d+)$/)
@@ -533,6 +606,11 @@ export class TmuxBackend {
   private emitOutput(pane: string, payload: Buffer): void {
     if (payload.length === 0) return
     const id = this.paneToTerm.get(pane)
+    if (id) {
+      const rec = this.paneRecords.get(id)
+      // 后台标签的输出丢掉：拉回前台时 capture-pane 会覆盖停泊期间的屏幕
+      if (rec && this.parked.has(rec.tabId)) return
+    }
     if (!id) {
       // 映射未建立：暂存等 create() 冲刷；已清理的 pane 是迟到事件，丢弃。
       // 暂存有界（pane 数与每 pane 块数都封顶），永不注册的 pane 不会积压
@@ -595,6 +673,12 @@ export class TmuxBackend {
       // 也刷不出的永久空白标签
       const win = line.slice(line.indexOf(' ') + 1).trim()
       const id = this.windowToTerm.get(win)
+      if (id && this.parked.has(id)) {
+        // 后台里的进程自己结束了：从列表去掉，不给渲染层发「会话已退出」
+        this.dropParked(id)
+        this.emit('background:closed', id)
+        return
+      }
       if (id) {
         const tab = this.tabs.get(id)
         if (tab && tab.alive) {
@@ -815,7 +899,8 @@ export class TmuxBackend {
   private async syncPanes(window: string): Promise<void> {
     const tabId = this.windowToTerm.get(window)
     const tab = tabId ? this.tabs.get(tabId) : undefined
-    if (!tabId || !tab?.alive) return
+    const parked = !!tabId && this.parked.has(tabId)
+    if (!tabId || (!tab?.alive && !parked)) return
     let rows: string[]
     try {
       // 末两位：window_zoomed_flag（window 级放大标志）+ pane_active——两者都为 1
@@ -851,10 +936,12 @@ export class TmuxBackend {
     }
     for (const [pid, rec] of [...this.paneRecords]) {
       if (rec.tabId === tabId && !seen.has(rec.pane)) {
-        this.emit('term:exit', pid, 0)
+        // 后台标签的 pane 死亡只收内部记录，不往已经卸掉的前台推退出
+        if (!parked) this.emit('term:exit', pid, 0)
         this.cleanupPane(pid)
       }
     }
+    if (parked) return
     geoms.sort((a, b) => a.y - b.y || a.x - b.x)
     this.emit('term:panes', tabId, geoms)
   }
@@ -1008,13 +1095,186 @@ export class TmuxBackend {
     this.cleanupPane(id)
   }
 
-  kill(id: string): void {
+  kill(id: string, opts?: { silent?: boolean }): void {
     const tab = this.tabs.get(id)
     if (!tab?.alive) return
     tab.alive = false
     this.fire(`kill-window -t ${tab.window}`)
-    this.exitAllPanes(id, 0)
+    // silent：调用方自己把标签从界面拿掉（只关空闲标签），不要再画「会话已退出」
+    if (opts?.silent) this.dropPanes(id)
+    else this.exitAllPanes(id, 0)
     this.cleanupTab(id)
+  }
+
+  /** 前台标签是否符合移到后台：任一 pane 前台不是空闲 shell，或 shell 仍有活子进程。
+      探测失败当作忙碌（宁可多问一句，不可把还在跑的程序直接杀掉） */
+  async tabBusy(id: string): Promise<boolean> {
+    const tab = this.tabs.get(id)
+    if (!tab?.alive) return false
+    return this.windowBusy(tab.window)
+  }
+
+  /** 前台标签按是否在跑分成两组。探测失败的窗口归到 busy */
+  async classifyForeground(): Promise<{ busy: string[]; idle: string[] }> {
+    const busy: string[] = []
+    const idle: string[] = []
+    for (const [id, tab] of this.tabs) {
+      if (!tab.alive) continue
+      if (await this.windowBusy(tab.window)) busy.push(id)
+      else idle.push(id)
+    }
+    return { busy, idle }
+  }
+
+  backgroundCount(): number {
+    return this.parked.size
+  }
+
+  /** 落盘用的后台标签快照（含分组，供前台把组剪掉后仍能写回 sessions.json） */
+  backgroundSnapshot(): Array<{ tab: SessionTab; group?: TabGroup }> {
+    const out: Array<{ tab: SessionTab; group?: TabGroup }> = []
+    for (const p of this.parked.values()) {
+      out.push({
+        tab: {
+          id: p.info.id,
+          profileId: p.info.profileId,
+          title: p.info.title,
+          color: p.info.color,
+          pinned: p.info.pinned,
+          groupId: p.info.groupId,
+          renamed: p.renamed,
+          windowId: p.window
+        },
+        group: p.group
+      })
+    }
+    return out
+  }
+
+  /** 前台标签移入后台。patch 来自渲染层刚上报的标题/固定/分组，覆盖创建时的旧 info */
+  park(
+    id: string,
+    patch: {
+      title?: string
+      color?: string
+      pinned?: boolean
+      groupId?: string
+      renamed: boolean
+      group?: TabGroup
+    }
+  ): boolean {
+    const tab = this.tabs.get(id)
+    if (!tab?.alive || this.parked.has(id)) return false
+    const info: TermInfo = { ...tab.info }
+    if (patch.title) info.title = patch.title
+    if (patch.color !== undefined) info.color = patch.color
+    if (patch.pinned) {
+      info.pinned = true
+      info.groupId = undefined
+    } else {
+      info.pinned = patch.pinned
+      if (patch.groupId !== undefined) info.groupId = patch.groupId
+    }
+    this.parked.set(id, { info, window: tab.window, renamed: patch.renamed, group: patch.group })
+    this.tabs.delete(id)
+    return true
+  }
+
+  /** 一个后台标签拉回前台。回放标记先于 sync，避免恢复瞬间的输出和快照重复 */
+  async unpark(id: string): Promise<UnparkedTab | null> {
+    const p = this.parked.get(id)
+    if (!p) return null
+    this.parked.delete(id)
+    this.tabs.set(id, { info: p.info, window: p.window, alive: true })
+    this.windowToTerm.set(p.window, id)
+    for (const [pid, rec] of this.paneRecords) {
+      if (rec.tabId === id) this.replayPending.add(pid)
+    }
+    await this.syncPanes(p.window)
+    return { tab: { ...p.info }, renamed: p.renamed, group: p.group }
+  }
+
+  async unparkAll(): Promise<UnparkedTab[]> {
+    const ids = [...this.parked.keys()]
+    const out: UnparkedTab[] = []
+    for (const id of ids) {
+      const item = await this.unpark(id)
+      if (item) out.push(item)
+    }
+    return out
+  }
+
+  /** 结束后台里的一个终端（用户在列表里点「结束」） */
+  killParked(id: string): void {
+    const p = this.parked.get(id)
+    if (!p) return
+    this.fire(`kill-window -t ${p.window}`)
+    this.dropParked(id)
+  }
+
+  /** 列表展示：活动 pane 的命令与工作目录。空闲 shell 但仍有子进程时注明 */
+  async listBackground(): Promise<BackgroundTerm[]> {
+    const out: BackgroundTerm[] = []
+    for (const p of this.parked.values()) {
+      let command = '…'
+      let cwd = ''
+      try {
+        const rows = await this.send(
+          `display-message -p -t ${p.window} '#{pane_current_command}\t#{pane_pid}\t#{pane_current_path}'`
+        )
+        const line = rows[rows.length - 1] ?? ''
+        const [cmd = '', pid = '', ...cwdParts] = line.split('\t')
+        const name = cmd.trim()
+        command =
+          IDLE_SHELL_CMDS.has(name) && shellHasLiveChildren(pid.trim())
+            ? `${name}（有后台任务）`
+            : name || '…'
+        cwd = cwdParts.join('\t').trim()
+        if (cwd.includes('\n') || cwd.includes('\r')) cwd = ''
+      } catch {
+        // 窗口将死：列表里留一行，用户仍能结束或等下次刷新消失
+      }
+      out.push({ id: p.info.id, title: p.info.title || '会话', command, cwd })
+    }
+    return out
+  }
+
+  /** 收掉后台标签的全部内部记录（进程已死或被用户结束） */
+  private dropParked(id: string): void {
+    const p = this.parked.get(id)
+    if (!p) return
+    this.parked.delete(id)
+    this.dropPanes(id)
+    this.windowToTerm.delete(p.window)
+    const st = this.paneSyncTimers.get(p.window)
+    if (st) clearTimeout(st)
+    this.paneSyncTimers.delete(p.window)
+  }
+
+  /** 卸掉一个标签的 pane 记录，不向渲染层发退出（调用方已经把标签从界面移除） */
+  private dropPanes(id: string): void {
+    for (const [pid, rec] of [...this.paneRecords]) {
+      if (rec.tabId === id) this.cleanupPane(pid)
+    }
+  }
+
+  /** 一个 window 是否还有程序在跑。读不到一律当忙碌 */
+  private async windowBusy(win: string): Promise<boolean> {
+    let panes: string[]
+    try {
+      panes = await this.send(
+        `list-panes -t ${win} -F '#{pane_dead} #{pane_current_command} #{pane_pid}'`
+      )
+    } catch {
+      return true
+    }
+    for (const p of panes) {
+      const m = p.trim().match(/^([01]) (\S+) (\d+)$/)
+      if (!m) return true
+      if (m[1] === '1') continue
+      if (!IDLE_SHELL_CMDS.has(m[2]) || shellHasLiveChildren(m[3])) return true
+    }
+    return false
   }
 
   /**
@@ -1037,27 +1297,7 @@ export class TmuxBackend {
     for (const w of wins) {
       const win = w.trim()
       if (!win.startsWith('@')) continue
-      let panes: string[]
-      try {
-        panes = await this.send(
-          `list-panes -t ${win} -F '#{pane_dead} #{pane_current_command} #{pane_pid}'`
-        )
-      } catch {
-        busyWins.add(win) // 窗口将死/服务器忙：保留，交给下一次退出或附着
-        continue
-      }
-      for (const p of panes) {
-        const m = p.trim().match(/^([01]) (\S+) (\d+)$/)
-        if (!m) {
-          busyWins.add(win) // 格式对不上：保守保留
-          break
-        }
-        if (m[1] === '1') continue // 已死 pane 按空闲计
-        if (!IDLE_SHELL_CMDS.has(m[2]) || shellHasLiveChildren(m[3])) {
-          busyWins.add(win)
-          break
-        }
-      }
+      if (await this.windowBusy(win)) busyWins.add(win)
     }
     for (const w of wins) {
       const win = w.trim()

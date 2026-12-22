@@ -38,11 +38,19 @@ const fsDeps: PluginFsDeps = {
 // hub：主进程内分发终端事件（基准测试监听），同时转发给渲染进程
 const hub = new EventEmitter()
 hub.setMaxListeners(200)
-const backend = new TmuxBackend((channel, ...args) => {
-  hub.emit(channel, ...args)
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(channel, ...args)
-  }
+const backend = new TmuxBackend(
+  (channel, ...args) => {
+    hub.emit(channel, ...args)
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(channel, ...args)
+    }
+  },
+  // 回滚行数单一来源：tmux history-limit 下发与回放抓取行数都读它
+  () => settingsStore.get().scrollbackLines
+)
+// 后台里的进程自己退出：从存档拿掉。退出流程中的 kill 会自己落盘，这里不抢
+hub.on('background:closed', () => {
+  if (!closeFinished) persistSession()
 })
 
 let mainWindow: BrowserWindow | null = null
@@ -287,6 +295,12 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => (mainWindow = null))
+  // 关窗先问。隔离测试沿用「窗口关掉就 dispose」，不插对话框
+  mainWindow.on('close', (e) => {
+    if (closeFinished || isolatedRun) return
+    e.preventDefault()
+    void considerQuit()
+  })
   // 有效深浅变化（设置切换或系统深浅切换）时同步标题栏装饰
   nativeTheme.on('updated', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -333,10 +347,11 @@ let restoredTabs: TermInfo[] | null = null
 // 抢跑会拿到 null 误走裸启动）
 let backendStarted: Promise<TermInfo[]> | null = null
 
-/** 组装并落盘当前会话：标签顺序/UI 态取 lastSync（渲染层权威），窗口映射取后端
-    实况；新建未及上报的标签以主进程侧 TermInfo 兜底追加，已死窗口剔除 */
-function persistSession(): void {
-  if (isolatedRun && !sessionE2E && !keepE2E) return
+/** 组装并落盘当前会话：前台标签顺序/UI 态取 lastSync（渲染层权威），窗口映射取后端
+    实况；后台标签取停泊快照（含分组，前台把组剪掉后仍写得回）。两边都空才清记录。
+    prompt 缺省沿用存档里的值，退出路径用显式参数覆盖 */
+function persistSession(opts?: { promptRestore?: boolean }): void {
+  if (isolatedRun && !sessionE2E && !keepE2E && !parkE2E) return
   const desc = backend.describe()
   if (!desc) {
     sessionStore.clear()
@@ -356,23 +371,107 @@ function persistSession(): void {
     const info = backend.tabInfo(id)
     if (info) tabs.push({ ...info, windowId: w })
   }
-  if (tabs.length === 0) {
+  const parked = backend.backgroundSnapshot()
+  const background = parked.map((p) => p.tab)
+  if (tabs.length === 0 && background.length === 0) {
     sessionStore.clear()
     return
   }
-  const groups = (lastSync?.groups ?? []).filter((g) => tabs.some((t) => t.groupId === g.id))
+  const groupMap = new Map<string, TabGroup>()
+  for (const g of lastSync?.groups ?? []) groupMap.set(g.id, g)
+  for (const p of parked) if (p.group) groupMap.set(p.group.id, p.group)
+  const referenced = new Set(
+    [...tabs, ...background].map((t) => t.groupId).filter((g): g is string => !!g)
+  )
+  const groups = [...groupMap.values()].filter((g) => referenced.has(g.id))
   const sync = lastSync
-  const activeId = sync && tabs.some((t) => t.id === sync.activeId) ? sync.activeId : tabs[0]!.id
-  sessionStore.update({ ...desc, tabs, groups, activeId })
+  const activeId =
+    tabs.length === 0
+      ? ''
+      : sync && tabs.some((t) => t.id === sync.activeId)
+        ? sync.activeId
+        : tabs[0]!.id
+  const promptRestore = opts?.promptRestore ?? sessionStore.get()?.promptRestore ?? false
+  sessionStore.update({ ...desc, tabs, background, groups, activeId, promptRestore })
 }
 
-/** 终结退出（Ctrl+Shift+Q / 退出不保留）：杀会话、清记录、退出应用 */
-function quitTerminating(): void {
-  sessionStore.clear()
-  void backend
-    .dispose()
-    .then(() => app.quit())
-    .catch(() => app.quit())
+/** 停泊一个前台标签时用的 UI 快照：标题/固定/分组以渲染层上报为准 */
+function parkPatch(id: string): {
+  title?: string
+  color?: string
+  pinned?: boolean
+  groupId?: string
+  renamed: boolean
+  group?: TabGroup
+} {
+  const t = lastSync?.tabs.find((x) => x.id === id)
+  const group = t?.groupId ? lastSync?.groups.find((g) => g.id === t.groupId) : undefined
+  return {
+    title: t?.title,
+    color: t?.color,
+    pinned: t?.pinned,
+    groupId: t?.groupId,
+    renamed: !!t?.renamed,
+    group
+  }
+}
+
+// 关窗确认进行中：避免连点关闭把对话框堆起来。用户取消或只关空闲标签后清掉
+let quitPrompting = false
+// 退出路径已经自己 dispose 过：第二次 close / window-all-closed 不再杀后台
+let closeFinished = false
+
+/** 结束全部前台窗口。parkBusy 时忙碌的改停泊，否则连忙碌的一起杀掉；空闲的一律杀掉。
+    后台里原有的不动。有后台留下就 detach，否则连服务器一起终结 */
+async function finishForegroundQuit(opts: { parkBusy: boolean; prompt: boolean }): Promise<void> {
+  const { busy, idle } = await backend.classifyForeground()
+  for (const id of idle) backend.kill(id, { silent: true })
+  if (opts.parkBusy) {
+    for (const id of busy) backend.park(id, parkPatch(id))
+  } else {
+    for (const id of busy) backend.kill(id, { silent: true })
+  }
+  const keep = backend.backgroundCount() > 0
+  if (keep) persistSession({ promptRestore: opts.prompt })
+  else sessionStore.clear()
+  if (keep) await backend.dispose({ keep: true })
+  else await backend.dispose()
+}
+
+/** 关窗：开关关掉，或前台没有正在跑的终端 → 直接结束前台并退出。
+    有正在跑的 → 让渲染层弹三选一。隔离测试不走这里（窗口关闭沿用原 dispose） */
+async function considerQuit(): Promise<void> {
+  if (quitPrompting || closeFinished) return
+  const keep = settingsStore.get().keepSessionOnExit
+  if (!keep) {
+    closeFinished = true
+    await finishForegroundQuit({ parkBusy: false, prompt: false }).catch(() => undefined)
+    armWindowClose()
+    return
+  }
+  const { busy } = await backend.classifyForeground()
+  if (busy.length === 0) {
+    closeFinished = true
+    await finishForegroundQuit({ parkBusy: false, prompt: false }).catch(() => undefined)
+    armWindowClose()
+    return
+  }
+  quitPrompting = true
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('session:quit-prompt')
+}
+
+function armWindowClose(): void {
+  closeFinished = true
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close()
+}
+
+/** Ctrl+Shift+Q：只结束前台并退出，后台留给用户从列表里自己关 */
+function quitForeground(): void {
+  if (closeFinished) return
+  closeFinished = true
+  void finishForegroundQuit({ parkBusy: false, prompt: false })
+    .catch(() => undefined)
+    .finally(() => armWindowClose())
 }
 
 function registerIpc(): void {
@@ -385,10 +484,16 @@ function registerIpc(): void {
 
   ipcMain.handle('settings:get', () => settingsStore.get())
   ipcMain.handle('settings:set', (_e, patch: unknown) => {
-    const prev = settingsStore.get().theme
+    const prev = settingsStore.get()
     const next = settingsStore.set(patch)
     // 主题变化同步到 nativeTheme：渲染层 prefers-color-scheme（matchMedia）随之联动
-    if (next.theme !== prev) nativeTheme.themeSource = next.theme
+    if (next.theme !== prev.theme) nativeTheme.themeSource = next.theme
+    // 回滚行数变化下发 tmux 全局 history-limit：此后新建的 pane 生效（既有 pane
+    // 容量冻结在创建时刻，tmux 语义，见 TmuxBackend.applyScrollback 注释）；
+    // 异步失败仅日志——xterm 侧与回放行数仍按新值走，不阻塞设置提交
+    if (next.scrollbackLines !== prev.scrollbackLines) {
+      backend.applyScrollback().catch((e) => console.error('[tmux] apply scrollback failed:', e))
+    }
     return next
   })
   ipcMain.handle('settings:fonts', () => listMonospaceFonts())
@@ -515,21 +620,86 @@ function registerIpc(): void {
     return pendingOpenDirs.splice(0)
   })
 
-  // 会话恢复：附着成功时返回恢复的标签与分组/活跃/改名态（一次性，取后即清）。
+  // 会话恢复：附着成功时返回前台标签与分组/活跃/改名态（一次性，取后即清）。
+  // 后台标签不在这里面。promptRestore：上次「移到后台」退出后，这次要先问。
   // 先等后端就绪再读结果（见 backendStarted 注释）
   ipcMain.handle('session:restore', async () => {
     if (backendStarted) await backendStarted.catch(() => undefined)
-    const tabs = restoredTabs
+    const tabs = restoredTabs ?? []
     restoredTabs = null
-    if (!tabs || tabs.length === 0) return null
     const saved = sessionStore.get()
+    const promptRestore = !!saved?.promptRestore && backend.backgroundCount() > 0
+    if (tabs.length === 0 && !promptRestore) return null
     const ids = new Set(tabs.map((t) => t.id))
     return {
       tabs,
       groups: (saved?.groups ?? []).filter((g) => tabs.some((t) => t.groupId === g.id)),
-      activeId: saved && ids.has(saved.activeId) ? saved.activeId : tabs[0]!.id,
-      renamed: (saved?.tabs ?? []).filter((t) => t.renamed && ids.has(t.id)).map((t) => t.id)
+      activeId: saved && ids.has(saved.activeId) ? saved.activeId : (tabs[0]?.id ?? ''),
+      renamed: (saved?.tabs ?? []).filter((t) => t.renamed && ids.has(t.id)).map((t) => t.id),
+      promptRestore
     }
+  })
+
+  ipcMain.handle('session:tab-busy', (_e, id: unknown) =>
+    typeof id === 'string' ? backend.tabBusy(id) : false
+  )
+
+  // 前台标签移入后台。UI 快照取 lastSync（渲染层先上报再点关闭，300ms 内标题可能
+  // 还是创建时的；停泊前再读一次当前同步态）
+  ipcMain.handle('session:park', (_e, id: unknown) => {
+    if (typeof id !== 'string') return false
+    const ok = backend.park(id, parkPatch(id))
+    if (ok) persistSession()
+    return ok
+  })
+
+  ipcMain.handle('session:background', () => backend.listBackground())
+
+  ipcMain.handle('session:unpark', async (_e, id: unknown) => {
+    if (typeof id !== 'string') return null
+    const item = await backend.unpark(id)
+    if (item) persistSession()
+    return item
+  })
+
+  ipcMain.handle('session:unpark-all', async () => {
+    const items = await backend.unparkAll()
+    persistSession({ promptRestore: false })
+    return items
+  })
+
+  ipcMain.handle('session:kill-background', (_e, id: unknown) => {
+    if (typeof id !== 'string') return
+    backend.killParked(id)
+    persistSession()
+  })
+
+  // 启动询问答完：无论是否恢复，都不再在后续启动里重复问
+  ipcMain.handle('session:dismiss-prompt', () => {
+    persistSession({ promptRestore: false })
+  })
+
+  // 关程序对话框的选择。idle 不退出，返回被关掉的空闲标签 id 给渲染层摘掉
+  ipcMain.handle('session:quit-choice', async (_e, choice: unknown) => {
+    if (choice === 'cancel') {
+      quitPrompting = false
+      return []
+    }
+    if (choice === 'idle') {
+      quitPrompting = false
+      const { idle } = await backend.classifyForeground()
+      for (const id of idle) backend.kill(id, { silent: true })
+      persistSession()
+      return idle
+    }
+    if (choice !== 'all' && choice !== 'park') return []
+    if (closeFinished) return []
+    closeFinished = true
+    await finishForegroundQuit({ parkBusy: choice === 'park', prompt: choice === 'park' }).catch(
+      () => undefined
+    )
+    armWindowClose()
+    return []
   })
 
   // 恢复标签的屏幕回放：TermView 挂载后按需拉取（主进程 capture-pane 快照+光标定位）
@@ -539,7 +709,7 @@ function registerIpc(): void {
 
   // 渲染层 UI 态上报（debounce 合并）：与后端窗口映射对账后落盘
   ipcMain.on('session:sync', (_e, payload: unknown) => {
-    if (isolatedRun && !sessionE2E && !keepE2E) return
+    if (isolatedRun && !sessionE2E && !keepE2E && !parkE2E) return
     const p = payload as SyncedUiState | null
     if (
       !p ||
@@ -554,10 +724,10 @@ function registerIpc(): void {
     persistSession()
   })
 
-  // Ctrl+Shift+Q：显式"退出并终结会话"
+  // Ctrl+Shift+Q：只结束前台并退出。已经在后台的终端不杀，用户从列表里自己关
   ipcMain.on('session:quit-all', () => {
-    console.log('[session] quit-terminating requested')
-    quitTerminating()
+    console.log('[session] quit-foreground requested')
+    quitForeground()
   })
 
   ipcMain.on('term:input', (_e, id: string, data: string) => {
@@ -1063,6 +1233,113 @@ async function runInputSequence(win: BrowserWindow): Promise<void> {
 
   const allOk = !results.some((r) => r.startsWith('FAIL:'))
   console.log('E2E_INPUT_RESULT ' + JSON.stringify({ ok: allOk, results }))
+  if (argvHas('--e2e-quit')) {
+    await backend.dispose()
+    app.exit(allOk ? 0 : 1)
+  }
+}
+
+// ── 视口滚动回归（--e2e-scroll）──
+// xterm 5.5 Viewport 竞态（机制详见 TermView 自愈注释）的两个症状：程序进出
+// alternate screen 时，scrollTop 被 clamp 到 0 的迟到 scroll 事件要么在切回
+// normal 后把 ydisp 砸到 0（跳顶，新输出不再跟随），要么在 alt 期间清掉
+// isUserScrolling 跟随锁（拉底，看历史的视口被输出逐步拽向底部）。TermView
+// 的自愈按特征当场恢复原位；本套件两路断言：贴底态 alt 震荡后仍贴底、真实
+// 键盘上滚后的位置在 alt 震荡下原样保留。震荡用 h→tput cup→l 三段式（h 与 l
+// 之间隔子进程执行是跳顶的必要条件，实测约 50%/轮命中，30 轮全漏概率约
+// 2^-30；拉底症状与进出速度无关，逐轮必检）。标记经 shell 算术展开（echo
+// SCR_FLAP_$((30+12))）——命令行回显的是表达式本身，不会提前伪满足 waitUntil
+async function runScrollSequence(win: BrowserWindow): Promise<void> {
+  const js = <T,>(expr: string): Promise<T> =>
+    win.webContents.executeJavaScript(expr, true) as Promise<T>
+  const json = async <T,>(expr: string): Promise<T> =>
+    JSON.parse(await js<string>(`JSON.stringify(${expr})`))
+  const results: string[] = []
+  const check = (name: string, ok: boolean, extra = ''): void => {
+    results.push(ok ? name : `FAIL:${name}`)
+    console.log(`E2E_SCROLL ${name} ${ok ? 'ok' : 'FAIL'}${extra ? ' ' + extra : ''}`)
+  }
+  const paneHas = (idx: number, sub: string) =>
+    json<boolean>(`window.__e2ePaneHas(${idx}, ${JSON.stringify(sub)})`)
+
+  // 就绪保证：__e2eStart 建 tab 并完成 shell 回返（与 --e2e-input 同款）。裸启动
+  // 的 boot tab（idx 0）在全新 userData 下受插件权限弹窗等启动时序影响，输出
+  // 链路就绪不可靠（实测早期写入不达），一律用新建的 idx 1 做断言
+  await js('window.__e2eStart(1)')
+  await waitUntil(
+    async () => await json<boolean>('window.__e2e && window.__e2e.done && window.__e2e.created >= 1'),
+    60000
+  )
+
+  // 基线：填充回滚（远超视口高），确认贴底
+  const ids = await json<string[]>('window.__e2eIds()')
+  backend.write(ids[1], 'seq 1 400; echo SCR_BASE_$((20+22))\r')
+  check('base-marker', await waitUntil(() => paneHas(1, 'SCR_BASE_42'), 15000))
+  await delay(400)
+  const s0 = await json<{ type: string; ydisp: number; ybase: number }>(
+    'window.__e2eScrollState(1)'
+  )
+  check(
+    'base-at-bottom',
+    !!s0 && s0.type === 'normal' && s0.ydisp === s0.ybase && s0.ybase > 20,
+    JSON.stringify(s0)
+  )
+
+  // 30 轮快速 alt 进出：自愈后视口必须仍贴底且回滚继续增长（输出在跟随）
+  backend.write(
+    ids[1],
+    "for i in $(seq 1 30); do printf '\\033[?1049h'; tput cup 5 0; printf '\\033[?1049l'; echo f$i; sleep 0.06; done; echo SCR_FLAP1_$((30+12))\r"
+  )
+  check('flap1-marker', await waitUntil(() => paneHas(1, 'SCR_FLAP1_42'), 30000))
+  await delay(500)
+  const s1 = await json<{ type: string; ydisp: number; ybase: number }>(
+    'window.__e2eScrollState(1)'
+  )
+  check(
+    'flap-stay-bottom',
+    !!s1 && s1.type === 'normal' && s1.ydisp === s1.ybase && s1.ybase > s0.ybase,
+    JSON.stringify(s1)
+  )
+
+  // 真实键盘滚动：Shift+PageUp 是 xterm 键位表的翻页上滚（终端滚动族，xterm
+  // 自己消费不下发 shell）。合成滚轮事件在 sendInputEvent 下不可靠（实测不达
+  // xterm 的 wheel 处理），键盘通路已被 --e2e-input 验证。该路径完整覆盖自愈的
+  // 用户意图链：keydown 先经 customKeyEventHandler 打点 → xterm scrollLines →
+  // syncScrollArea 程序化赋值 scrollTop → scroll 事件 → noteScroll 采样已知位置
+  await pressKey(win, 'PageUp', ['shift'])
+  await delay(200)
+  await pressKey(win, 'PageUp', ['shift'])
+  await delay(400)
+  const s2 = await json<{ type: string; ydisp: number; ybase: number }>(
+    'window.__e2eScrollState(1)'
+  )
+  check(
+    'kbd-scroll-up',
+    !!s2 && s2.type === 'normal' && s2.ydisp < s2.ybase,
+    JSON.stringify(s2)
+  )
+
+  // 用户位置保留：冷却用户意图窗口后再震荡 20 轮，视口行必须原样不动、底行
+  // 继续增长——跳顶被回滚到原行，拉底（跟随锁被清后输出拽视口）也被
+  // scrollToLine 拉回原行
+  await delay(500)
+  backend.write(
+    ids[1],
+    "for i in $(seq 1 20); do printf '\\033[?1049h'; tput cup 5 0; printf '\\033[?1049l'; echo g$i; sleep 0.06; done; echo SCR_FLAP2_$((20+22))\r"
+  )
+  check('flap2-marker', await waitUntil(() => paneHas(1, 'SCR_FLAP2_42'), 30000))
+  await delay(500)
+  const s3 = await json<{ type: string; ydisp: number; ybase: number }>(
+    'window.__e2eScrollState(1)'
+  )
+  check(
+    'user-pos-preserved',
+    !!s3 && s3.type === 'normal' && s3.ydisp === s2.ydisp && s3.ybase > s2.ybase,
+    JSON.stringify({ s2, s3 })
+  )
+
+  const allOk = !results.some((r) => r.startsWith('FAIL:'))
+  console.log('E2E_SCROLL_RESULT ' + JSON.stringify({ ok: allOk, results }))
   if (argvHas('--e2e-quit')) {
     await backend.dispose()
     app.exit(allOk ? 0 : 1)
@@ -4703,6 +4980,311 @@ async function runKeepPruneSequence(win: BrowserWindow): Promise<void> {
   app.exit(allOk ? 0 : 1)
 }
 
+// ── 后台终端回归（--e2e-park）──
+// ui：关空闲不弹窗、忙碌弹窗的取消/移到后台/恢复/结束、分屏整标签停泊、
+//     关程序的取消与只关空闲、开关关掉后直接结束、菜单入口
+// seed → no → again：退出时移到后台，下次问一次；选否则开新终端且以后不再问
+// seed → yes：选是则只恢复后台标签，不另开空白终端
+// front → stay：Ctrl+Shift+Q 同款只关前台，后台进程还在，启动不再询问
+
+async function runParkSequence(win: BrowserWindow, mode: string): Promise<void> {
+  const js = <T,>(expr: string): Promise<T> =>
+    win.webContents.executeJavaScript(expr, true) as Promise<T>
+  const json = async <T,>(expr: string): Promise<T> =>
+    JSON.parse(await js<string>(`JSON.stringify(${expr})`)) as T
+  const results: string[] = []
+  const check = (name: string, ok: boolean, extra = ''): void => {
+    results.push(ok ? name : `FAIL:${name}`)
+    console.log(`E2E_PARK ${mode} ${name} ${ok ? 'ok' : 'FAIL'}${extra ? ' ' + extra : ''}`)
+  }
+  const dialog = () => js<string>('window.__e2eDialog()')
+  // 列表是打开后再向 tmux 现查的。「正在读取…」时行数是 0，不能当成空列表
+  const bgState = () =>
+    json<{ loading: string; n: number; commands: string[] }>(
+      `({
+        loading: document.querySelector('[data-dialog="background"] .perm-text')?.textContent ?? '',
+        n: document.querySelectorAll('.bg-row').length,
+        commands: [...document.querySelectorAll('.bg-command')].map((el) => el.textContent)
+      })`
+    )
+  const waitBg = (n: number) =>
+    waitUntil(async () => {
+      if ((await dialog()) !== 'background') return false
+      const s = await bgState()
+      return !s.loading.includes('正在读取') && s.n === n
+    }, 8000)
+  const tabIds = () => json<string[]>('window.__e2eTabIds()')
+  const count = async () => (await json<{ count: number }>('window.__e2eSessionState()')).count
+  const sessionFile = () =>
+    JSON.parse(readFileSync(join(app.getPath('userData'), 'sessions.json'), 'utf8')) as {
+      tabs?: Array<{ id: string }>
+      background?: Array<{ id: string }>
+      promptRestore?: boolean
+    }
+  // 提示符钩子（git status 等）会让空闲 shell 在几百毫秒里看起来像在跑。
+  // 关空闲标签前先等到探测为闲；若仍撞上，取消弹窗再试
+  const closeSettled = async (index: number): Promise<boolean> => {
+    for (let i = 0; i < 6; i++) {
+      const id = (await tabIds())[index]
+      if (!id) return false
+      if (await backend.tabBusy(id)) {
+        await delay(250)
+        continue
+      }
+      const before = await count()
+      await js(`window.__e2eCloseTab(${index})`)
+      const closed = await waitUntil(
+        async () => (await count()) === before - 1 && (await dialog()) === '',
+        1500,
+        100
+      )
+      if (closed) return true
+      if ((await dialog()) === 'tab') {
+        await js('window.__e2eDialogClick("cancel")')
+        await waitUntil(async () => (await dialog()) === '', 2000, 100)
+      }
+    }
+    return false
+  }
+  const echoTo = async (id: string): Promise<boolean> => {
+    const m = `PARK_${randomUUID().slice(0, 6)}`
+    let seen = false
+    const tap = (_id: string, d: string) => {
+      if (d.includes(m)) seen = true
+    }
+    hub.on('term:data', tap)
+    backend.write(id, '\u0003')
+    await delay(400)
+    backend.write(id, `echo ${m}\r`)
+    const ok = await waitUntil(() => seen, 8000, 200)
+    hub.off('term:data', tap)
+    return ok
+  }
+
+  await waitUntil(async () => (await count()) >= 1, 30000, 300)
+
+  if (mode === 'ui') {
+    await js('window.__e2eStart(1)')
+    await waitUntil(async () => (await count()) >= 2, 20000, 300)
+    check('idle-no-dialog', await closeSettled(1))
+
+    const idleId = (await tabIds())[0]
+    if (!idleId) throw new Error('no tab')
+    backend.write(idleId, 'sleep 300\r')
+    check('became-busy', await waitUntil(() => backend.tabBusy(idleId), 8000, 200))
+
+    await js('window.__e2eCloseTab(0)')
+    check('busy-dialog', await waitUntil(async () => (await dialog()) === 'tab', 5000))
+    await js('window.__e2eDialogClick("cancel")')
+    check(
+      'cancel-keeps',
+      await waitUntil(async () => (await dialog()) === '' && (await count()) === 1, 5000)
+    )
+
+    await js('window.__e2eCloseTab(0)')
+    await waitUntil(async () => (await dialog()) === 'tab', 5000)
+    await js('window.__e2eDialogClick("park")')
+    check('parked-away', await waitUntil(async () => (await count()) === 0 && (await dialog()) === '', 8000))
+
+    // 真实菜单入口，而不是只调测试钩子
+    await js(`document.querySelector('.newtab-split > .newtab')?.click()`)
+    await delay(200)
+    await js(`document.querySelector('[data-key="background-terms"]')?.click()`)
+    check('menu-opens-list', await waitUntil(async () => (await dialog()) === 'background', 5000))
+    const rows = await json<Array<{ command: string; cwd: string }>>('window.__e2eBgRows()')
+    check(
+      'list-shows-sleep',
+      rows.length === 1 && rows[0]!.command === 'sleep' && rows[0]!.cwd.length > 0,
+      JSON.stringify(rows)
+    )
+    await js('window.__e2eBgClick(0, "restore")')
+    check('restored', await waitUntil(async () => (await count()) === 1 && (await dialog()) === '', 8000))
+    const backId = (await tabIds())[0]
+    check('restored-live', !!backId && (await echoTo(backId)))
+
+    const profile = registry.list().find((p) => p.available !== false)
+    if (!profile || !backId) throw new Error('no profile')
+    const paneId = await backend.splitPane(backId, backId, 'h', profile)
+    const winId = backend.windowIds().get(backId) ?? ''
+    const commands = () =>
+      new Promise<string>((resolve) => {
+        const desc = backend.describe()
+        if (!desc || !winId) return resolve('')
+        execFile(
+          'tmux',
+          ['-L', desc.socketName, 'list-panes', '-t', winId, '-F', '#{pane_current_command}'],
+          { encoding: 'utf8' },
+          (_err, stdout) => resolve(stdout ?? '')
+        )
+      })
+    // 新 pane 的 shell 可能还没起来，第一次 sleep 会丢；直到前台命令真是 sleep 再关
+    check(
+      'split-busy',
+      await waitUntil(async () => {
+        backend.write(paneId, 'sleep 300\r')
+        return (await commands()).split('\n').includes('sleep')
+      }, 8000, 300)
+    )
+    await js('window.__e2eCloseTab(0)')
+    check('split-dialog', await waitUntil(async () => (await dialog()) === 'tab', 5000))
+    await js('window.__e2eDialogClick("park")')
+    check('split-parked', await waitUntil(async () => (await count()) === 0, 8000))
+    await js('window.__e2eOpenBackground()')
+    check(
+      'split-listed',
+      await waitUntil(async () => {
+        if ((await dialog()) !== 'background') return false
+        const listed = await json<unknown[]>('window.__e2eBgRows()')
+        return listed.length === 1
+      }, 8000)
+    )
+    await js('window.__e2eBgClick(0, "restore")')
+    check(
+      'split-restored',
+      await waitUntil(async () => {
+        if ((await count()) !== 1) return false
+        const st = await json<{ panes: unknown[] }>('window.__e2eSplitState()')
+        return st.panes.length === 2
+      }, 8000)
+    )
+
+    await js('window.__e2eStart(1)')
+    await waitUntil(async () => (await count()) >= 2, 20000, 300)
+    const newbie = (await tabIds()).at(-1)
+    if (newbie) check('new-tab-settled', await waitUntil(async () => !(await backend.tabBusy(newbie)), 8000, 200))
+    win.webContents.send('session:quit-prompt')
+    check('quit-dialog', await waitUntil(async () => (await dialog()) === 'quit', 5000))
+    await js('window.__e2eDialogClick("cancel")')
+    check(
+      'quit-cancel',
+      await waitUntil(async () => (await dialog()) === '' && (await count()) === 2, 5000)
+    )
+    let idleClosed = false
+    for (let i = 0; i < 4 && !idleClosed; i++) {
+      const idsNow = await tabIds()
+      const pending = []
+      for (const id of idsNow) if (await backend.tabBusy(id)) pending.push(id)
+      // 只留正在 sleep 的那个算忙碌，其余等提示符钩子结束
+      if (pending.length !== 1) {
+        await delay(300)
+        continue
+      }
+      win.webContents.send('session:quit-prompt')
+      if (!(await waitUntil(async () => (await dialog()) === 'quit', 5000))) continue
+      await js('window.__e2eDialogClick("idle")')
+      idleClosed = await waitUntil(async () => (await count()) === 1 && (await dialog()) === '', 3000, 150)
+    }
+    check('quit-idle', idleClosed)
+
+    await js('window.__e2eSettings(true)')
+    await delay(400)
+    await js(`document.querySelector('[data-key="nav-terminal"]')?.click()`)
+    await delay(200)
+    await js(`document.querySelector('[data-setting="keepSessionOnExit"]')?.click()`)
+    await delay(200)
+    await js('window.__e2eSettings(false)')
+    const still = (await tabIds())[0]
+    if (still) backend.write(still, 'sleep 300\r')
+    if (still) await waitUntil(() => backend.tabBusy(still), 8000, 200)
+    await js('window.__e2eCloseTab(0)')
+    check(
+      'switch-off-kills',
+      await waitUntil(async () => (await count()) === 0 && (await dialog()) === '', 8000)
+    )
+    await js('window.__e2eOpenBackground()')
+    check('switch-off-no-park', await waitBg(0))
+  } else if (mode === 'seed' || mode === 'front') {
+    await js('window.__e2eStart(1)')
+    await waitUntil(async () => (await count()) >= 2, 20000, 300)
+    const ids = await tabIds()
+    const busyId = ids[0]
+    const idleId = ids[1]
+    if (!busyId || !idleId) throw new Error('need two tabs')
+    backend.write(busyId, 'sleep 300\r')
+    check('seed-busy', await waitUntil(() => backend.tabBusy(busyId), 8000, 200))
+    // 另一个标签要真闲着再退出。提示符钩子（git status）会让它短暂变成「正在运行」
+    check(
+      'idle-settled',
+      await waitUntil(
+        async () => (await backend.tabBusy(busyId)) && !(await backend.tabBusy(idleId)),
+        8000,
+        150
+      )
+    )
+    if (mode === 'front') backend.park(busyId, parkPatch(busyId))
+    await finishForegroundQuit({ parkBusy: mode === 'seed', prompt: mode === 'seed' })
+    const saved = sessionFile()
+    const bg = saved.background ?? []
+    check('saved-background', bg.length === 1 && bg[0]!.id === busyId, JSON.stringify(saved))
+    check('saved-no-idle', !(saved.tabs ?? []).some((t) => t.id === idleId) && !(bg.some((t) => t.id === idleId)))
+    check('saved-prompt', mode === 'seed' ? saved.promptRestore === true : saved.promptRestore !== true)
+  } else if (mode === 'no' || mode === 'yes' || mode === 'again' || mode === 'stay') {
+    if (mode === 'yes' || mode === 'no') {
+      check('boot-dialog', await waitUntil(async () => (await dialog()) === 'boot', 15000))
+      await js(`window.__e2eDialogClick("${mode === 'yes' ? 'yes' : 'no'}")`)
+    }
+    if (mode === 'yes') {
+      check(
+        'yes-one-tab',
+        await waitUntil(async () => (await count()) === 1 && (await dialog()) === '', 8000)
+      )
+      await delay(1200)
+      check('yes-no-extra', (await count()) === 1)
+      await js('window.__e2eOpenBackground()')
+      check('yes-background-empty', await waitBg(0))
+      const id = (await tabIds())[0]
+      check('yes-live', !!id && (await echoTo(id)))
+      check('yes-prompt-cleared', sessionFile().promptRestore !== true)
+    } else if (mode === 'no') {
+      check(
+        'no-new-tab',
+        await waitUntil(async () => (await count()) >= 1 && (await dialog()) === '', 8000)
+      )
+      await js('window.__e2eOpenBackground()')
+      check('no-still-background', await waitBg(1))
+      const rows = await bgState()
+      check('no-command-sleep', rows.commands[0] === 'sleep', JSON.stringify(rows))
+      await js('window.__e2eDialogClick("close-list")')
+      check('no-prompt-cleared', sessionFile().promptRestore !== true)
+      persistSession()
+      await backend.dispose({ keep: true })
+      const allOk = !results.some((r) => r.startsWith('FAIL:'))
+      console.log('E2E_PARK_RESULT ' + JSON.stringify({ ok: allOk, mode, results }))
+      app.exit(allOk ? 0 : 1)
+      return
+    } else {
+      check(
+        'no-boot-dialog',
+        await waitUntil(async () => (await count()) >= 1 && (await dialog()) !== 'boot', 15000)
+      )
+      await delay(1500)
+      check('still-no-boot-dialog', (await dialog()) !== 'boot')
+      await js('window.__e2eOpenBackground()')
+      check('background-survived', await waitBg(1))
+      const rows = await bgState()
+      check('background-command', rows.commands[0] === 'sleep', JSON.stringify(rows))
+      const before = new Set(await tabIds())
+      await js('window.__e2eBgClick(0, "restore")')
+      check(
+        'restored-from-list',
+        await waitUntil(async () => (await tabIds()).some((id) => !before.has(id)), 8000)
+      )
+      const restored = (await tabIds()).find((id) => !before.has(id))
+      check('restored-live', !!restored && (await echoTo(restored ?? '')))
+    }
+  } else {
+    throw new Error(`unknown --e2e-park mode: ${mode}`)
+  }
+
+  const allOk = !results.some((r) => r.startsWith('FAIL:'))
+  console.log('E2E_PARK_RESULT ' + JSON.stringify({ ok: allOk, mode, results }))
+  if (mode !== 'seed' && mode !== 'front') {
+    sessionStore.clear()
+    await backend.dispose()
+  }
+  app.exit(allOk ? 0 : 1)
+}
+
 /** --e2e-agents：AI Agent 子菜单 + 自发现 + 启动链路回归。夹具见 AGENTS_UD
     （fake-claude 假 agent + 预写 settings），启动命令行须带
     --open-dir=/tmp/e2e-agents-ud --agent=c-fake 走真实 CLI 冷启动排队链路 */
@@ -4857,6 +5439,7 @@ async function runSmoke(): Promise<void> {
 // 逻辑一并摇出产物（--smoke/--e2e-tabs/--e2e-input 为历史基线字面量，保留）
 const sessionE2E = __E2E__ ? argvFlag('--e2e-session') : undefined
 const keepE2E = __E2E__ ? argvFlag('--e2e-keep') : undefined
+const parkE2E = __E2E__ ? argvFlag('--e2e-park') : undefined
 const sidebarE2E = __E2E__ ? argvHas('--e2e-sidebar') : false
 const paletteE2E = __E2E__ ? argvHas('--e2e-palette') : false
 const splitsE2E = __E2E__ ? argvHas('--e2e-splits') : false
@@ -4870,6 +5453,7 @@ const agentsE2E = __E2E__ ? argvHas('--e2e-agents') : false
 const imeE2E = __E2E__ ? argvHas('--e2e-ime') : false
 const dropE2E = __E2E__ ? argvHas('--e2e-drop') : false
 const filesE2E = __E2E__ ? argvHas('--e2e-files') : false
+const scrollE2E = __E2E__ ? argvHas('--e2e-scroll') : false
 const webglE2E = __E2E__ ? argvHas('--e2e-webgl') || argvHas('--e2e-webgl-fallback') : false
 const isolatedRun =
   (__E2E__ && argvHas('--smoke')) ||
@@ -4888,9 +5472,11 @@ const isolatedRun =
   imeE2E ||
   dropE2E ||
   filesE2E ||
+  scrollE2E ||
   webglE2E ||
   sessionE2E !== undefined ||
-  keepE2E !== undefined
+  keepE2E !== undefined ||
+  parkE2E !== undefined
 const cliOpenDir = extractOpenDir(process.argv)
 const cliAgentId = extractAgentArg(process.argv)
 
@@ -4909,10 +5495,10 @@ if (__E2E__ && argvHas('--e2e-webgl-fallback')) {
 // 焦点，非插件语义的会话回归被耦合进插件批准流程（历史上 Ctrl+Shift+Enter 被
 // 弹窗全局截获，zoom 断言必挂）。预写 plugin-state.json 禁用全部内置插件：
 // 这两组件只测裸终端应用的会话行为，插件批准路径由 --e2e-plugins 系列覆盖
-if (sessionE2E || keepE2E) {
+if (sessionE2E || keepE2E || parkE2E) {
   const dir = argvFlag('--e2e-user-data')
   if (!dir) {
-    console.error('E2E_FAIL: --e2e-session/--e2e-keep 需要 --e2e-user-data=<dir>')
+    console.error('E2E_FAIL: --e2e-session/--e2e-keep/--e2e-park 需要 --e2e-user-data=<dir>')
     process.exit(1)
   }
   app.setPath('userData', resolve(dir))
@@ -5266,7 +5852,14 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
     // 运行一律全新启动（共享真实 userData 时附着会破坏断言基数并误杀在保会话），
     // 唯 --e2e-session=phase2 / --e2e-keep=open 是"模拟重启附着/外部目录冷启动
     // 撞附着"本身
-    const attachAllowed = !isolatedRun || sessionE2E === 'phase2' || keepE2E === 'open'
+    const attachAllowed =
+      !isolatedRun ||
+      sessionE2E === 'phase2' ||
+      keepE2E === 'open' ||
+      parkE2E === 'no' ||
+      parkE2E === 'yes' ||
+      parkE2E === 'again' ||
+      parkE2E === 'stay'
     const attach = attachAllowed ? sessionStore.attachCandidate() ?? undefined : undefined
     // 遗留服务器清理只在真实 GUI 启动做：会话保持下"pid 死 + socket 在"可能是
     // 在保会话，隔离测试进程不该动它（清理目标也排除本次附着对象）
@@ -5327,8 +5920,10 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
           imeE2E ||
           dropE2E ||
           filesE2E ||
+          scrollE2E ||
           webglE2E ||
-          keepE2E) &&
+          keepE2E ||
+          parkE2E) &&
         mainWindow
       ) {
         const n =
@@ -5362,10 +5957,12 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
               else if (imeE2E) await runImeSequence(win)
               else if (dropE2E) await runDropSequence(win)
               else if (filesE2E) await runFilesSequence(win)
+              else if (scrollE2E) await runScrollSequence(win)
               else if (webglE2E) await runWebglSequence(win)
               else if (keepE2E === 'seed') await runKeepSeedSequence(win)
               else if (keepE2E === 'open') await runKeepOpenSequence(win)
               else if (keepE2E === 'prune') await runKeepPruneSequence(win)
+              else if (parkE2E) await runParkSequence(win, parkE2E)
               else await runE2ESequence(win, n)
             })
             .catch(async (e) => {
@@ -5385,38 +5982,17 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
 
 process.on('unhandledRejection', (e) => console.error('UNHANDLED_REJECTION:', e))
 
-// 退出语义：keepSessionOnExit（默认开）= 保留有程序在跑的标签（空闲终端先
-// 回收：空提示符 shell 的窗口 kill，PTY/进程随 tmux 终结；全部空闲则服务器
-// 一并终结、记录清空——彻底回收资源），下次启动附着恢复；关闭该设置或
-// Ctrl+Shift+Q 则终结全部会话退出。smoke/e2e 隔离运行一律终结，测试不残留服务器
+// 退出语义：关窗对话框（或没有正在跑的前台终端时的直接路径）已经 dispose。
+// 这里只负责把进程退出。隔离测试不弹窗，窗口关掉就终结整个 tmux（含后台），
+// 避免测试残留服务器。真实使用里后台终端只在用户从列表点「结束」时才杀
 app.on('window-all-closed', () => {
   if (isolatedRun) {
     void backend.dispose().then(() => app.quit())
     return
   }
-  const keep = settingsStore.get().keepSessionOnExit
-  if (!keep) {
-    sessionStore.clear()
-    void backend.dispose().then(() => app.quit())
+  if (closeFinished) {
+    app.quit()
     return
   }
-  void backend
-    .pruneIdleWindows()
-    .then(async (kept) => {
-      if (kept > 0) {
-        persistSession() // 与裁剪后的 windowIds 对账，只剩有程序在跑的标签
-        await backend.dispose({ keep: true })
-      } else {
-        // 无一在保：kill-session 终结会话与服务器（exit-empty 关闭的用户配置
-        // 也覆盖到），记录清空
-        sessionStore.clear()
-        await backend.dispose()
-      }
-    })
-    .catch(async () => {
-      // 裁剪路径自身异常：按原保留语义退出，不做破坏性动作
-      persistSession()
-      await backend.dispose({ keep: true }).catch(() => undefined)
-    })
-    .finally(() => app.quit())
+  void considerQuit()
 })

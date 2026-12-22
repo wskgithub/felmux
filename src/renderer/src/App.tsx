@@ -15,6 +15,7 @@ import {
   type TabGroup,
   type TermInfo,
   type ThemeDef,
+  type UnparkedTab,
 } from './api'
 import { TabBar } from './TabBar'
 import { Sidebar, type SideDropTarget } from './Sidebar'
@@ -34,7 +35,29 @@ import {
 } from './theme'
 import { BUILTIN_THEMES, THEME_UI_VARS } from '../../shared/themes'
 import { setupE2E } from './e2e'
+
+// 拉回前台时守住「固定块在头部连续、同组连续」。固定与分组互斥
+function insertTab(ts: TermInfo[], tab: TermInfo): TermInfo[] {
+  if (tab.pinned) {
+    let anchor = -1
+    for (let i = 0; i < ts.length; i++) if (ts[i]!.pinned) anchor = i
+    const next = [...ts]
+    next.splice(anchor + 1, 0, { ...tab, groupId: undefined })
+    return next
+  }
+  if (tab.groupId) {
+    let at = -1
+    for (let i = 0; i < ts.length; i++) if (ts[i]!.groupId === tab.groupId) at = i
+    if (at < 0) return [...ts, tab]
+    const next = [...ts]
+    next.splice(at + 1, 0, tab)
+    return next
+  }
+  return [...ts, tab]
+}
 import { PluginPermissionModal } from './PluginPermissionModal'
+import { SessionPrompt } from './SessionPrompt'
+import { BackgroundList } from './BackgroundList'
 import {
   clickStatusItem,
   dispatchTermData,
@@ -85,6 +108,15 @@ export default function App() {
   // 初值给内建两套：异步拉取前 pickScheme/设置页下拉即有正确内容，无空白帧
   const [themeList, setThemeList] = useState<ThemeDef[]>(BUILTIN_THEMES)
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  // 关标签 / 关程序 / 启动恢复，三张确认框互斥
+  const [choice, setChoice] = useState<
+    { type: 'tab'; id: string } | { type: 'quit' } | { type: 'boot' } | null
+  >(null)
+  const choiceRef = useRef(choice)
+  choiceRef.current = choice
+  const [bgOpen, setBgOpen] = useState(false)
+  // 启动询问挡住默认新标签时，外部目录请求先搁在这里，答完再开
+  const bootDirsRef = useRef<Array<{ dir: string; agentId?: string }>>([])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const settingsOpenRef = useRef(false)
   settingsOpenRef.current = settingsOpen
@@ -338,6 +370,10 @@ export default function App() {
     onHostChange(setHostSnap)
     // 先订阅外部目录请求（Nautilus 右键 / CLI），再做 ready 握手取走排队项。
     // agentId 存在 = 在该目录启动指定 agent（Nautilus 子菜单 / --agent=）
+    const offQuit = api.onQuitPrompt(() => {
+      if (!alive) return
+      setChoice({ type: 'quit' })
+    })
     const offOpenDir = api.onOpenDir((req) => {
       if (req.agentId) void launchAgent(req.agentId, { dir: req.dir })
       else void newTab(undefined, req.dir)
@@ -365,15 +401,23 @@ export default function App() {
         if (!alive) return
         if (restored && restored.tabs.length > 0) {
           restored.renamed.forEach((id) => renamed.current.add(id))
+          tabsRef.current = restored.tabs
+          groupsRef.current = restored.groups
           setTabs(restored.tabs)
           setGroups(restored.groups)
           setActiveId(restored.activeId || restored.tabs[0]!.id)
+        }
+        // 上次「移到后台」退出：先问，默认新标签和外部目录都等用户答完
+        if (restored?.promptRestore) {
+          bootDirsRef.current = dirs
+          setChoice({ type: 'boot' })
+          return
         }
         for (const d of dirs) {
           if (d.agentId) void launchAgent(d.agentId, { dir: d.dir })
           else void newTab(undefined, d.dir)
         }
-        if (dirs.length || restored || tabsRef.current.length) return
+        if (dirs.length || tabsRef.current.length) return
         // 裸启动（应用菜单/命令行，无右键或 CLI 目录请求，无可恢复会话）开一个
         // 默认终端；cwd 不传，后端回退 ~（profile.cwd 优先）
         void api.getSettings().then((s) => {
@@ -434,6 +478,7 @@ export default function App() {
       offPanes()
       offExit()
       offOpenDir()
+      offQuit()
       window.removeEventListener('focus', refreshAgents)
     }
   }, [])
@@ -689,14 +734,16 @@ export default function App() {
     setGroups((gs) => {
       const live = new Set(ts.map((t) => t.groupId).filter((g): g is string => !!g))
       const next = gs.filter((g) => live.has(g.id))
+      if (next.length !== gs.length) groupsRef.current = next
       return next.length === gs.length ? gs : next
     })
   }
 
-  const closeTab = (id: string) => {
+  // 从界面拿掉标签，不碰 tmux。先写 ref，避免紧接着的 term:exit 还把已关标签画成「会话已退出」
+  const removeTab = (id: string) => {
     const idx = tabsRef.current.findIndex((t) => t.id === id)
-    api.kill(id)
     const next = tabsRef.current.filter((t) => t.id !== id)
+    tabsRef.current = next
     setTabs(next)
     pruneGroups(next)
     // 分屏级联：该 tab 的 pane 布局与活跃 pane 记录一并清（各 pane 的 TermView
@@ -724,6 +771,68 @@ export default function App() {
       setActiveId(next[Math.min(idx, next.length - 1)]?.id ?? '')
     }
     emitTmEvent('tab-closed', { id })
+  }
+
+  // 直接结束：先摘界面再杀窗口，term:exit 到达时标签已不在
+  const killTab = (id: string) => {
+    removeTab(id)
+    api.kill(id)
+  }
+
+  // 开关打开且标签正在跑 → 问移到后台还是直接关。否则干净退出，不弹窗
+  const closeTab = (id: string) => {
+    if (choiceRef.current) return
+    const tab = tabsRef.current.find((t) => t.id === id)
+    if (!tab) return
+    if (!settingsRef.current.keepSessionOnExit) {
+      killTab(id)
+      return
+    }
+    void api.tabBusy(id).then((busy) => {
+      if (!tabsRef.current.some((t) => t.id === id) || choiceRef.current) return
+      if (!busy) {
+        killTab(id)
+        return
+      }
+      setChoice({ type: 'tab', id })
+    })
+  }
+
+  const parkTab = (id: string) => {
+    setChoice(null)
+    void api.parkTab(id).then((ok) => {
+      if (ok) removeTab(id)
+    })
+  }
+
+  // 后台拉回前台：固定标签插回固定块，分组不在前台时把组一并带回
+  const adoptUnparked = (items: UnparkedTab[]) => {
+    if (!items.length) return
+    let next = tabsRef.current
+    let gs = groupsRef.current
+    for (const item of items) {
+      if (item.renamed) renamed.current.add(item.tab.id)
+      if (item.group && !gs.some((g) => g.id === item.group!.id)) gs = [...gs, item.group]
+      next = insertTab(next, item.tab)
+    }
+    groupsRef.current = gs
+    tabsRef.current = next
+    setGroups(gs)
+    setTabs(next)
+    setActiveId(items[items.length - 1]!.tab.id)
+    setBgOpen(false)
+  }
+
+  // 启动询问答完之后，补上被拦住的外部目录；选「暂不恢复」且窗口是空的再开一个普通终端
+  const finishBoot = (openDefault: boolean) => {
+    setChoice(null)
+    const dirs = bootDirsRef.current
+    bootDirsRef.current = []
+    for (const d of dirs) {
+      if (d.agentId) void launchAgent(d.agentId, { dir: d.dir })
+      else void newTab(undefined, d.dir)
+    }
+    if (openDefault && !dirs.length && !tabsRef.current.length) void newTab()
   }
 
   const renameTab = (id: string, title: string) => {
@@ -1148,6 +1257,8 @@ export default function App() {
         getBroadcast: () => [...broadcastRef.current],
         getSidebarVisible: () => settingsRef.current.sidebarVisible,
         togglePluginPanel,
+        closeTab,
+        openBackground: () => setBgOpen(true),
         pluginPanelDom: () => {
           const sec = document.querySelector('.plugin-panel')
           const body = document.querySelector('.plugin-panel-body')
@@ -1189,6 +1300,7 @@ export default function App() {
           onRenameEnd={(id) => terms.current.get(activePaneOf(id))?.focus()}
           onNewTab={(pid) => void newTab(pid)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenBackground={() => setBgOpen(true)}
           onRefreshProfiles={refreshProfiles}
           onToggleSidebar={toggleSidebar}
           onDrop={sidebarDrop}
@@ -1223,6 +1335,7 @@ export default function App() {
             onReorder={reorder}
             onNewTab={(pid) => void newTab(pid)}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenBackground={() => setBgOpen(true)}
             onRefreshProfiles={refreshProfiles}
             onToggleSidebar={toggleSidebar}
             onTogglePluginPanel={togglePluginPanel}
@@ -1251,6 +1364,7 @@ export default function App() {
               activePaneId={activePanes[t.id] ?? t.id}
               fontFamily={settings.fontFamily}
               fontSize={settings.fontSize}
+              scrollback={settings.scrollbackLines}
               gpu={settings.gpuRendering}
               osc52={settings.osc52Copy}
               scheme={scheme}
@@ -1345,6 +1459,55 @@ export default function App() {
       {permPrompts.length > 0 && permPrompts[0] && (
         <PluginPermissionModal key={permPrompts[0].id} prompt={permPrompts[0]} onDecide={decidePerm} />
       )}
+      {choice?.type === 'tab' && (
+        <SessionPrompt
+          kind="tab"
+          title={tabs.find((t) => t.id === choice.id)?.title || '终端'}
+          onCancel={() => setChoice(null)}
+          onKill={() => {
+            const id = choice.id
+            setChoice(null)
+            killTab(id)
+          }}
+          onPark={() => parkTab(choice.id)}
+        />
+      )}
+      {choice?.type === 'quit' && (
+        <SessionPrompt
+          kind="quit"
+          onCancel={() => setChoice(null)}
+          onAll={() => {
+            setChoice(null)
+            void api.quitChoice('all')
+          }}
+          onPark={() => {
+            setChoice(null)
+            void api.quitChoice('park')
+          }}
+          onIdle={() => {
+            setChoice(null)
+            void api.quitChoice('idle').then((ids) => {
+              for (const id of ids) removeTab(id)
+            })
+          }}
+        />
+      )}
+      {choice?.type === 'boot' && (
+        <SessionPrompt
+          kind="boot"
+          onYes={() => {
+            void api.unparkAll().then((items) => {
+              adoptUnparked(items)
+              finishBoot(false)
+              if (!tabsRef.current.length) void newTab()
+            })
+          }}
+          onNo={() => {
+            void api.dismissRestorePrompt().then(() => finishBoot(true))
+          }}
+        />
+      )}
+      {bgOpen && <BackgroundList onClose={() => setBgOpen(false)} onRestored={adoptUnparked} />}
       {ctxMenu && (
         <ContextMenu
           x={ctxMenu.x}

@@ -28,6 +28,9 @@ interface E2ECtx {
   // 经 WebFrameMain 直接执行 JS 断言，不经渲染层）
   togglePluginPanel(): void
   pluginPanelDom(): { exists: boolean; open: boolean; frames: number }
+  // 后台终端回归：走和用户一样的关标签 / 打开列表
+  closeTab(id: string): void
+  openBackground(): void
 }
 
 /**
@@ -39,6 +42,31 @@ export function setupE2E(ctx: E2ECtx): void {
   const w = window as unknown as Record<string, unknown>
   const state: E2EState = { created: 0, latencies: [], errors: [], done: true, activeId: '' }
   w.__e2e = state
+
+  w.__e2eTabIds = () => ctx.getTabs().map((t) => t.id)
+  w.__e2eCloseTab = (index: number) => {
+    const t = ctx.getTabs()[index]
+    if (t) ctx.closeTab(t.id)
+  }
+  w.__e2eOpenBackground = () => ctx.openBackground()
+  w.__e2eDialog = () => document.querySelector('[data-dialog]')?.getAttribute('data-dialog') ?? ''
+  w.__e2eDialogClick = (action: string) => {
+    const btn = document.querySelector<HTMLElement>(`[data-dialog] [data-choice="${action}"]`)
+    btn?.click()
+    return !!btn
+  }
+  w.__e2eBgRows = () =>
+    [...document.querySelectorAll('.bg-row')].map((el) => ({
+      title: el.querySelector('.bg-title')?.textContent ?? '',
+      command: el.querySelector('.bg-command')?.textContent ?? '',
+      cwd: el.querySelector('.bg-cwd')?.textContent ?? ''
+    }))
+  w.__e2eBgClick = (index: number, action: string) => {
+    const row = document.querySelectorAll('.bg-row')[index]
+    const btn = row?.querySelector<HTMLElement>(`[data-choice="${action}"]`)
+    btn?.click()
+    return !!btn
+  }
 
   w.__e2eStart = (n: number) => {
     void (async () => {
@@ -584,6 +612,16 @@ export function setupE2E(ctx: E2ECtx): void {
       out.push(b.getLine(i)?.translateToString(true) ?? '')
     }
     return out.join('\n')
+  }
+
+  /** 第 idx 个终端的滚动视口状态（--e2e-scroll）：buffer 类型/视口行(ydisp)/
+      底行(ybase)/总行数/实例 scrollback 配置——断言「贴底跟随」与「用户滚动
+      位置保留」的数据面（sb 供失败时诊断回滚配置） */
+  w.__e2eScrollState = (idx: number) => {
+    const t = termsInOrder()[idx]
+    const b = t?.buffer.active
+    if (!t || !b) return null
+    return { type: b.type, ydisp: b.viewportY, ybase: b.baseY, len: b.length, rows: t.rows, sb: t.options.scrollback }
   }
 
   /** 链接回归：定位 sub 在活跃终端 buffer 里的行/列并换算成窗口点击坐标。

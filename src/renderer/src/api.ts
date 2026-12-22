@@ -7,12 +7,14 @@ import type {
   PaneGeom,
   PluginInfo,
   Profile,
+  BackgroundTerm,
   RestoredSession,
   SessionUiSync,
   SplitDir,
   TabGroup,
   TermInfo,
-  ThemeDef
+  ThemeDef,
+  UnparkedTab
 } from '../../shared/types'
 
 export type {
@@ -20,6 +22,8 @@ export type {
   Profile,
   TermInfo,
   TabGroup,
+  BackgroundTerm,
+  UnparkedTab,
   RestoredSession,
   SessionUiSync,
   ThemeDef,
@@ -100,6 +104,18 @@ export interface Api {
   replayTerm(id: string): Promise<string>
   syncSession(payload: SessionUiSync): void
   quitAll(): void
+  // 前台标签是否符合移到后台（有程序在跑，或 shell 还有活子进程）
+  tabBusy(id: string): Promise<boolean>
+  parkTab(id: string): Promise<boolean>
+  listBackground(): Promise<BackgroundTerm[]>
+  unpark(id: string): Promise<UnparkedTab | null>
+  unparkAll(): Promise<UnparkedTab[]>
+  killBackground(id: string): Promise<void>
+  // 启动询问选「暂不恢复」：清掉标记，以后启动不再问
+  dismissRestorePrompt(): Promise<void>
+  // 关程序对话框。idle 返回被关掉的空闲标签 id；all/park 会退出进程
+  quitChoice(choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]>
+  onQuitPrompt(cb: () => void): () => void
   onOpenDir(cb: (req: OpenDirRequest) => void): () => void
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void

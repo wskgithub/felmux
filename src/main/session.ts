@@ -45,7 +45,21 @@ function validSession(raw: unknown): raw is PersistedSession {
   if (typeof r.activeId !== 'string') return false
   if (!Array.isArray(r.tabs) || r.tabs.length > MAX_TABS) return false
   if (!Array.isArray(r.groups) || r.groups.length > MAX_GROUPS) return false
-  return r.tabs.every(validTab) && r.groups.every(validGroup)
+  // 旧存档没有这两个字段：缺省当「无后台、不用询问」，不要把整份会话判废
+  if (r.background !== undefined && (!Array.isArray(r.background) || r.background.length > MAX_TABS)) {
+    return false
+  }
+  if (r.promptRestore !== undefined && typeof r.promptRestore !== 'boolean') return false
+  const background = Array.isArray(r.background) ? r.background : []
+  return r.tabs.every(validTab) && background.every(validTab) && r.groups.every(validGroup)
+}
+
+function normalizeSession(raw: PersistedSession): PersistedSession {
+  return {
+    ...raw,
+    background: raw.background ?? [],
+    promptRestore: raw.promptRestore ?? false
+  }
 }
 
 /** clear() 落盘的空态墓碑（{version, tabs:[]}）：合法的「无保留会话」而非坏
@@ -88,7 +102,7 @@ export class SessionStore {
       const raw = JSON.parse(readFileSync(this.file, 'utf-8')) as unknown
       if (isClearedTombstone(raw)) return
       if (!validSession(raw)) throw new Error('unexpected sessions.json structure')
-      this.session = raw
+      this.session = normalizeSession(raw)
     } catch (e) {
       console.error('[session] bad sessions.json, ignoring:', e)
       this.session = null
@@ -116,8 +130,10 @@ export class SessionStore {
     socketName: string
     sessionName: string
     tabs: SessionTab[]
+    background: SessionTab[]
     groups: TabGroup[]
     activeId: string
+    promptRestore: boolean
   }): void {
     this.session = {
       version: SESSION_VERSION,

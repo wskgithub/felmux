@@ -1904,6 +1904,85 @@ body,
   color: var(--bg);
 }
 
+.perm-btn.danger:hover {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+}
+
+.perm-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 关标签 / 关程序 / 启动恢复 / 后台列表：按钮可能换行，卡片比权限框稍宽 */
+.session-card {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.session-actions {
+  flex-wrap: wrap;
+}
+
+.bg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.bg-head .perm-title {
+  margin-bottom: 0;
+}
+
+.bg-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+
+.bg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.bg-row:last-child {
+  border-bottom: none;
+}
+
+.bg-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.bg-title {
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.bg-command,
+.bg-cwd {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted, var(--text));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bg-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
 /* ── 设置页「插件」节：分组卡片内的插件条目卡（bg-inset 与分组卡形成层次） ── */
 
 .plugin-card {

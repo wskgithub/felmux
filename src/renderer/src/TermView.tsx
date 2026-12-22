@@ -22,6 +22,10 @@ interface Props {
   // OSC 52 剪贴板开关（设置页「剪贴板」节）：关=忽略终端程序发出的写剪贴板
   // 序列。变化即时生效（handler fire 时经 ref 读），不重建终端实例
   osc52: boolean
+  // 回滚行数上限（settings.scrollbackLines，默认 2000）：建实例时作 xterm
+  // scrollback 初值，变化即时热应用（xterm 支持运行期改：调大无损、调小裁剪
+  // 既有历史）。tmux 侧容量由主进程另路下发，两侧同值
+  scrollback: number
   onTitle: (title: string) => void
   onTerminal: (id: string, t: Terminal | null) => void
   // 搜索 addon 实例上交 App（镜像 onTerminal 惯例）：App 的查找框经它对
@@ -57,7 +61,7 @@ interface Thumb {
 // 程序的超大 payload
 const OSC52_MAX_BYTES = 1 << 20
 
-export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onTitle, onTerminal, onSearchAddon, onMetrics, onContextMenu, onInput, onCycleTab, onCyclePane, onZoomToggle }: Props) {
+export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scrollback, onTitle, onTerminal, onSearchAddon, onMetrics, onContextMenu, onInput, onCycleTab, onCyclePane, onZoomToggle }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -65,6 +69,9 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const [thumb, setThumb] = useState<Thumb | null>(null)
   const rafRef = useRef(0)
+  // 滚动竞态自愈的「用户动作」打点（挂载 effect 内赋值实现）：拖滑块属于用户
+  // 滚动意图，dragThumb 定义在 effect 外，经 ref 转发时间戳调用
+  const userScrollRef = useRef<() => void>(() => {})
   const titleRef = useRef(onTitle)
   titleRef.current = onTitle
   // customKeyEventHandler 挂在 mount-once 的 effect 里，回调经 ref 拿最新闭包
@@ -84,8 +91,8 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
   const osc52Ref = useRef(osc52)
   osc52Ref.current = osc52
   // 设置是异步加载的：建实例时用最新值，晚到的变化由下面的 effect 补齐
-  const latest = useRef({ fontFamily, fontSize })
-  latest.current = { fontFamily, fontSize }
+  const latest = useRef({ fontFamily, fontSize, scrollback })
+  latest.current = { fontFamily, fontSize, scrollback }
 
   // 浮层滚动条：原生滚动条在 Linux/Chromium 下不能自定义外观（自绘样式不渲染），
   // 故隐藏原生滚动条，按 xterm 视口的 DOM 滚动几何自绘细圆角滑块（见 index.css）。
@@ -133,6 +140,8 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
     const vp = viewportRef.current
     const el = ref.current
     if (!vp || !el || !thumb) return
+    // 拖滑块是用户滚动意图：打时间戳（自愈判定据此区分用户滚动与竞态跳变）
+    userScrollRef.current()
     e.preventDefault()
     const handle = e.currentTarget
     handle.setPointerCapture(e.pointerId)
@@ -168,7 +177,7 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
       fontFamily: resolveFontStack(latest.current.fontFamily),
       fontSize: latest.current.fontSize,
       cursorBlink: true,
-      scrollback: 2000,
+      scrollback: latest.current.scrollback,
       // 搜索高亮（addon-search 装饰）依赖提案期 API（registerDecoration），必须
       // 显式开启；xterm 实例只在自研代码内使用（插件永不接触），无暴露面
       allowProposedApi: true,
@@ -181,6 +190,84 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
     termRef.current = term
     fitRef.current = fit
     fitIfVisible()
+
+    // ── xterm 5.5 Viewport 滚动竞态自愈（上游缺陷的本地恢复）──
+    // 现象：跑「进出 alternate screen」的程序时视口行为异常，用户报告的是「滚动
+    // 条在程序刷新页面时自己跳到上方、不再保持在最下方」。根因是 alt screen 的
+    // 进出会让视口 scrollArea 高度在「全量回滚」与「仅视口高」间切换，浏览器把
+    // scrollTop clamp 到 0 并异步排队 scroll 事件，而 xterm 对这些事件的解读会
+    // 产生两个症状：
+    //   跳顶：事件迟至于 1049l 切回 normal 之后派发，_handleScroll 把 scrollTop=0
+    //     反算成行号 0 写进 normal 的 ydisp——视口钉死顶部，新输出只推进 ybase
+    //     不再跟随（约 50%/轮，仅 h 与 l 分属两个解析帧的快速进出触发，慢速无害）
+    //   拉底：事件在 alt 期间派发时位移为 0，但 BufferService.scrollLines 的
+    //     「disp+ydisp>=ybase 即清 isUserScrolling」在 alt（ybase=0）上恒命中，
+    //     跟随锁被跨 buffer 清掉——切回 normal 后输出推进把正在看历史的视口
+    //     一步步拽向底部（与进出速度无关）
+    // 恢复策略：onWriteParsed 与视口 scroll 事件两个采样点识别特征并回位——
+    //   跳顶：normal + 见过 alt + 无近期用户滚动 + baseY>0 + 视口行归零 + 已知
+    //     位置非 0 → 进 alt 前贴底回当前底部，在看历史回原行
+    //   拉底：进 alt 前在看历史（prevY<prevBase）+ 视口行被推离原位 → scrollToLine
+    //     回原行（负向 scrollLines 顺带把跟随锁重新置位）
+    // scroll 监听晚于 xterm 自身监听器执行（注册顺序），多数场合 slam 发生的
+    // 当刻即可当场恢复，用户视觉无感。
+    // 用户意图窗口（250ms）：滚轮/拖滑块/翻页键之后的 scroll 事件视为用户操作，
+    // 据此刷新已知位置并撤销危险标记——用户真的滚到顶/滚到底时不误拉回。窗口
+    // 外的 scroll 事件（xterm 程序化赋值、竞态 clamp）不触碰证据。已知取舍：
+    // 用户滚动与 slam 在 250ms 内同现时 slam 可能被误计为用户动作而不恢复——
+    // 等价于无此补丁的原始行为，不会更糟
+    let lastUserScroll = 0
+    let altSeen = false
+    let prevY = -1
+    let prevBase = -1
+    const USER_SCROLL_WINDOW = 250
+    const userAction = () => {
+      lastUserScroll = performance.now()
+    }
+    const userRecent = () => performance.now() - lastUserScroll < USER_SCROLL_WINDOW
+    const noteScroll = () => {
+      if (!userRecent()) return
+      altSeen = false
+      const b = term.buffer.active
+      if (b.type === 'normal') {
+        prevY = b.viewportY
+        prevBase = b.baseY
+      }
+    }
+    const checkSlam = () => {
+      const b = term.buffer.active
+      if (b.type !== 'normal') return
+      if (altSeen && !userRecent() && prevY > 0) {
+        if (b.viewportY === 0 && b.baseY > 0) {
+          // 症状一（跳顶）：迟到的 clamp scroll 事件在切回 normal 后被解读，
+          // ydisp 被砸到 0。恢复：进 alt 前贴底 → 回当前底部（输出可能已推进）；
+          // 在看历史 → 回原行（scrollToLine 走负向 scrollLines，顺带重置跟随锁）
+          if (prevY === prevBase) term.scrollToBottom()
+          else term.scrollToLine(prevY)
+          altSeen = false
+          prevY = term.buffer.active.viewportY
+          prevBase = term.buffer.active.baseY
+          return
+        }
+        if (prevY < prevBase && b.viewportY > prevY) {
+          // 症状二（拉底）：alt 期间 scrollTop 被 clamp 到 0 产生的 scroll 事件
+          // 在 alt buffer 上解读时位移为 0，但 BufferService.scrollLines 对
+          // 「disp+ydisp>=ybase」会清 isUserScrolling——alt 的 ybase=0，任何 0
+          // 位移都命中，跟随锁被跨 buffer 清掉；切回 normal 后输出推进把视口
+          // 逐步推离用户位置（scroll() 只在锁住时不跟随）。恢复：回原行，负向
+          // scrollLines 同时把锁重新置位
+          term.scrollToLine(prevY)
+          altSeen = false
+          prevY = term.buffer.active.viewportY
+          prevBase = term.buffer.active.baseY
+          return
+        }
+      }
+      prevY = b.viewportY
+      prevBase = b.baseY
+    }
+    userScrollRef.current = userAction
+
     term.onTitleChange((t) => titleRef.current(t))
     // 用户键盘输入：xterm 行编辑产出 → 交 App 路由（广播组内复制到全组）
     term.onData((d) => inputRef.current(d))
@@ -194,6 +281,11 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
     //    语义不能劫持）；Ctrl+Insert / Shift+Insert 是同义的传统键位
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type !== 'keydown') return true
+      // 翻页/定位键族可能触发 xterm 键位表的视口滚动（Shift+PageUp/PageDown 等）：
+      // 先打用户动作点（自愈判定的用户意图信号），不影响后续键位评估
+      if (ev.key === 'PageUp' || ev.key === 'PageDown' || ev.key === 'Home' || ev.key === 'End') {
+        userAction()
+      }
       if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.code === 'Tab') {
         // stopPropagation：App 在 window 层还有 Ctrl+Tab 兜底通路（焦点不在终端时用），
         // 不拦住会双触发——一次切换变两步
@@ -293,12 +385,27 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
       }
       return true
     })
-    // 滚动条跟随：新输出撑出 scrollback / 尺寸变化；滚动本身由视口 scroll 事件捕获
-    term.onWriteParsed(syncScrollbar)
+    // 滚动条跟随：新输出撑出 scrollback / 尺寸变化；滚动本身由视口 scroll 事件捕获。
+    // 解析回调同时驱动自愈采样：alt 出现置危险标记，normal 下跑 slam 判定
+    term.onWriteParsed(() => {
+      if (term.buffer.active.type === 'alternate') altSeen = true
+      else checkSlam()
+      syncScrollbar()
+    })
     term.onResize(syncScrollbar)
     const viewport = term.element?.querySelector<HTMLDivElement>('.xterm-viewport') ?? null
     viewportRef.current = viewport
-    viewport?.addEventListener('scroll', syncScrollbar, { passive: true })
+    // 自愈第二采样点与滑块跟随共用监听器（清理成对移除）；xterm 自身的 scroll
+    // 监听先注册先执行，回调里读到的 ydisp 已是本次事件作用后的终值
+    const onViewportScroll = () => {
+      noteScroll()
+      checkSlam()
+      syncScrollbar()
+    }
+    viewport?.addEventListener('scroll', onViewportScroll, { passive: true })
+    // 滚轮 = 用户滚动意图（自愈判定的时间戳信号）
+    const onWheel = () => userAction()
+    ref.current!.addEventListener('wheel', onWheel, { passive: true })
     // 输出由 App 单点分发；这里注册实例本身
     onTerminal(termId, term)
     // 搜索 addon（Ctrl+Shift+F 查找框的数据面）：与终端同生命周期，一并上报
@@ -337,7 +444,8 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
 
     return () => {
       ro.disconnect()
-      viewport?.removeEventListener('scroll', syncScrollbar)
+      viewport?.removeEventListener('scroll', onViewportScroll)
+      ref.current?.removeEventListener('wheel', onWheel)
       viewportRef.current = null
       cancelAnimationFrame(rafRef.current)
       onTerminal(termId, null)
@@ -361,6 +469,15 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, onT
     fitIfVisible()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [termId, fontFamily, fontSize])
+
+  // 回滚行数变化即时应用：xterm 运行期改 scrollback 会触发缓冲重算（调大无损、
+  // 调小按新上限裁剪既有历史）；无需 refit——视口行数不随它变化
+  useEffect(() => {
+    const term = termRef.current
+    if (!term) return
+    if (term.options.scrollback !== scrollback) term.options.scrollback = scrollback
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termId, scrollback])
 
   // GPU 渲染（同字体 effect 模式：改 addon 不重建 Terminal，开关即时生效）：
   // 开 = 尝试 WebGL 渲染器（必须在 term.open 之后 load，本 effect 声明在挂载
