@@ -2201,3 +2201,78 @@ body,
 .term-search-close {
   font-size: 15px;
 }
+
+/* 终端操作与工作区 */
+.broadcast-badge button {
+  pointer-events: auto;
+  margin-left: 8px;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.term-bottom, .connection-notice {
+  position: absolute;
+  z-index: 31;
+  bottom: 14px;
+  right: 22px;
+  border-radius: 16px;
+  padding: 6px 12px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--hairline);
+  color: var(--accent);
+  cursor: pointer;
+}
+.connection-notice { color: var(--warn); cursor: default }
+.task-status {
+  color: var(--accent);
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.task-status[data-failed], .utility-card [role=alert], .shortcut-editor [role=alert] { color: var(--warn) }
+.shortcut-editor > div, .utility-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+.shortcut-editor > div span { flex: 1 }
+.shortcut-editor .chord { min-width: 188px; font-family: monospace }
+.shortcut-editor [data-record] { color: var(--accent); outline: 1px solid var(--accent) }
+.shortcut-editor [role=alert] { position: sticky; bottom: 0; background: var(--bg); padding: 10px }
+.paste-preview, .utility-card input:not([type=checkbox]) {
+  border-radius: 8px;
+  padding: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--bg-inset);
+  color: var(--text);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.paste-preview, .paste-names { max-height: 26vh; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; user-select: text }
+.paste-names { max-height: 12vh }
+.utility-card { width: min(660px, calc(100vw - 72px)); max-height: 83vh; overflow: auto; overflow-wrap: anywhere }
+.utility-card .perm-btn { white-space: nowrap }
+.utility-results { max-height: 40vh; overflow: auto; margin: 10px 0 }
+.utility-results button {
+  color: inherit;
+  display: flex;
+  text-align: left;
+  border: none;
+  padding: 10px;
+  cursor: pointer;
+  background: transparent;
+  gap: 14px;
+  width: 100%;
+  border-radius: 8px;
+}
+.utility-results button:hover, .utility-results button.current { background: var(--hover-wash) }
+.utility-results span { color: var(--accent); width: 28%; flex-shrink: 0 }
+.utility-results span, .utility-results code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }

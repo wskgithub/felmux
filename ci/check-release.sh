@@ -42,6 +42,18 @@ wait_for_tabs() {
   return 1
 }
 wait_for_tabs 1
+# Alt+F 可被原生菜单截走。CDP 键盘输入绕过这层，用 X11 验证后续按键仍可编辑并提交。
+window=$(xdotool search --onlyvisible --pid "$pid" | head -1)
+xdotool windowfocus --sync "$window"
+xdotool type --delay 12 'echo readline'
+xdotool key alt+b alt+f
+xdotool type --delay 12 ' > "$HOME/alt-result"'
+xdotool key Return
+for i in {1..50}; do
+  [[ -s "$root/alt-result" ]] && break
+  sleep 0.1
+done
+grep -qx readline "$root/alt-result"
 timeout 15 "$app" --no-sandbox --e2e-tabs=20 --open-dir="$root/second"
 wait_for_tabs 2
 window=$(xdotool search --onlyvisible --pid "$pid" | head -1)

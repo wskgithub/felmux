@@ -1,3 +1,4 @@
+import { combo } from '../../shared/shortcuts'
 import type { AppSettings, Profile, TabGroup, TermInfo } from './api'
 
 // 命令面板注册表：key 同时是 e2e 的 data-key 选择器（.palette-item[data-key]），
@@ -66,7 +67,7 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
 
   return [
     // ── 标签操作 ──
-    { key: 'new-tab', label: '新建标签', hint: 'Ctrl+Shift+T', keywords: 'new tab', action: () => h.newTab() },
+    { key: 'new-tab', label: '新建标签', hint: combo(settings.shortcuts, 'newTab'), keywords: 'new tab', action: () => h.newTab() },
     ...profiles
       .filter((p) => p.available !== false)
       .map((p) => ({
@@ -88,7 +89,7 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
           {
             key: 'close',
             label: '关闭当前标签',
-            hint: 'Ctrl+Shift+W',
+            hint: combo(settings.shortcuts, 'close'),
             keywords: 'close',
             // 固定标签防误关：快捷键与 × 都不关，面板同样置灰（关闭走菜单显式动作）
             disabled: !!active.pinned,
@@ -98,21 +99,21 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
           {
             key: 'split-h',
             label: '向右分屏',
-            hint: 'Ctrl+Shift+D',
+            hint: combo(settings.shortcuts, 'splitH'),
             keywords: 'split pane right horizontal',
             action: () => h.splitPane('h')
           },
           {
             key: 'split-v',
             label: '向下分屏',
-            hint: 'Ctrl+Shift+E',
+            hint: combo(settings.shortcuts, 'splitV'),
             keywords: 'split pane down vertical',
             action: () => h.splitPane('v')
           },
           {
             key: 'zoom-pane',
             label: paneZoomed ? '退出窗格放大' : '放大当前窗格',
-            hint: 'Ctrl+Shift+Enter',
+            hint: combo(settings.shortcuts, 'zoom'),
             keywords: 'zoom maximize pane 放大窗格',
             // 单 pane 满铺与放大无差别，不提供动作
             disabled: activePaneCount < 2,
@@ -121,7 +122,7 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
           {
             key: 'close-pane',
             label: '关闭当前窗格',
-            hint: 'Ctrl+Shift+W',
+            hint: combo(settings.shortcuts, 'close'),
             keywords: 'close pane 窗格',
             // 单 pane 时关闭=关标签，已有更明确的入口（关闭当前标签）
             disabled: activePaneCount < 2,
@@ -186,18 +187,18 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
     {
       key: 'sidebar',
       label: settings.sidebarVisible ? '隐藏分组侧栏' : '显示分组侧栏',
-      hint: 'Ctrl+Shift+B',
+      hint: combo(settings.shortcuts, 'sidebar'),
       keywords: 'sidebar',
       action: h.toggleSidebar
     },
     {
       key: 'files-panel',
       label: '文件面板（官方插件）',
-      hint: 'Ctrl+Shift+G',
+      hint: combo(settings.shortcuts, 'plugins'),
       keywords: 'files explorer yazi panel',
       action: h.togglePluginPanel
     },
-    { key: 'settings', label: '打开设置', hint: 'Ctrl+,', keywords: 'settings', action: h.openSettings },
+    { key: 'settings', label: '打开设置', hint: combo(settings.shortcuts, 'settings'), keywords: 'settings', action: h.openSettings },
     ...(['dark', 'light', 'system'] as const).map((th) => ({
       key: `theme:${th}`,
       label: `主题：${THEME_NAMES[th]}${settings.theme === th ? '（当前）' : ''}`,
@@ -208,7 +209,7 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
     {
       key: 'quit',
       label: '关闭全部前台终端并退出',
-      hint: 'Ctrl+Shift+Q',
+      hint: combo(settings.shortcuts, 'quit'),
       keywords: 'quit exit',
       danger: true,
       action: h.quitAll

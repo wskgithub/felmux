@@ -7,6 +7,13 @@ All notable changes to Term Manager are documented in this file.
 
 ### English
 
+- **0.4.0** adds busy pane and exit prompts, tmux client reconnection, guarded
+  multiline and broadcast pastes, editable shortcuts and Unicode 11 cell widths.
+- Global search, workspace templates, OSC 133 task status, command jumps and
+  optional Bash integration are available. Diagnostics export omits terminal text.
+- Consecutive tmux output events are coalesced. The six most recently used tabs
+  are eligible for WebGL. Split panes refit on layout changes under Wayland.
+
 - **Files panel (bundled official plugin)**: a yazi-style file panel on the right side
   (Ctrl+Shift+G / tab-bar folder button / palette). Shipped as the first bundled official
   plugin — same plugin system, same permission gates, disableable like any plugin, and a
@@ -67,6 +74,17 @@ All notable changes to Term Manager are documented in this file.
 - **Scrollback** is configurable from 100 to 1,000,000 lines (default 2,000).
   Rapid alternate-screen switches now preserve both bottom following and the
   position of readers browsing earlier output.
+- **Codex CLI** now receives mouse wheel events for scrolling through replies,
+  including after a tab returns from the background. The Up and Down keys still
+  navigate prompt history. Mouse reports stay in the originating pane during
+  group broadcast.
+- **Terminal input** keeps Alt shortcuts in the terminal, preserves Ctrl+J and
+  Ctrl+/ and avoids duplicate device replies. Shift+Insert pastes the Linux
+  primary selection. Applications using mouse tracking now receive legacy mouse
+  reports and can handle middle and right clicks without unintended paste or menus.
+- **Display** defaults to 256 colors and advertises true color in new panes.
+  Restoring a full-screen program also restores the underlying shell screen,
+  cursor visibility and application cursor keys.
 - **Fix**: launching from the file manager right-click menu (`--open-dir` / the agent
   submenu) while a kept session exists no longer hangs on a permanently blank tab.
   Two defects combined: the renderer skipped session restore whenever an external
@@ -134,6 +152,10 @@ All notable changes to Term Manager are documented in this file.
 
 ### 中文
 
+- **0.4.0** 增加忙碌分屏和退出确认、tmux 控制连接重连、多行与广播粘贴预览、可配置快捷键和 Unicode 11 字符宽度。
+- 新增全局搜索、工作区模板、OSC 133 任务状态、命令跳转、可选 Bash 集成和不含终端正文的诊断导出。
+- 合并相邻的 tmux 输出事件，仅最近使用的六个标签尝试 WebGL 渲染，Wayland 分屏布局变化后主动校准行列数。
+
 - **文件面板（官方内置插件）**：窗口右侧的 yazi 式文件面板（Ctrl+Shift+G /
   标签栏文件夹按钮 / 命令面板三入口）。以第一个官方内置插件交付——与社区插件同一
   套系统与权限门控、可同样禁用，用户插件目录放同 id 文件夹即整体替换。功能：虚拟
@@ -174,6 +196,13 @@ All notable changes to Term Manager are documented in this file.
   `Ctrl+Shift+Q` 只关闭前台终端。
 - **回滚行数**可设为 100 到 1,000,000 行，默认 2,000 行。修复了快速切换备用屏幕时
   视口跳到顶部或被新输出拉回底部的问题。
+- **Codex CLI** 全屏模式下可用滚轮上下浏览回复，从后台恢复标签后仍然有效。
+  上下方向键照常切换提示词历史。开启组内广播时，鼠标事件只发给所在窗格。
+- **终端输入**修复 Alt 组合键唤起菜单、Ctrl+J 被转成回车、Ctrl+/ 无法撤销和设备查询重复应答。
+  Shift+Insert 粘贴 Linux 主选区。支持传统鼠标协议，程序接管鼠标时，中键不会误粘贴，
+  右键不会弹出终端菜单。
+- **终端显示**新窗格默认支持 256 色并声明真彩色。恢复全屏程序时一并还原普通屏幕、
+  光标显隐和应用方向键模式。
 - **修复**：存在在保会话时从文件管理器右键（`--open-dir` / agent 子菜单）冷启动，
   不再卡在永久空白的标签页。此前两个缺陷叠加：渲染层只要有外部目录请求就整体
   跳过会话恢复；且该请求触发的 `new-window` 与附着流程竞态——建进了附着清场时

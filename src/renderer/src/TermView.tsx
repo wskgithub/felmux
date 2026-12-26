@@ -1,5 +1,6 @@
+import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { useEffect, useRef, useState } from 'react'
-import { Terminal, type ILinkHandler } from '@xterm/xterm'
+import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -11,6 +12,7 @@ import { resolveFontStack } from './fonts'
 
 interface Props {
   termId: string
+  layoutSize: string
   fontFamily: string
   fontSize: number
   // 创建实例时的生效配色方案（决定初始调色板，已与内建合并成完整 22 键）；
@@ -40,16 +42,7 @@ interface Props {
   // 键盘输入上交 App 路由：所属组开启广播时 App 会把同一段输入发往全组
   //（渲染层持有权威的标签/分组实时态，比主进程 debounce 后的 sync 快照可靠）
   onInput: (data: string) => void
-  // Ctrl+Tab / Ctrl+Shift+Tab 循环切标签：焦点在终端内时必须由这里拦截
-  //（Tab 族按键被 xterm 键位表认领，见下方 customKeyEventHandler 注释），
-  // window 层监听收不到；焦点在终端外时走 App 的兜底通路
-  onCycleTab: (dir: 1 | -1) => void
-  // Ctrl+Alt+方向键在 pane 间导航：同 Ctrl+Tab 的双通路模式（xterm 键位表认领
-  // Ctrl+Alt+方向序列，window 层收不到），App 侧单 pane 时无动作
-  onCyclePane: (dir: 'left' | 'right' | 'up' | 'down') => void
-  // Ctrl+Shift+Enter 放大/还原当前 pane：Enter 族被 xterm 键位表认领
-  //（Ctrl+Enter 映射 \n 且 cancel，window 层收不到），同上双通路模式
-  onZoomToggle: () => void
+  onPasteText: (id: string, text: string) => void
 }
 
 interface Thumb {
@@ -61,7 +54,31 @@ interface Thumb {
 // 程序的超大 payload
 const OSC52_MAX_BYTES = 1 << 20
 
-export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scrollback, onTitle, onTerminal, onSearchAddon, onMetrics, onContextMenu, onInput, onCycleTab, onCyclePane, onZoomToggle }: Props) {
+// xterm 5.5 将 Alt+方向映射成 Ctrl+方向，TUI 无法区分两者。保留修饰符，
+// 其余补齐 Linux 下 Ctrl 的控制字符别名和标点，按实际字符而非美式物理键位匹配。
+const altArrows: Record<string, string> = { ArrowUp: 'A', ArrowDown: 'B', ArrowRight: 'C', ArrowLeft: 'D' }
+function terminalKey(ev: KeyboardEvent): string | undefined {
+  if (ev.metaKey) return
+  if (ev.altKey) {
+    if (ev.shiftKey || ev.ctrlKey) return
+    if (ev.key === 'Tab') return '\x1b\t'
+    if (Object.hasOwn(altArrows, ev.key)) return '\x1b[1;3' + altArrows[ev.key]
+    return
+  }
+  if (!ev.ctrlKey || ev.key.length !== 1) return
+  switch (ev.key) {
+    case '2': case '`': case ' ': case '@': return '\x00'
+    case '{': return '\x1b'
+    case '|': return '\x1c'
+    case '}': return '\x1d'
+    case '^': case '~': return '\x1e'
+    case '/': case '_': return '\x1f' // readline undo
+    case '?': return '\x7f'
+  }
+  if (/^[19;'.:"<>!#$%&*()]$/.test(ev.key)) return ev.key
+}
+
+export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu, osc52, scrollback, onTitle, onTerminal, onSearchAddon, onMetrics, onContextMenu, onInput, onPasteText }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -75,12 +92,6 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
   const titleRef = useRef(onTitle)
   titleRef.current = onTitle
   // customKeyEventHandler 挂在 mount-once 的 effect 里，回调经 ref 拿最新闭包
-  const cycleTabRef = useRef(onCycleTab)
-  cycleTabRef.current = onCycleTab
-  const cyclePaneRef = useRef(onCyclePane)
-  cyclePaneRef.current = onCyclePane
-  const zoomToggleRef = useRef(onZoomToggle)
-  zoomToggleRef.current = onZoomToggle
   // onMetrics 同理：PaneLayout 的 cell 估算要拿到最新回调
   const metricsRef = useRef(onMetrics)
   metricsRef.current = onMetrics
@@ -94,9 +105,13 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
   const latest = useRef({ fontFamily, fontSize, scrollback })
   latest.current = { fontFamily, fontSize, scrollback }
 
+  const appTracksMouse = (e: { shiftKey: boolean }) =>
+    !e.shiftKey && !!termRef.current && termRef.current.modes.mouseTrackingMode !== 'none'
+
   // 浮层滚动条：原生滚动条在 Linux/Chromium 下不能自定义外观（自绘样式不渲染），
   // 故隐藏原生滚动条，按 xterm 视口的 DOM 滚动几何自绘细圆角滑块（见 index.css）。
   // 用 DOM 滚动量而不是 buffer 行号：滚轮/拖拽/程序滚动都会更新它，且必然触发 scroll 事件
+  const [away, setAway] = useState(false)
   const syncScrollbar = () => {
     if (rafRef.current) return
     rafRef.current = requestAnimationFrame(() => {
@@ -106,6 +121,7 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
       if (!vp || !el) return
       const track = el.clientHeight
       const range = vp.scrollHeight - vp.clientHeight
+      setAway(track > 0 && range - vp.scrollTop > 3 && termRef.current?.buffer.active.type === 'normal')
       if (track === 0 || range < 2) {
         setThumb((t) => (t === null ? t : null))
         return
@@ -170,8 +186,8 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
     // window.open（被 setWindowOpenHandler 拒掉后返回 null）；显式接管直达
     // 主进程白名单。allowNonHttpProtocols 缺省 false——内核直接忽略非
     // http/https 链接，与 openExternalHttp 白名单双保险
-    const linkHandler: ILinkHandler = {
-      activate: (_e, text) => api.openExternal(text)
+    const activateLink = (e: MouseEvent, text: string) => {
+      if (!appTracksMouse(e)) api.openExternal(text)
     }
     const term = new Terminal({
       fontFamily: resolveFontStack(latest.current.fontFamily),
@@ -181,10 +197,12 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
       // 搜索高亮（addon-search 装饰）依赖提案期 API（registerDecoration），必须
       // 显式开启；xterm 实例只在自研代码内使用（插件永不接触），无暴露面
       allowProposedApi: true,
-      linkHandler,
+      linkHandler: { activate: activateLink },
       theme: scheme.terminal
     })
     const fit = new FitAddon()
+    term.loadAddon(new Unicode11Addon())
+    term.unicode.activeVersion = '11'
     term.loadAddon(fit)
     term.open(ref.current!)
     termRef.current = term
@@ -269,77 +287,39 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
     userScrollRef.current = userAction
 
     term.onTitleChange((t) => titleRef.current(t))
-    // 用户键盘输入：xterm 行编辑产出 → 交 App 路由（广播组内复制到全组）
-    term.onData((d) => inputRef.current(d))
-    // 键盘拦截都在 xterm 自身处理之前（customKeyEventHandler 返回 false 会直接
-    // 跳过 xterm 的键位评估与 cancel，见 xterm Terminal._keyDown）：
-    // 1) Ctrl+Tab / Ctrl+Shift+Tab 切标签——Tab 族在 xterm 键位表里被认领
-    //    （result.cancel → cancel() = preventDefault + stopPropagation），window
-    //    层监听收不到，还会把字面 \t / 反向 tab 发进 shell，必须在此拦截；
-    //    返回 false 并不自动 preventDefault（xterm 丢弃返回值），须自己调
-    // 2) 复制/粘贴：Ctrl+Shift+C/V 是 Linux 终端惯例（Ctrl+C 必须保持 SIGINT
-    //    语义不能劫持）；Ctrl+Insert / Shift+Insert 是同义的传统键位
+    // tmux 已直接向 PTY 回答标准 DSR 和主/次 DA。Control Mode 还会把查询
+    // 原样交给 xterm，再回答一次会把多余的转义序列留在 readline/TUI 输入里。
+    term.parser.registerCsiHandler({ final: 'n' }, ([p]) => p === 5 || p === 6)
+    term.parser.registerCsiHandler({ final: 'c' }, ([p]) => p === 0)
+    term.parser.registerCsiHandler({ prefix: '>', final: 'c' }, ([p]) => p === 0)
+    // 传统 CSI M 鼠标报告走 onBinary。每个字符表示一个字节，不能再做 UTF-8 编码。
+    term.onBinary((d) => api.write(termId, Uint8Array.from(d, (c) => c.charCodeAt(0))))
+    term.onData((d) => {
+      // 鼠标坐标、焦点通知及 xterm 的颜色/模式查询应答只属于发起的 pane。
+      if (
+        (term.modes.mouseTrackingMode !== 'none' && /^\x1b\[<\d+;\d+;\d+[Mm]$/.test(d)) ||
+        (term.modes.sendFocusMode && /^\x1b\[[IO]$/.test(d)) ||
+        /^\x1b(?:\](?:4|10|11|12);|\[\?\d+;\d+R$|\[\??\d+;\d+\$y$)/.test(d)
+      ) {
+        api.write(termId, d)
+        return
+      }
+      inputRef.current(d)
+    })
+    // 应用快捷键已在窗口捕获阶段处理，这里只处理终端序列与输入法。
     term.attachCustomKeyEventHandler((ev) => {
-      if (ev.type !== 'keydown') return true
+      if (ev.type !== 'keydown' || ev.isComposing || ev.keyCode === 229) return true
+      const data = terminalKey(ev)
+      if (data !== undefined) {
+        ev.preventDefault()
+        ev.stopPropagation()
+        term.input(data, true)
+        return false
+      }
       // 翻页/定位键族可能触发 xterm 键位表的视口滚动（Shift+PageUp/PageDown 等）：
       // 先打用户动作点（自愈判定的用户意图信号），不影响后续键位评估
       if (ev.key === 'PageUp' || ev.key === 'PageDown' || ev.key === 'Home' || ev.key === 'End') {
         userAction()
-      }
-      if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.code === 'Tab') {
-        // stopPropagation：App 在 window 层还有 Ctrl+Tab 兜底通路（焦点不在终端时用），
-        // 不拦住会双触发——一次切换变两步
-        ev.preventDefault()
-        ev.stopPropagation()
-        cycleTabRef.current(ev.shiftKey ? -1 : 1)
-        return false
-      }
-      // Ctrl+Alt+方向键 pane 导航：同 Tab 族的拦截模式（xterm 键位表认领
-      // Ctrl+Alt+方向产生的修饰序列并 cancel，window 层收不到）。该组合在裸
-      // shell/readline/tmux 默认绑定里均无操作，吞掉无副作用；App 侧单 pane
-      // 时不动作。key/code/keyCode 三路判：合成输入（sendInputEvent）可能
-      // 不生成 key/code 文本，DOM keyCode（37-40）恒有
-      if (ev.ctrlKey && ev.altKey && !ev.shiftKey && !ev.metaKey) {
-        const dir =
-          ev.code === 'ArrowLeft' || ev.key === 'ArrowLeft' || ev.keyCode === 37
-            ? 'left'
-            : ev.code === 'ArrowRight' || ev.key === 'ArrowRight' || ev.keyCode === 39
-              ? 'right'
-              : ev.code === 'ArrowUp' || ev.key === 'ArrowUp' || ev.keyCode === 38
-                ? 'up'
-                : ev.code === 'ArrowDown' || ev.key === 'ArrowDown' || ev.keyCode === 40
-                  ? 'down'
-                  : ''
-        if (dir) {
-          ev.preventDefault()
-          ev.stopPropagation()
-          cyclePaneRef.current(dir)
-          return false
-        }
-      }
-      // Ctrl+Shift+Q 退出并终结会话：Ctrl+Q 在 xterm 键位表被认领（^Q/XON，
-      // cancel 掉且 window 层收不到），同样须在此拦截并阻断 App 兜底通路
-      if (ev.ctrlKey && ev.shiftKey && !ev.altKey && ev.code === 'KeyQ') {
-        ev.preventDefault()
-        ev.stopPropagation()
-        api.quitAll()
-        return false
-      }
-      // Ctrl+Shift+Enter 放大/还原当前 pane：Enter 在 xterm 键位表被认领
-      //（Ctrl+Enter 映射 \n 且 cancel），window 层兜底收不到，须在此拦截；
-      // stopPropagation 防与 App 的 window 层兜底双触发。裸 Ctrl+Enter（无
-      // Shift）不在拦截范围，shell 侧的自定义绑定原样直达
-      if (
-        ev.ctrlKey &&
-        ev.shiftKey &&
-        !ev.altKey &&
-        !ev.metaKey &&
-        (ev.key === 'Enter' || ev.code === 'Enter')
-      ) {
-        ev.preventDefault()
-        ev.stopPropagation()
-        zoomToggleRef.current()
-        return false
       }
       // 无修饰可打印字符让出 keydown 通道（xterm 键位评估照常，只是不在此刻
       // 发送/取消）：xterm 5.5 在 keydown 即把 ev.key 发给 PTY 并 cancel，
@@ -360,27 +340,6 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
         ev.key.length === 1 &&
         ev.key.charCodeAt(0) >= 32
       ) {
-        return false
-      }
-      if (!ev.ctrlKey && !ev.shiftKey) return true
-      const copy =
-        (ev.ctrlKey && ev.shiftKey && !ev.altKey && ev.code === 'KeyC') ||
-        (ev.ctrlKey && !ev.shiftKey && ev.code === 'Insert')
-      const paste =
-        (ev.ctrlKey && ev.shiftKey && !ev.altKey && ev.code === 'KeyV') ||
-        (!ev.ctrlKey && ev.shiftKey && ev.code === 'Insert')
-      if (copy) {
-        if (term.hasSelection()) api.writeClipboard(term.getSelection())
-        // xterm 对 customKeyEventHandler 返回 false 并不 preventDefault（_bindKeys 丢弃返回值），
-        // 不拦的话 Chromium 会把 Ctrl+Shift+V/Shift+Insert 当原生粘贴再往 textarea 塞一份 → 双份
-        ev.preventDefault()
-        return false
-      }
-      if (paste) {
-        void api.readClipboard().then((text) => {
-          if (text) term.paste(text)
-        })
-        ev.preventDefault()
         return false
       }
       return true
@@ -415,7 +374,7 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
     // URL 检测（纯文本里的 http/https 链接）：自定义 handler 直达主进程白名单
     // ——addon 默认 handler 走 window.open，被 setWindowOpenHandler deny 后
     // 返回 null 再赋 location 会 throw。与终端同生命周期（term.dispose 释放）
-    term.loadAddon(new WebLinksAddon((_ev, uri) => api.openExternal(uri)))
+    term.loadAddon(new WebLinksAddon(activateLink))
     // OSC 52：终端程序请求写系统剪贴板（ssh 远端复制的主通路）。%output 是
     // pane 原始字节流的解析前抽头，序列原样到达这里的 xterm parser——tmux
     // 控制模式客户端从不转发 OSC 52，也不需要它转发。xterm 5.5 内核对 52 无
@@ -440,7 +399,7 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
 
     const ro = new ResizeObserver(() => fitIfVisible())
     ro.observe(ref.current!)
-    term.focus()
+    if (!document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) term.focus()
 
     return () => {
       ro.disconnect()
@@ -458,6 +417,11 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [termId])
+
+  // Wayland 遮挡或缩放时 ResizeObserver 可能推迟到下一帧，分屏布局落定就主动校准。
+  useEffect(() => {
+    if (layoutSize) fitIfVisible()
+  }, [layoutSize])
 
   // 字体/字号变化即时应用到已开终端；容器尺寸不变，ResizeObserver 不会触发，需显式 refit
   useEffect(() => {
@@ -516,6 +480,23 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
     // 「pane 布局」是两个维度，TermView 不再自管 display）
     <div
       className="term-pane"
+      // Chromium 在 mouseup 后粘贴 PRIMARY，仅取消 auxclick 仍会泄漏选区。
+      // mouseup 必须继续冒泡，让 xterm 发出释放报告。Shift 强制本地操作。
+      onMouseUpCapture={(e) => {
+        if (e.button === 1 && appTracksMouse(e)) e.preventDefault()
+      }}
+      onAuxClickCapture={(e) => {
+        if (e.button === 1 && appTracksMouse(e)) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
+      onContextMenuCapture={(e) => {
+        if (appTracksMouse(e)) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
       onContextMenu={(e) => {
         e.preventDefault()
         onContextMenu(e.clientX, e.clientY)
@@ -525,6 +506,11 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
       // 里这是「本元素可作落点」的声明，标签重排拖拽 types 不含 Files 不受
       // 影响）；drop 无条件 preventDefault——dragover 放行后 Chromium 对文件
       // drop 的默认动作是把整个窗口导航到 file:// 预览，必须拦下
+      onPasteCapture={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onPasteText(termId, e.clipboardData.getData('text/plain'))
+      }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -537,14 +523,16 @@ export function TermView({ termId, fontFamily, fontSize, scheme, gpu, osc52, scr
         if (!files || files.length === 0) return
         const text = quotePaths(resolveDropPaths([...files]))
         if (!text) return
-        // 与 Ctrl+Shift+V 粘贴同通路（paste → onData → App 广播路由）：
-        // bracketed paste 下 shell 把它当粘贴原样进命令行不执行；注入后
-        // 焦点归位目标终端
-        termRef.current?.paste(text)
+        onPasteText(termId, text)
         termRef.current?.focus()
       }}
     >
       <div className="term-mount" ref={ref} />
+      {away && <button className="term-bottom" title="回到底部" onClick={() => {
+        userScrollRef.current()
+        termRef.current?.scrollToBottom()
+        termRef.current?.focus()
+      }}>↓ 回到底部</button>}
       {thumb && (
         <div className="term-scrollbar">
           <div

@@ -399,10 +399,16 @@ npx electron out/main/index.js --e2e-agents --e2e-quit --no-sandbox
 # 点击标签后焦点落在终端、Ctrl+Tab 切换且不向 shell 注入 \t、大流量中文不乱码、
 # 组内广播（设置门控 UI、组内双 pane 同达、组外不收、关广播恢复独立）
 npx electron out/main/index.js --e2e-input --e2e-quit --no-sandbox
+
+# 对照 PTY 实收字节验证组合键、查询应答、鼠标协议及两种粘贴来源。
+# 测试会写入剪贴板和主选区，请在独立显示环境中运行。
+xvfb-run -a npx electron out/main/index.js --e2e-cli --e2e-quit --no-sandbox
+# 主动断开测试用 tmux 控制连接，检查恢复、工作区和 5 万行日志输出。
+xvfb-run -a npx electron out/main/index.js --e2e-workflow --e2e-quit --no-sandbox
 ```
 
 ```bash
-# 交替切换屏幕时保持贴底或当前阅读位置
+# 交替切换屏幕时保持阅读位置，验证普通终端回滚、全屏应用的滚轮输入和后台恢复
 npx electron out/main/index.js --e2e-scroll --e2e-quit --no-sandbox
 
 # 后台终端的菜单、分屏、退出选择，以及重启后暂不恢复、再次启动从列表恢复
@@ -541,12 +547,18 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 
 ## 快捷键
 
+- `Alt+B` / `Alt+F` 在 Bash 中按词移动，`Ctrl+/` 撤销编辑，`Ctrl+C` 仍可中断命令。
+- `Ctrl+Shift+C` 或 `Ctrl+Insert` 复制选中文字，`Ctrl+Shift+V` 粘贴剪贴板。
+  `Shift+Insert` 和鼠标中键粘贴 Linux 主选区，即最近用鼠标选中的文字。
+- Vim 等程序启用鼠标时，点击和滚轮由程序接收。按住 `Shift` 拖动可选取文本，
+  `Shift+右键` 可打开终端菜单。
+- `Ctrl++` / `Ctrl+-` 缩放界面，`Ctrl+0` 还原。
 - `Ctrl+Shift+T` 新建标签（默认 profile）
 - `Ctrl+Shift+W` 关闭当前标签（固定标签上不生效，防误关；标签内有多个 pane 时
   降级为先关闭当前 pane）
-- `Ctrl+Tab` / `Ctrl+Shift+Tab` 切换标签（终端聚焦时由 xterm 键盘钩子拦截处理，
-  焦点在终端外时由 window 级监听兜底——Tab 族按键被 xterm 认领后不会冒泡）
-- `Ctrl+Shift+Q` 关闭全部前台终端并退出，已在后台的终端继续运行
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` 切换标签
+- `Ctrl+Shift+Q` 请求退出，有前台任务时先询问，已在后台的终端继续运行
+- `Ctrl+Shift+H` 全局搜索，`Ctrl+Shift+O` 工作区
 - `Ctrl+Shift+B` 开关分组侧栏（终端聚焦与否都生效）
 - `Ctrl+Shift+P` 命令面板（再按关闭；终端聚焦与否都生效，见[命令面板](#命令面板)）
 - `Ctrl+Shift+F` 终端缓冲区搜索，含滚动回溯（见[终端搜索](#终端搜索)）
@@ -557,6 +569,58 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 - 双击标签重命名（手动重命名后 shell 上报的标题不再覆盖）
 - 标签右键菜单：固定/取消固定（常驻左端、窄化、无关闭钮）、添加到新组/移入既有组/移出组、关闭
 
+新建标签和分屏默认声明 `COLORTERM=truecolor`。当 tmux 使用默认的 8 色
+`screen` 时，应用会在自己的会话中改用 `screen-256color`。可用 `tput colors`
+检查色数。profile 中显式设置的 `TERM` 和 `COLORTERM` 优先，已运行的进程保留原环境。
+
+## 输入与任务状态
+
+- 以上是默认键位。在「设置 → 快捷键」中可重新录入、禁用或重置应用快捷键。冲突时会提示，禁用后交给 xterm 处理。
+- 多行粘贴默认先预览，包括末尾带换行的文本。可在「设置 → 终端 → 输入与任务」关闭。
+  多终端广播粘贴始终列出目标，可仅发当前分屏、全部确认或用 `Esc` 取消。
+  右上角徽标可暂停和恢复广播。每个接收端按自身状态使用括号粘贴，除了换行和制表符，控制字符会被过滤。
+- 双击选词，三击选行，按住 `Alt` 拖动可列选。`Shift+End` 或浮动按钮可回到底部。
+  字符宽度按 Unicode 11 计算。Powerline 图标需要本机有相应字形的 Nerd Font。
+- 针对识别 `ESC [ 13 ; 2 u` 的 CLI，可开启「Shift+Enter 发送 CSI u」。这个选项仅提供该按键编码，尚未实现完整 Kitty 键盘协议协商。
+- 非活动标签有新输出时会显示圆点，前台进程名可提示运行状态。
+  支持 OSC 133 的 Shell 可显示退出码、耗时，用 `Ctrl+Shift+↑/↓` 跳转命令。
+  打开「Bash 命令标记」后，新建 Bash 会话会获得 `PS0` 和 `PROMPT_COMMAND` 默认值，Shell 启动脚本可能覆盖它们。
+  另可开启任务完成通知，窗口失焦或标签未激活时，运行至少 10 秒的命令结束后会发出桌面通知。
+- 「设置 → 终端 → 版本与诊断」可查看版本、源码版本和构建时间，导出的 JSON 包含显示缩放、运行环境版本和窗格数量，不包含命令、目录或终端内容。
+
+<details>
+<summary>可选的 Zsh 命令标记</summary>
+
+如果当前提示符还没有输出 OSC 133，可以在需要命令状态与跳转的 Zsh 会话中加载以下钩子。
+应用不会修改 `.zshrc`。
+
+```zsh
+autoload -Uz add-zsh-hook
+term_manager_preexec() {
+  printf '\033]133;C\007'
+}
+term_manager_precmd() {
+  local tm_code=$?
+  printf '\033]133;D;%d\007\033]133;A\007' "$tm_code"
+}
+add-zsh-hook preexec term_manager_preexec
+add-zsh-hook precmd term_manager_precmd
+```
+
+</details>
+
+## 全局搜索与工作区
+
+两项功能都可从 `+` 菜单或命令面板打开。
+
+`Ctrl+Shift+H` 查找标签、前台进程、目录、带标记的命令、错误和屏幕文本。
+后台窗格只搜索最近 500 行历史，选择结果会恢复对应标签。最多显示 150 项，不另存命令历史。
+
+`Ctrl+Shift+O` 保存命名工作区。恢复时追加新标签，应用窗口大小、字体和字号，按原分组、
+固定状态、终端配置、分屏布局和本地目录重新创建。SSH 连接使用本机已保存的终端配置。
+要接着运行原有任务，请使用「后台终端」。模板保存在应用本地存储中。
+可选启动命令以明文保存，请勿填写密钥。每次恢复都需手动勾选才会在首个本地 Shell 执行。
+
 ## 会话保持
 
 默认开启「退出时保留会话」。空闲标签直接关闭。如果标签里还有任务在运行，
@@ -564,8 +628,9 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 
 - 关闭窗口时，选择「移到后台」会关闭空闲标签，保留运行中的标签并退出。
   下次启动只询问一次是否恢复。选「暂不恢复」后，任务继续在后台运行。
-- 选择「仅关闭未在运行的标签」会让窗口保持打开。「全部关闭」和
-  `Ctrl+Shift+Q` 都只结束前台终端并退出。关闭设置中的会话开关也不会结束已有的后台终端。
+- 选择「仅关闭未在运行的标签」会让窗口保持打开。`Ctrl+Shift+Q` 有前台任务时先询问。
+  关闭忙碌分屏时可取消、只结束此分屏，或将整个标签移到后台。已经移到后台的任务不受影响。
+- tmux 控制连接意外中断时会暂停输入，最多重试三次，重新核对分屏布局并回放画面。为避免重复执行，未发出的按键不会重发。
 - 打开新建标签菜单里的**后台终端**，可以查看命令和工作目录、逐个恢复或结束，也可以全部恢复。
   恢复时会重建分屏、分组、固定状态和手动标题，回放屏幕内容，并可继续输入。
 

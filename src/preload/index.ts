@@ -6,6 +6,7 @@ import type {
   AppSettings,
   OpenDirRequest,
   PaneGeom,
+  PaneSummary,
   PluginInfo,
   Profile,
   BackgroundTerm,
@@ -41,6 +42,13 @@ const api = {
   ): Promise<FsCallShape> =>
     ipcRenderer.invoke('plugins:fs-call', pluginId, op, args),
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
+  paneIndex: (): Promise<PaneSummary[]> => ipcRenderer.invoke('pane:index'),
+  backgroundMatches: (query: string, errors: boolean): Promise<{ id: string; text: string }[]> =>
+    ipcRenderer.invoke('background:matches', query, errors),
+  taskComplete: (code: number, seconds: number) => ipcRenderer.send('task:complete', code, seconds),
+  restoreLayout: (id: string, layout: string): Promise<void> => ipcRenderer.invoke('pane:layout', id, layout),
+  restoreSize: (w: number, h: number) => ipcRenderer.send('app:size', w, h),
+  diagnostics: (): Promise<string> => ipcRenderer.invoke('app:diagnostics'),
   termCwd: (id: string): Promise<string | undefined> => ipcRenderer.invoke('term:cwd', id),
   // 管理 UI：禁用开关（禁用 = 贡献清空 + 代码帧拆除，plugin-state.json 持久化）
   setPluginEnabled: (id: string, enabled: boolean): Promise<void> =>
@@ -68,6 +76,17 @@ const api = {
   replayTerm: (id: string): Promise<string> => ipcRenderer.invoke('session:replay', id),
   syncSession: (payload: SessionUiSync): void => ipcRenderer.send('session:sync', payload),
   quitAll: (): void => ipcRenderer.send('session:quit-all'),
+  paneBusy: (id: string): Promise<boolean> => ipcRenderer.invoke('session:pane-busy', id),
+  onConnection: (cb: (state: string) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, state: string) => cb(state)
+    ipcRenderer.on('term:connection', handler)
+    return () => ipcRenderer.removeListener('term:connection', handler)
+  },
+  onRepaint: (cb: (id: string, text: string) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, id: string, text: string) => cb(id, text)
+    ipcRenderer.on('term:repaint', handler)
+    return () => ipcRenderer.removeListener('term:repaint', handler)
+  },
   tabBusy: (id: string): Promise<boolean> => ipcRenderer.invoke('session:tab-busy', id),
   parkTab: (id: string): Promise<boolean> => ipcRenderer.invoke('session:park', id),
   listBackground: (): Promise<BackgroundTerm[]> => ipcRenderer.invoke('session:background'),
@@ -87,13 +106,13 @@ const api = {
     ipcRenderer.on('cli:open-dir', handler)
     return () => ipcRenderer.removeListener('cli:open-dir', handler)
   },
-  write: (id: string, data: string): void => ipcRenderer.send('term:input', id, data),
+  write: (id: string, data: string | Uint8Array): void => ipcRenderer.send('term:input', id, data),
   resize: (id: string, cols: number, rows: number): void =>
     ipcRenderer.send('term:resize', id, cols, rows),
   kill: (id: string): void => ipcRenderer.send('term:kill', id),
   // 分屏：在 fromId pane 旁分出新 pane（同 tab 的 profile），返回新 pane 的 termId
-  splitPane: (tabId: string, fromId: string, dir: SplitDir): Promise<string> =>
-    ipcRenderer.invoke('pane:split', tabId, fromId, dir),
+  splitPane: (tabId: string, fromId: string, dir: SplitDir, cwd?: string): Promise<string> =>
+    ipcRenderer.invoke('pane:split', tabId, fromId, dir, cwd),
   // 把手拖拽落点：pane 级尺寸（resize-pane，window 总尺寸不变）
   resizePane: (id: string, cols: number, rows: number): void =>
     ipcRenderer.send('pane:resize', id, cols, rows),
@@ -111,7 +130,7 @@ const api = {
     return () => ipcRenderer.removeListener('term:panes', handler)
   },
   writeClipboard: (text: string): void => ipcRenderer.send('clipboard:write', text),
-  readClipboard: (): Promise<string> => ipcRenderer.invoke('clipboard:read'),
+  readClipboard: (source?: 'selection'): Promise<string> => ipcRenderer.invoke('clipboard:read', source),
   // 文件拖入终端取绝对路径：Electron 32 起 File.path 已移除，渲染层唯一合法
   // 通道是 webUtils.getPathForFile（须在 preload 调用，File 对象可跨桥传入）。
   // 拖拽元数据缺失的合成 File 返回空串（由调用方过滤）

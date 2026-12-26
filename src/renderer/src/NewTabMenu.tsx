@@ -1,3 +1,4 @@
+import { useShortcutHints } from './useShortcuts'
 import { useEffect, useRef, useState } from 'react'
 import { GearIcon } from './ContextMenu'
 import type { Profile } from './api'
@@ -26,6 +27,7 @@ export function NewTabMenu({
   onOpenBackground,
   onOpenMenu
 }: Props) {
+  const { hint, open } = useShortcutHints()
   const [menuOpen, setMenuOpen] = useState(false)
   // 打开回调经 ref 取最新闭包，不进 effect 依赖（避免每次渲染重挂监听）
   const onOpenMenuRef = useRef(onOpenMenu)
@@ -120,6 +122,14 @@ export function NewTabMenu({
           >
             后台终端
           </div>
+          {(['global', 'workspaces'] as const).map((tool) => (
+            <div className="menu-item" key={tool} data-key={tool}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { setMenuOpen(false); open(tool) }}>
+              {tool === 'global' ? '全局搜索' : '工作区'}
+              <span className="menu-kbd">{hint(tool)}</span>
+            </div>
+          ))}
           <div className="menu-sep" />
           <div
             className="menu-item menu-settings"
@@ -133,7 +143,7 @@ export function NewTabMenu({
               <GearIcon />
             </span>
             设置
-            <span className="menu-kbd">Ctrl+,</span>
+            <span className="menu-kbd">{hint('settings')}</span>
           </div>
         </div>
       )}

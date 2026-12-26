@@ -1,3 +1,9 @@
+import { GlobalSearch } from './GlobalSearch'
+import { Workspaces } from './Workspaces'
+import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from './TaskStatus'
+import { PastePrompt, deliver, type Paste } from './PastePrompt'
+import { ShortcutContext, useShortcuts } from './useShortcuts'
+import { combo } from '../../shared/shortcuts'
 import { activePane, inputTargets, ownerTab } from './panes'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Terminal } from '@xterm/xterm'
@@ -110,10 +116,20 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   // 关标签 / 关程序 / 启动恢复，三张确认框互斥
   const [choice, setChoice] = useState<
-    { type: 'tab'; id: string } | { type: 'quit' } | { type: 'boot' } | null
+    { type: 'tab'; id: string; pane?: string } | { type: 'quit' } | { type: 'boot' } | null
   >(null)
   const choiceRef = useRef(choice)
   choiceRef.current = choice
+  // 将 WebGL 留给最近使用的标签，避免大量后台终端挤掉正在操作的上下文。
+  const recent = useRef<string[]>([])
+  const gpuTabs = useMemo(() =>
+    [activeId, ...recent.current.filter((id) => id !== activeId)].slice(0, 6), [activeId])
+  useEffect(() => { recent.current = gpuTabs }, [gpuTabs])
+  const [paste, setPaste] = useState<Paste | null>(null)
+  const [tool, setTool] = useState<'global' | 'workspaces' | null>(null)
+  const [connection, setConnection] = useState('ready')
+  const replaying = useRef(new Set<string>())
+  useEffect(observeProcesses, [])
   const [bgOpen, setBgOpen] = useState(false)
   // 启动询问挡住默认新标签时，外部目录请求先搁在这里，答完再开
   const bootDirsRef = useRef<Array<{ dir: string; agentId?: string }>>([])
@@ -146,6 +162,7 @@ export default function App() {
   const [groups, setGroups] = useState<TabGroup[]>([])
   // 广播中的组 id：纯运行时态，刻意不进 session:sync——重启/重开应用后广播一律
   // 复位为关，避免用户忘记广播仍开着而把密码敲进多台机器
+  const [pausedGroup, pauseBroadcast] = useState('')
   const [broadcastGroups, setBroadcastGroups] = useState<Set<string>>(() => new Set())
   const broadcastRef = useRef(new Set<string>())
   broadcastRef.current = broadcastGroups
@@ -198,12 +215,12 @@ export default function App() {
   const earlyData = useRef(new Map<string, string[]>())
   const writeTerm = (id: string, d: string) => {
     const t = terms.current.get(id)
-    if (t) {
+    if (t && !replaying.current.has(id)) {
       t.write(d)
       return
     }
     const buf = earlyData.current.get(id) ?? []
-    if (buf.length < 400) buf.push(d) // 上限防永不注册的 id 泄漏
+    if (t || buf.length < 400) buf.push(d) // 上限防永不注册的 id 泄漏
     earlyData.current.set(id, buf)
   }
   const tabsRef = useRef<TermInfo[]>([])
@@ -279,7 +296,10 @@ export default function App() {
   // 总开关关闭时广播态全部撤下（设置页即时生效）：组头开关随 UI 消失，
   // 残留的广播组会让输入悄悄复制，必须显式清空
   useEffect(() => {
-    if (!settings.groupBroadcast) setBroadcastGroups(new Set())
+    if (!settings.groupBroadcast) {
+      setBroadcastGroups(new Set())
+      pauseBroadcast('')
+    }
   }, [settings.groupBroadcast])
 
   // 激活标签变化后把焦点交给它：真实点击标签（mousedown 已 preventDefault 保住
@@ -287,7 +307,8 @@ export default function App() {
   // （旧终端被藏起，焦点不能留在不可见的 textarea 里）之后，键盘输入都应落在新终端
   useEffect(() => {
     if (!activeId) return
-    terms.current.get(activePaneOf(activeId))?.focus()
+    markOutput(activeId, false)
+    if (!document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) terms.current.get(activePaneOf(activeId))?.focus()
     // 代码级插件事件：首启激活也发（语义上「当前标签」确实激活了）
     emitTmEvent('tab-activated', { id: activeId })
   }, [activeId])
@@ -296,7 +317,7 @@ export default function App() {
   // 上面 [activeId] 的 effect 不会重跑，这里单独聚焦。新分屏的 pane 此刻可能
   // 尚未挂载注册（term:panes 异步推送），挂载时 TermView 自带的 focus() 接力
   useEffect(() => {
-    if (!activeId) return
+    if (!activeId || document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) return
     terms.current.get(resolveActiveTermId())?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePanes[activeId], activeId])
@@ -327,7 +348,8 @@ export default function App() {
       getSettings: () => settingsRef.current,
       applySettings,
       openSettings: () => setSettingsOpen(true),
-      writeInput: (tabId, data) => api.write(activePaneOf(tabId), data),
+      // 插件 API 仍将文本换行当作 Enter，键盘和鼠标的原始字节不做转换。
+      writeInput: (tabId, data) => api.write(activePaneOf(tabId), data.replace(/\r?\n/g, '\r')),
       pluginFsCall: (id, op, args) => api.pluginFsCall(id, op, args),
       termCwd: (tabId) => api.termCwd(activePaneOf(tabId)),
       closePluginPanel: () => {
@@ -352,6 +374,8 @@ export default function App() {
     // agentId 存在 = 在该目录启动指定 agent（Nautilus 子菜单 / --agent=）
     const offQuit = api.onQuitPrompt(() => {
       if (!alive) return
+      setPaste(null)
+      setTool(null)
       setChoice({ type: 'quit' })
     })
     const offOpenDir = api.onOpenDir((req) => {
@@ -416,9 +440,19 @@ export default function App() {
     void api.listThemes().then((ts) => {
       if (alive) setThemeList(ts)
     })
+    const offConnection = api.onConnection((state) => {
+      setConnection(state)
+      if (state !== 'ready') setPaste(null)
+    })
+    const offRepaint = api.onRepaint((id, text) => {
+      // RIS 与旧输出排在同一解析队列内，避免异步 write 越过重置。
+      writeTerm(id, '\x1bc' + text)
+    })
     const offData = api.onData((id, d) => {
       writeTerm(id, d)
-      dispatchTermData(tabOfPane(id) ?? id, d)
+      const tabId = tabOfPane(id)
+      if (tabId && tabId !== activeRef.current && terms.current.has(id)) markOutput(tabId, true)
+      dispatchTermData(tabId ?? id, d)
     })
     // pane 布局权威推送（split/resize/pane 死亡塌缩后的 %layout-change 对账）
     const offPanes = api.onPanes((tabId, panes) => {
@@ -459,6 +493,8 @@ export default function App() {
     return () => {
       alive = false
       offData()
+      offConnection()
+      offRepaint()
       offPanes()
       offExit()
       offOpenDir()
@@ -519,10 +555,7 @@ export default function App() {
     return info
   }
 
-  // Ctrl+Tab 循环切换。两条触发通路：焦点在终端内时 Tab 族被 xterm 键位表认领
-  // （cancel = preventDefault + stopPropagation，window 层监听收不到），由
-  // TermView 的 customKeyEventHandler 拦截后回调到这里；焦点在终端外
-  // （菜单/设置页等）时走 App 的 window keydown 兜底
+  // Ctrl+Tab 循环切换。
   const cycleTab = (dir: 1 | -1) => {
     const ts = tabsRef.current
     if (!ts.length) return
@@ -556,17 +589,25 @@ export default function App() {
     }
   }
 
-  // 关闭单个 pane：多 pane 时本地先行除名 + 焦点迁往剩余首个 pane（后端
-  // term:exit 到达时幂等）；首 pane 走关闭整个标签（后端 killPane 对唯一 pane
-  // 同样降级，语义闭合）
-  const closePane = (id: string) => {
+  const closePane = async (id: string, confirmed = false) => {
+    if (!confirmed && choiceRef.current) return
     const tabId = tabOfPane(id)
     if (!tabId) return
     const rest = (paneGeomsRef.current[tabId] ?? []).filter((p) => p.id !== id)
     if (rest.length === 0) {
+      if (confirmed) return
       closeTab(tabId)
       return
     }
+    if (!confirmed) {
+      const busy = await api.paneBusy(id).catch(() => true)
+      if (choiceRef.current || tabOfPane(id) !== tabId) return
+      if (busy) {
+        setChoice({ type: 'tab', id: tabId, pane: id })
+        return
+      }
+    }
+    if (!paneGeomsRef.current[tabId]?.some((p) => p.id !== id)) return
     api.killPane(id)
     setPaneGeoms((prev) =>
       tabId in prev ? { ...prev, [tabId]: (prev[tabId] ?? []).filter((p) => p.id !== id) } : prev
@@ -766,7 +807,7 @@ export default function App() {
       killTab(id)
       return
     }
-    void api.tabBusy(id).then((busy) => {
+    void api.tabBusy(id).catch(() => true).then((busy) => {
       if (!tabsRef.current.some((t) => t.id === id) || choiceRef.current) return
       if (!busy) {
         killTab(id)
@@ -904,6 +945,7 @@ export default function App() {
 
   // 组内广播开关（总开关 groupBroadcast 开启时组头/组菜单可见）
   const toggleGroupBroadcast = (gid: string) => {
+    pauseBroadcast((paused) => paused === gid ? '' : paused)
     setBroadcastGroups((bs) => {
       const next = new Set(bs)
       if (next.has(gid)) next.delete(gid)
@@ -974,14 +1016,33 @@ export default function App() {
     pruneGroups(next)
   }
 
-  // 键盘输入路由：普通标签直达自己的 pane；广播组内的标签则同段输入发往全组
-  //（含自身）。粘贴走 xterm paste → onData，同样被广播——向多机贴同一段命令
-  // 正是广播的用途，属用户显式动作
+  const targetIds = (paneId: string) => settingsRef.current.groupBroadcast
+    ? inputTargets(paneId, tabsRef.current, paneGeomsRef.current, activePanesRef.current, broadcastRef.current)
+    : [paneId]
+
   const sendInput = (paneId: string, data: string) => {
-    const targets = settingsRef.current.groupBroadcast
-      ? inputTargets(paneId, tabsRef.current, paneGeomsRef.current, activePanesRef.current, broadcastRef.current)
-      : [paneId]
-    for (const target of targets) api.write(target, data)
+    for (const target of targetIds(paneId)) api.write(target, data)
+  }
+
+  const pasteText = (source: string, raw: string) => {
+    // 不允许粘贴内容自行终止 bracketed paste 或注入控制按键。
+    const text = raw.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '')
+    if (!text || choiceRef.current || !terms.current.has(source)) return
+    const targets = targetIds(source)
+    if (targets.length > 1 || (settingsRef.current.confirmMultiline && /[\r\n]/.test(text))) {
+      setPaste({ source, text, targets })
+    } else deliver(text, targets, terms.current)
+  }
+
+  const finishPaste = (ids: string[]) => {
+    setPaste(null)
+    if (paste && ids.length) {
+      const current = targetIds(paste.source)
+      if (ids.every((id) => current.includes(id) && terms.current.has(id))) {
+        deliver(paste.text, ids, terms.current)
+      } else setCreateError('粘贴目标已变化，已取消发送')
+    }
+    focusActiveTerm()
   }
 
   const renameGroup = (gid: string, name: string) => {
@@ -1013,16 +1074,21 @@ export default function App() {
   const registerTerminal = (id: string, t: Terminal | null) => {
     if (t) {
       terms.current.set(id, t)
+      replaying.current.add(id)
+      const tab = tabOfPane(id) ?? id
+      attachStatus(id, tab, t, () => tab !== activeRef.current || !document.hasFocus())
       // 会话恢复的标签：挂载即拉屏幕回放（capture-pane 快照 + 光标定位序列）。
       // 新建标签 replayTerm 返回空串，多一次往返无副作用。回放落定后冲刷早期
       // 缓冲——capture 已含此前内容，先写快照再写其后到达的实时输出，顺序不乱
       void api
         .replayTerm(id)
         .then((text) => {
-          if (text) t.write(text)
+          if (text && terms.current.get(id) === t) t.write(text)
         })
         .catch((e) => console.error('[term] replay failed:', e))
         .finally(() => {
+          if (terms.current.get(id) !== t) return
+          replaying.current.delete(id)
           const buf = earlyData.current.get(id)
           if (buf) {
             for (const d of buf) t.write(d)
@@ -1030,7 +1096,10 @@ export default function App() {
           }
         })
     } else {
+      detachStatus(id)
       terms.current.delete(id)
+      replaying.current.delete(id)
+      earlyData.current.delete(id)
     }
   }
 
@@ -1098,10 +1167,11 @@ export default function App() {
     focusActiveTerm()
   }
 
-  const pasteClipboard = () => {
+  const pasteClipboard = (primary = false) => {
+    const target = terms.current.get(resolveActiveTermId())
     focusActiveTerm()
-    void api.readClipboard().then((text) => {
-      if (text) terms.current.get(resolveActiveTermId())?.paste(text)
+    void api.readClipboard(primary ? 'selection' : undefined).then((text) => {
+      if (text && target && target === terms.current.get(resolveActiveTermId())) pasteText(resolveActiveTermId(), text)
     })
   }
 
@@ -1126,91 +1196,51 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsOpen, paletteOpen])
 
-  // 快捷键：Ctrl+Shift+T 新建 / Ctrl+Shift+W 关闭 / Ctrl+Tab、Ctrl+Shift+Tab 切换
-  // / Ctrl+Shift+Q 退出并终结会话（终端聚焦时 Ctrl+Q 族被 xterm 认领，由
-  // TermView 的 customKeyEventHandler 拦截后同样走 quitAll，这里是不在终端时的兜底）
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase()
-      if (e.ctrlKey && e.shiftKey && k === 't') {
-        e.preventDefault()
-        void newTab()
-      } else if (e.ctrlKey && e.shiftKey && k === 'w') {
-        e.preventDefault()
-        // 多 pane 标签：降级为关当前活跃 pane（固定标签也允许——固定保护的是
-        // 标签不丢，pane 关到只剩一个时回到固定守卫不再动作）；单 pane 走原
-        // 关标签路径（固定标签防误关：快捷键不关，关闭走右键菜单的显式动作）
-        const cur = tabsRef.current.find((t) => t.id === activeRef.current)
-        const panes = paneGeomsRef.current[activeRef.current]
-        if (activeRef.current && panes && panes.length > 1) {
-          closePane(activePaneOf(activeRef.current))
-        } else if (activeRef.current && !cur?.pinned) {
-          closeTab(activeRef.current)
+  useShortcuts({
+    settings,
+    settingsOpen,
+    terminal: () => terms.current.get(resolveActiveTermId()),
+    escape: () => { setSettingsOpen(false); focusActiveTerm() },
+    run(action) {
+      const id = resolveActiveTermId()
+      const term = terms.current.get(id)
+      switch (action) {
+        case 'newTab': void newTab(); break
+        case 'close': {
+          const tab = tabsRef.current.find((t) => t.id === activeRef.current)
+          if (tab && paneGeomsRef.current[tab.id]?.length > 1) void closePane(id)
+          else if (tab && !tab.pinned) closeTab(tab.id)
+          break
         }
-      } else if (e.ctrlKey && e.shiftKey && (k === 'd' || k === 'e')) {
-        // 分屏（iTerm 惯例）：D 左右 / E 上下。Ctrl+Shift+D/E 不在 xterm 键位表
-        //（Ctrl+D 的 EOF 认领不带 Shift），window 层单通路覆盖终端聚焦/失焦
-        e.preventDefault()
-        void doSplit(k === 'd' ? 'h' : 'v')
-      } else if (e.ctrlKey && e.shiftKey && k === 'enter') {
-        // 窗格放大/还原的兜底通路：终端聚焦时 Enter 族被 xterm 键位表认领
-        //（TermView 的 customKeyEventHandler 拦截后走同一 zoomToggle），这里
-        // 覆盖焦点不在终端时的情况
-        e.preventDefault()
-        zoomToggle()
-      } else if (e.ctrlKey && e.altKey && !e.shiftKey && (e.key.startsWith('Arrow') || (e.keyCode >= 37 && e.keyCode <= 40))) {
-        // pane 导航的兜底通路：焦点在终端内时 Ctrl+Alt+方向被 xterm 键位表认领，
-        // 由 TermView 的 customKeyEventHandler 拦截后回调同一 cyclePane。合成输入
-        // 可能不生成 key 文本，DOM keyCode（37-40）兜底
-        e.preventDefault()
-        cyclePane(e.keyCode === 37 || e.key === 'ArrowLeft' ? 'left' : e.keyCode === 39 || e.key === 'ArrowRight' ? 'right' : e.keyCode === 38 || e.key === 'ArrowUp' ? 'up' : 'down')
-      } else if (e.ctrlKey && e.shiftKey && k === 'q') {
-        e.preventDefault()
-        api.quitAll()
-      } else if (e.ctrlKey && e.shiftKey && k === 'b') {
-        // 分组侧栏开关：Ctrl+Shift+B 不在 xterm 键位表（Ctrl+B 位移符不带 Shift
-        // 才被认领），window 层一条通路即可覆盖终端聚焦/失焦两种情况
-        e.preventDefault()
-        toggleSidebar()
-      } else if (e.ctrlKey && e.shiftKey && k === 'g') {
-        // 插件面板开关：Ctrl+Shift+G 与 B/P/F 同族，不被 xterm 键位表认领
-        //（Ctrl+G 的 BEL 认领不带 Shift），window 层单通路覆盖终端聚焦/失焦。
-        // 焦点在面板帧内时按不到这里（键直达帧，插件自行 Esc 走 panel.close）
-        e.preventDefault()
-        togglePluginPanel()
-      } else if (e.ctrlKey && e.shiftKey && k === 'p') {
-        // 命令面板开关：与 Ctrl+Shift+B 同族，不被 xterm 键位表认领，window 层
-        // 单通路覆盖终端聚焦/失焦（面板开着时焦点在输入框，再按即关闭）
-        e.preventDefault()
-        setPaletteOpen((o) => !o)
-      } else if (e.ctrlKey && e.shiftKey && k === 'f') {
-        // 终端查找框：Ctrl+Shift+F 同样不被 xterm 键位表认领（不抢 shell 的
-        // Ctrl+F=forward-char），window 层单通路覆盖终端聚焦/失焦两种情况。
-        // 已开着则把焦点收回输入框并全选（焦点在输入框内时由其 onKeyDown
-        // 拦截处理，不会走到这里的分支）
-        e.preventDefault()
-        if (searchOpenRef.current) {
-          document.querySelector<HTMLInputElement>('.term-search-input')?.select()
-        } else {
-          setSearchOpen(true)
+        case 'splitH': case 'splitV': void doSplit(action === 'splitH' ? 'h' : 'v'); break
+        case 'zoom': zoomToggle(); break
+        case 'left': case 'right': case 'up': case 'down': cyclePane(action); break
+        case 'prev': case 'next': cycleTab(action === 'prev' ? -1 : 1); break
+        case 'quit': api.quitAll(); break
+        case 'sidebar': toggleSidebar(); break
+        case 'plugins': togglePluginPanel(); break
+        case 'palette': setPaletteOpen((o) => !o); break
+        case 'settings': setSettingsOpen((o) => !o); break
+        case 'search':
+          if (searchOpenRef.current) document.querySelector<HTMLInputElement>('.term-search-input')?.select()
+          else setSearchOpen(true)
+          break
+        case 'copy': case 'copyAlt': copySelection(); break
+        case 'paste': case 'primary': pasteClipboard(action === 'primary'); break
+        case 'bottom': term?.scrollToBottom(); break
+        case 'earlier': case 'later': {
+          if (!term || term.buffer.active.type !== 'normal') break
+          const line = term.buffer.active.viewportY
+          const marks = commandLines(id)
+          const target = action === 'earlier' ? marks.reverse().find((n) => n < line) : marks.find((n) => n > line)
+          if (target !== undefined) term.scrollToLine(target)
+          else if (action === 'later') term.scrollToBottom()
+          break
         }
-      } else if (e.ctrlKey && e.key === 'Tab') {
-        e.preventDefault()
-        cycleTab(e.shiftKey ? -1 : 1)
-      } else if (e.ctrlKey && !e.shiftKey && e.key === ',') {
-        e.preventDefault()
-        setSettingsOpen((open) => !open)
-      } else if (e.key === 'Escape' && settingsOpenRef.current) {
-        setSettingsOpen(false)
-        // 焦点归还：焦点曾在设置页控件上（点过复选框/下拉或 Tab 导航），随卸载
-        // 掉到 body 的话终端键盘输入会静默失效——同菜单/重命名关闭的归还语义
-        focusActiveTerm()
+        case 'global': case 'workspaces': setTool(action); break
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
 
   // E2E 驱动（仅当主进程调用 __e2eStart 时激活）；__E2E__ 在 dist 打包时被
   // define 成 false，rollup 把钩子从产物中摇掉（见 shared/globals.d.ts）
@@ -1252,6 +1282,7 @@ export default function App() {
       : 0
 
   return (
+    <ShortcutContext.Provider value={{ keys: settings.shortcuts, open: setTool }}>
     <div className="app">
       {/* 分组侧栏与标签栏互斥呈现（同一份数据的两个视图），避免双份信息占空间 */}
       {settings.sidebarVisible && (
@@ -1335,7 +1366,7 @@ export default function App() {
               fontFamily={settings.fontFamily}
               fontSize={settings.fontSize}
               scrollback={settings.scrollbackLines}
-              gpu={settings.gpuRendering}
+              gpu={settings.gpuRendering && gpuTabs.includes(t.id)}
               osc52={settings.osc52Copy}
               scheme={scheme}
               onTitle={shellTitle}
@@ -1343,15 +1374,30 @@ export default function App() {
               onSearchAddon={registerSearchAddon}
               onContextMenu={openTermContextMenu}
               onInput={sendInput}
-              onCycleTab={cycleTab}
-              onCyclePane={cyclePane}
+              onPasteText={pasteText}
               onPaneFocus={focusPane}
-              onZoomToggle={zoomToggle}
             />
           ))}
+          {connection !== 'ready' && (
+            <div className="connection-notice" role="status">
+              {connection === 'connecting' ? '正在重连 tmux，已暂停输入…' : '未能恢复 tmux 连接，请检查会话后重新打开应用'}
+            </div>
+          )}
           {broadcastTargets > 1 && (
             <div className="broadcast-badge" title="关闭广播：组头广播开关或组右键菜单">
               ⩕ 广播输入中 · 本组 {broadcastTargets} 个终端同步接收
+              <button onClick={() => {
+                toggleGroupBroadcast(activeGid!)
+                pauseBroadcast(activeGid!)
+                focusActiveTerm()
+              }}>暂停广播</button>
+            </div>
+          )}
+          {activeGid && activeGid === pausedGroup && !broadcastGroups.has(activeGid) && (
+            <div className="broadcast-badge">
+              广播已暂停
+              <button onClick={() => { toggleGroupBroadcast(activeGid); focusActiveTerm() }}>恢复广播</button>
+              <button onClick={() => { pauseBroadcast(''); focusActiveTerm() }}>关闭</button>
             </div>
           )}
           {searchOpen && (
@@ -1429,15 +1475,51 @@ export default function App() {
       {permPrompts.length > 0 && permPrompts[0] && (
         <PluginPermissionModal key={permPrompts[0].requestId} prompt={permPrompts[0]} onDecide={decidePerm} />
       )}
+      {tool === 'global' && <GlobalSearch tabs={tabs} terms={terms.current}
+        close={() => { setTool(null); focusActiveTerm() }}
+        jump={(hit, restored) => {
+          if (restored) adoptUnparked([restored])
+          setTool(null)
+          activateTab(hit.tab)
+          requestAnimationFrame(() => {
+            if (document.querySelector('.perm-overlay[data-dialog], .utility-overlay') || activeRef.current !== hit.tab) return
+            focusPane(hit.pane)
+            const t = terms.current.get(hit.pane)
+            t?.focus()
+            if (t && hit.line !== undefined && t.buffer.active.type === hit.screen) {
+              t.scrollToLine(Math.max(0, hit.line - Math.floor(t.rows / 3)))
+              t.selectLines(hit.line, hit.line)
+            }
+          })
+        }} />}
+      {tool === 'workspaces' && <Workspaces tabs={tabs} groups={groups} settings={settings}
+        active={activeId} renamed={renamed.current} apply={applySettings}
+        adopt={(items, active, panes) => {
+          adoptUnparked(items)
+          setActivePanes((prev) => ({ ...prev, ...panes }))
+          if (active) setActiveId(active)
+        }}
+        close={() => { setTool(null); focusActiveTerm() }} />}
+      {paste && !choice && <PastePrompt paste={paste} finish={finishPaste}
+        names={paste.targets.map((id) => {
+          const tabId = tabOfPane(id)
+          const index = tabs.findIndex((t) => t.id === tabId)
+          if (index < 0 || !tabId) return '已关闭'
+          const panes = paneGeoms[tabId] ?? []
+          const number = panes.findIndex((p) => p.id === id) + 1
+          return `${index + 1}. ${tabs[index].title}` + (panes.length > 1 ? ` · 分屏 ${number}` : '')
+        })} />}
       {choice?.type === 'tab' && (
         <SessionPrompt
           kind="tab"
+          pane={!!choice.pane}
           title={tabs.find((t) => t.id === choice.id)?.title || '终端'}
-          onCancel={() => setChoice(null)}
+          onCancel={() => { setChoice(null); focusActiveTerm() }}
           onKill={() => {
             const id = choice.id
             setChoice(null)
-            killTab(id)
+            if (choice.pane) void closePane(choice.pane, true)
+            else killTab(id)
           }}
           onPark={() => parkTab(choice.id)}
         />
@@ -1448,6 +1530,7 @@ export default function App() {
           onCancel={() => {
             setChoice(null)
             void api.quitChoice('cancel')
+            focusActiveTerm()
           }}
           onAll={() => {
             setChoice(null)
@@ -1490,7 +1573,7 @@ export default function App() {
             {
               key: 'copy',
               label: '复制',
-              shortcut: 'Ctrl+Shift+C',
+              shortcut: combo(settings.shortcuts, 'copy'),
               icon: CopyIcon,
               disabled: !ctxMenu.canCopy,
               action: copySelection
@@ -1498,22 +1581,22 @@ export default function App() {
             {
               key: 'paste',
               label: '粘贴',
-              shortcut: 'Ctrl+Shift+V',
+              shortcut: combo(settings.shortcuts, 'paste'),
               icon: PasteIcon,
-              action: pasteClipboard
+              action: () => pasteClipboard()
             },
             { key: 'sep-split', sep: true },
             {
               key: 'term-split-h',
               label: '向右分屏',
-              shortcut: 'Ctrl+Shift+D',
+              shortcut: combo(settings.shortcuts, 'splitH'),
               icon: SplitHIcon,
               action: () => void doSplit('h')
             },
             {
               key: 'term-split-v',
               label: '向下分屏',
-              shortcut: 'Ctrl+Shift+E',
+              shortcut: combo(settings.shortcuts, 'splitV'),
               icon: SplitVIcon,
               action: () => void doSplit('v')
             },
@@ -1523,7 +1606,7 @@ export default function App() {
               label: (paneGeomsRef.current[activeRef.current] ?? []).some((p) => p.zoomed)
                 ? '退出窗格放大'
                 : '放大窗格',
-              shortcut: 'Ctrl+Shift+Enter',
+              shortcut: combo(settings.shortcuts, 'zoom'),
               icon: MaximizeIcon,
               // 单 pane 满铺与放大无差别，不提供动作
               disabled: (paneGeomsRef.current[activeRef.current]?.length ?? 1) < 2,
@@ -1532,7 +1615,7 @@ export default function App() {
             {
               key: 'term-close-pane',
               label: '关闭窗格',
-              shortcut: 'Ctrl+Shift+W',
+              shortcut: combo(settings.shortcuts, 'close'),
               icon: XIcon,
               // 单 pane 时关闭=关标签，语义已有更明确的入口（× / 关闭标签页）
               disabled: (paneGeomsRef.current[activeRef.current]?.length ?? 1) < 2,
@@ -1576,7 +1659,10 @@ export default function App() {
               closePane: () => closePane(resolveActiveTermId()),
               toggleZoomPane: zoomToggle
             }
-          }), ...pluginCommands, ...hostSnap.commands]}
+          }),
+            { key: 'global-search', label: '全局搜索', keywords: 'global search', hint: combo(settings.shortcuts, 'global'), action: () => setTool('global') },
+            { key: 'workspaces', label: '保存或恢复工作区', keywords: 'workspace', hint: combo(settings.shortcuts, 'workspaces'), action: () => setTool('workspaces') },
+            ...pluginCommands, ...hostSnap.commands]}
           activeTitle={tabs.find((t) => t.id === activeId)?.title ?? ''}
           onClose={closePalette}
           onRename={(title) => {
@@ -1586,5 +1672,6 @@ export default function App() {
         />
       )}
     </div>
+    </ShortcutContext.Provider>
   )
 }

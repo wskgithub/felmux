@@ -169,12 +169,6 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
     if (e.key === 'Enter') {
       e.preventDefault()
       run(e.shiftKey ? 'prev' : 'next')
-    } else if (e.ctrlKey && e.shiftKey && e.code === 'KeyF') {
-      // 搜索框已开着再按 Ctrl+Shift+F：全选输入便于覆盖。拦在输入框层并
-      // stopPropagation，否则冒泡到 App 的 window 开关层会把框翻关
-      e.preventDefault()
-      e.stopPropagation()
-      inputRef.current?.select()
     }
   }
 

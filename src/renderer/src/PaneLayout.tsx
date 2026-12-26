@@ -1,3 +1,4 @@
+import { useShortcutHints } from './useShortcuts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import type { SearchAddon } from '@xterm/addon-search'
@@ -34,12 +35,9 @@ interface Props {
   onSearchAddon: (id: string, addon: SearchAddon | null) => void
   onContextMenu: (x: number, y: number) => void
   onInput: (id: string, data: string) => void
-  onCycleTab: (dir: 1 | -1) => void
-  onCyclePane: (dir: 'left' | 'right' | 'up' | 'down') => void
+  onPasteText: (id: string, text: string) => void
   // 点击 pane（App 更新 activePanes 并同步 tmux 侧 active）
   onPaneFocus: (id: string) => void
-  // Ctrl+Shift+Enter 放大/还原活跃 pane（透传给 TermView 的快捷键拦截）
-  onZoomToggle: () => void
 }
 
 export function PaneLayout({
@@ -58,11 +56,10 @@ export function PaneLayout({
   onSearchAddon,
   onContextMenu,
   onInput,
-  onCycleTab,
-  onCyclePane,
-  onPaneFocus,
-  onZoomToggle
+  onPasteText,
+  onPaneFocus
 }: Props) {
+  const { hint } = useShortcutHints()
   const hostRef = useRef<HTMLDivElement>(null)
   // cell 尺寸估算（TermView fit 后的容器像素 ÷ cols）：布局像素换算与 window
   // 总尺寸上报的公共基准；字体变化时经 metrics 自然刷新。同一终端字体下所有
@@ -92,8 +89,12 @@ export function PaneLayout({
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     measure()
-    return () => ro.disconnect()
-  }, [])
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [visible])
 
   // window 总尺寸上报：渲染层在此扮演 tmux client（唯一 resize-window 通路；
   // pane 几何全部听 server 的 %layout-change 推送）。cell/容器尺寸任一就绪
@@ -277,6 +278,7 @@ export function PaneLayout({
             <div key={b.id} className="pane-box pct">
               <TermView
                 termId={b.id}
+                layoutSize={visible ? 'full' : ''}
                 fontFamily={fontFamily}
                 fontSize={fontSize}
                 scrollback={scrollback}
@@ -289,9 +291,7 @@ export function PaneLayout({
                 onMetrics={handleMetrics}
                 onContextMenu={onContextMenu}
                 onInput={(d) => onInput(b.id, d)}
-                onCycleTab={onCycleTab}
-                onCyclePane={onCyclePane}
-                onZoomToggle={onZoomToggle}
+                onPasteText={onPasteText}
               />
             </div>
           ))
@@ -317,6 +317,7 @@ export function PaneLayout({
               >
                 <TermView
                   termId={p.id}
+                  layoutSize={visible ? `${r.width}x${r.height}` : ''}
                   fontFamily={fontFamily}
                   fontSize={fontSize}
                   scrollback={scrollback}
@@ -329,15 +330,13 @@ export function PaneLayout({
                   onMetrics={handleMetrics}
                   onContextMenu={onContextMenu}
                   onInput={(d) => onInput(p.id, d)}
-                  onCycleTab={onCycleTab}
-                  onCyclePane={onCyclePane}
-                  onZoomToggle={onZoomToggle}
+                  onPasteText={onPasteText}
                 />
                 {/* 放大指示徽标：zoom 满铺时 pane 边框被 xterm 画布盖住（分屏态
                     靠 pane 间缝隙露出活跃边框，满铺时三边无缝），需要一个明确的
                     「在放大中」提示与退出方式 */}
                 {p.zoomed && (
-                  <div className="pane-zoom-badge">已放大 · Ctrl+Shift+Enter 退出</div>
+                  <div className="pane-zoom-badge">已放大{hint('zoom') && ' · ' + hint('zoom') + ' 退出'}</div>
                 )}
               </div>
             )

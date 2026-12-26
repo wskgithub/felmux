@@ -428,6 +428,11 @@ export interface AppSettings {
   // 任一标签的键盘输入会同时发往全组。广播态本身不持久化——重启即复位，
   // 避免用户忘记广播开着而误向多台机器输入
   groupBroadcast: boolean
+  shortcuts: Record<string, string>
+  shellIntegration: boolean
+  taskNotifications: boolean
+  shiftEnterCsi: boolean
+  confirmMultiline: boolean
   // 标签分组侧栏树视图（默认关）：开启后左侧显示「组→标签」树形面板并
   // 隐藏顶部标签栏（侧栏承担全部管理）。仅布局偏好，不涉会话数据
   sidebarVisible: boolean
@@ -472,6 +477,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lightTheme: 'latte',
   keepSessionOnExit: true,
   groupBroadcast: false,
+  shortcuts: {},
+  shellIntegration: false,
+  taskNotifications: false,
+  shiftEnterCsi: false,
+  confirmMultiline: true,
   sidebarVisible: false,
   gpuRendering: true,
   osc52Copy: true,
@@ -530,6 +540,17 @@ export interface SessionTab {
 }
 
 // 后台终端列表的一行：标题来自停泊时的标签，命令与工作目录是打开列表时向 tmux 现查的
+export interface PaneSummary {
+  id: string
+  tabId: string
+  command: string
+  cwd: string
+  running: boolean
+  parked: boolean
+  active: boolean
+  layout: string
+}
+
 export interface BackgroundTerm {
   id: string
   title: string
@@ -603,6 +624,12 @@ export interface Api {
     args: unknown[]
   ): Promise<FsCallShape>
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
+  paneIndex(): Promise<PaneSummary[]>
+  backgroundMatches(query: string, errors: boolean): Promise<{ id: string; text: string }[]>
+  taskComplete(code: number, seconds: number): void
+  restoreLayout(tabId: string, layout: string): Promise<void>
+  restoreSize(width: number, height: number): void
+  diagnostics(): Promise<string>
   termCwd(id: string): Promise<string | undefined>
   // 管理 UI：禁用开关（禁用 = 贡献清空 + 代码帧拆除，plugin-state.json 持久化）
   setPluginEnabled(id: string, enabled: boolean): Promise<void>
@@ -624,6 +651,9 @@ export interface Api {
   syncSession(payload: SessionUiSync): void
   quitAll(): void
   // 前台标签是否符合移到后台（有程序在跑，或 shell 还有活子进程）
+  paneBusy(id: string): Promise<boolean>
+  onConnection(cb: (state: string) => void): () => void
+  onRepaint(cb: (id: string, text: string) => void): () => void
   tabBusy(id: string): Promise<boolean>
   parkTab(id: string): Promise<boolean>
   listBackground(): Promise<BackgroundTerm[]>
@@ -636,11 +666,11 @@ export interface Api {
   quitChoice(choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]>
   onQuitPrompt(cb: () => void): () => void
   onOpenDir(cb: (req: OpenDirRequest) => void): () => void
-  write(id: string, data: string): void
+  write(id: string, data: string | Uint8Array): void
   resize(id: string, cols: number, rows: number): void
   kill(id: string): void
   // 分屏：在 fromId pane 旁分出新 pane（同 tab 的 profile），返回新 pane 的 termId
-  splitPane(tabId: string, fromId: string, dir: SplitDir): Promise<string>
+  splitPane(tabId: string, fromId: string, dir: SplitDir, cwd?: string): Promise<string>
   // 把手拖拽落点：pane 级尺寸（resize-pane，window 总尺寸不变）
   resizePane(id: string, cols: number, rows: number): void
   // 同步 tmux 侧 active pane（点击/键盘导航后）
@@ -652,7 +682,7 @@ export interface Api {
   // pane 布局权威推送（%layout-change → list-panes 对账后的几何清单）
   onPanes(cb: (tabId: string, panes: PaneGeom[]) => void): () => void
   writeClipboard(text: string): void
-  readClipboard(): Promise<string>
+  readClipboard(source?: 'selection'): Promise<string>
   // 文件拖入终端：File[] → 绝对路径数组（preload webUtils 通道，无拖拽
   // 元数据的合成 File 得空串）
   pathForFiles(files: File[]): string[]

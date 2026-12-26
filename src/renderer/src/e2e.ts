@@ -550,6 +550,12 @@ export function setupE2E(ctx: E2ECtx): void {
 
   /** 全部终端 id（创建顺序，即 terms Map 的 key） */
   w.__e2eIds = () => [...ctx.terms.current.keys()]
+  w.__e2eSelection = (id: string) => ctx.terms.current.get(id)?.getSelection()
+  w.__e2eModes = (id: string) => ctx.terms.current.get(id)?.modes
+  w.__e2eWidths = (id: string) => {
+    const row = ctx.terms.current.get(id)?.buffer.active.getLine(0)
+    return Array.from({ length: 10 }, (_, i) => row?.getCell(i)?.getWidth())
+  }
 
   /** 分屏布局快照（--e2e-splits/--e2e-zoom）：可见 tab 的 pane 几何（DOM rect +
       xterm cols/rows）、活跃标记与把手矩形（主进程据此派发合成 pointer 拖拽）。

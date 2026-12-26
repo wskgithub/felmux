@@ -1,3 +1,5 @@
+import { useShortcutHints } from './useShortcuts'
+import { TaskStatus } from './TaskStatus'
 import { useRef, useState, type CSSProperties } from 'react'
 import { BroadcastIcon, ChevronIcon, ContextMenu, GearIcon, PinIcon, SidebarIcon } from './ContextMenu'
 import { NewTabMenu } from './NewTabMenu'
@@ -55,6 +57,7 @@ interface Props {
     树节点（成员缩进），未分组标签散布在根级；点击切换、双击改名、右键菜单
     与标签栏完全同源（menus.tsx 共用构建器），另支持树内拖拽整理 */
 export function Sidebar(props: Props) {
+  const { title: shortcutTitle } = useShortcutHints()
   const {
     tabs,
     activeId,
@@ -181,6 +184,7 @@ export function Sidebar(props: Props) {
       ) : (
         <span className="title">{t.title}</span>
       )}
+      {!exited.has(t.id) && <TaskStatus tab={t.id} />}
       {/* 固定标签不渲染关闭钮（防误关），关闭走右键菜单的显式动作。
           mousedown 阻止默认（按钮夺焦）：点击后焦点保持在终端 */}
       {!t.pinned && (
@@ -241,7 +245,7 @@ export function Sidebar(props: Props) {
           className="side-btn"
           onMouseDown={(e) => e.preventDefault()}
           onClick={onOpenSettings}
-          title="设置 (Ctrl+,)"
+          title={shortcutTitle('设置', 'settings')}
         >
           <GearIcon />
         </button>
@@ -249,7 +253,7 @@ export function Sidebar(props: Props) {
           className="side-btn side-close"
           onMouseDown={(e) => e.preventDefault()}
           onClick={onToggleSidebar}
-          title="收起侧栏，恢复标签栏 (Ctrl+Shift+B)"
+          title={shortcutTitle('收起侧栏，恢复标签栏', 'sidebar')}
         >
           <SidebarIcon />
         </button>

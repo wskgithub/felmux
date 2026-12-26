@@ -56,8 +56,9 @@ Legacy v1 configs (no `version` field) are detected and regenerated with default
 
 ## Settings
 
-Open via the settings entry at the bottom of the `+` dropdown, or `Ctrl+,` (layout follows
-Windows Terminal: category navigation on the left — "Appearance" and "Terminal"):
+Open Settings from the `+` menu or press `Ctrl+,`. Use **Shortcuts** to record,
+disable or reset application bindings. Conflicts are shown before saving. The
+shortcuts in this guide are the defaults. Disabled bindings pass through to xterm.
 
 - **Theme**: dark / light / follow-system, applied live (including the native title bar —
   on X11 it follows instantly via `_GTK_THEME_VARIANT`). Two additional selects pick the
@@ -84,7 +85,65 @@ Windows Terminal: category navigation on the left — "Appearance" and "Terminal
   list, plus custom agent entries (see [AI Agent launching](#ai-agent-launching-auto-discovery)
   below).
 
-Changes apply immediately to all open terminals and persist to `settings.json`.
+Settings persist in `settings.json`. Terminal → Version and diagnostics shows the
+version, revision and build time. Its JSON export includes display scaling,
+runtime versions and pane counts. It excludes terminal contents, paths and command lines.
+
+## CLI input and task status
+
+- A preview opens before multiline pastes, including a trailing newline. Change this
+  under Terminal → Input and tasks. A paste to multiple terminals always shows the
+  recipients. Send to the current pane only, confirm all, or cancel with `Esc`.
+  Use the broadcast badge to pause and resume. Each destination uses its own
+  bracketed paste mode. Control bytes other than tabs and line breaks are filtered.
+- Double-click a word, triple-click a line, or hold `Alt` while dragging to select
+  columns. `Shift+End` or the floating button returns to the bottom. The terminal
+  uses Unicode 11 cell widths. Install a Nerd Font for Powerline icons.
+- Enable the optional `Shift+Enter` CSI u setting for CLIs that expect `ESC [ 13 ; 2 u`.
+  This setting implements one key encoding. Full Kitty keyboard negotiation is
+  outside its scope.
+- Inactive tabs show unread output. The foreground process offers a running hint.
+  OSC 133 shell markers add command navigation with `Ctrl+Shift+Up/Down`, exit codes
+  and duration. Enable Bash command markers for **new Bash terminals** to supply
+  `PS0` and `PROMPT_COMMAND`. Shell startup files may override them. Optional desktop
+  notifications cover completed tasks lasting at least ten seconds in an unfocused
+  window or inactive tab.
+
+<details>
+<summary>Optional Zsh command markers</summary>
+
+If your prompt does not already emit OSC 133, load these hooks in the Zsh sessions
+where you want command status and navigation. The application leaves `.zshrc` unchanged.
+
+```zsh
+autoload -Uz add-zsh-hook
+term_manager_preexec() {
+  printf '\033]133;C\007'
+}
+term_manager_precmd() {
+  local tm_code=$?
+  printf '\033]133;D;%d\007\033]133;A\007' "$tm_code"
+}
+add-zsh-hook preexec term_manager_preexec
+add-zsh-hook precmd term_manager_precmd
+```
+
+</details>
+
+## Global search and workspaces
+
+Open either tool from `+` or the command palette. `Ctrl+Shift+H` searches tabs,
+current processes, working directories, marked commands, errors and screen text.
+It includes up to 500 lines of parked pane history. Selecting a parked result
+restores its tab. Results are limited to 150 matches. No separate history is written.
+
+Use `Ctrl+Shift+O` to save a named workspace. Restoring it adds new terminals to
+the current window and applies the saved window size, font, tabs, groups, pins,
+profile references, split layout and local working directories. SSH profiles
+reconnect using the local profile definition. Use **Background terminals** to
+resume an existing process. Templates live in local app storage. Optional startup
+commands are saved in plain text and require explicit opt-in on each restore.
+Keep secrets out of templates. The command targets the first local shell only.
 
 ## Custom themes
 
@@ -285,9 +344,13 @@ All split panes in a tab move together.
 - When closing the window, choose **Move to background** to close idle tabs and
   leave running jobs on tmux. The next launch asks once whether to restore them.
   Deferring restoration leaves the jobs running in the background.
-- Choose **Close idle tabs only** to keep the window open. **Close all** and
-  `Ctrl+Shift+Q` end all foreground terminals and quit. Terminals already in the
-  background survive both actions, even if you turn off session persistence.
+- Choose **Close idle tabs only** to keep the window open. `Ctrl+Shift+Q` asks
+  before quitting with busy foreground terminals. Closing a busy split offers
+  cancellation, ending that pane, or parking the entire tab. Existing parked
+  terminals stay alive.
+- When the tmux control client disconnects unexpectedly, input pauses during up
+  to three attempts to reattach to that session, reconcile panes and repaint the
+  screen. Pending keystrokes are discarded to prevent duplicate execution.
 - Open **Background terminals** from the new-tab menu to see commands and working
   directories, restore or end individual terminals, or restore them all. Restored
   tabs retain their splits, groups, pins and custom names. Screen contents replay
@@ -677,10 +740,17 @@ npx electron out/main/index.js --e2e-agents --e2e-quit --no-sandbox
 # high-volume CJK text shows no mojibake, and group broadcast behaves (settings-gated
 # UI, delivery to both group panes but not outsiders, independence restored when off)
 npx electron out/main/index.js --e2e-input --e2e-quit --no-sandbox
+
+# Verify the bytes received by the PTY for keys, device replies and mouse events.
+# Run in a separate display because this writes to both CLIPBOARD and PRIMARY.
+xvfb-run -a npx electron out/main/index.js --e2e-cli --e2e-quit --no-sandbox
+# Includes a controlled tmux detach, workspace restoration and a 50,000-line stream.
+xvfb-run -a npx electron out/main/index.js --e2e-workflow --e2e-quit --no-sandbox
 ```
 
 ```bash
-# Check that alternate-screen switches preserve bottom following and scroll position.
+# Check scroll position across screen switches, shell scrollback, and wheel events
+# in full-screen programs before and after restoring a background tab.
 npx electron out/main/index.js --e2e-scroll --e2e-quit --no-sandbox
 
 # Exercise the background menu, splits and quit choices, then defer restoration
@@ -837,13 +907,19 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 
 ## Keyboard shortcuts
 
+- In Bash, `Alt+B` and `Alt+F` move by word, `Ctrl+/` undoes an edit and
+  `Ctrl+C` interrupts the running command.
+- `Ctrl+Shift+C` or `Ctrl+Insert` copies the selection. `Ctrl+Shift+V` pastes the
+  clipboard. `Shift+Insert` and middle-click paste the Linux primary selection.
+- When an application such as Vim requests mouse events, clicks and scrolling go to
+  that application. Hold `Shift` to select text or right-click for the terminal menu.
+- `Ctrl++` and `Ctrl+-` zoom the interface. `Ctrl+0` resets the zoom.
 - `Ctrl+Shift+T` new tab (default profile)
 - `Ctrl+Shift+W` close current tab (has no effect on pinned tabs — prevents accidental
   closes); with multiple panes in the tab it first closes the active pane instead
-- `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs (when a terminal has focus this is intercepted
-  by the xterm keyboard hook; when focus is outside terminals a window-level listener is
-  the fallback — the Tab family never bubbles once claimed by xterm)
-- `Ctrl+Shift+Q` close all foreground terminals and quit, leaving background terminals running
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs
+- `Ctrl+Shift+Q` request exit and confirm if a foreground task is running
+- `Ctrl+Shift+H` global search, `Ctrl+Shift+O` workspaces
 - `Ctrl+Shift+B` toggle the group sidebar (works whether focus is in a terminal or not)
 - `Ctrl+Shift+P` toggle the command palette (same; see [Command palette](#command-palette))
 - `Ctrl+Shift+F` terminal buffer search, scrollback included (see
@@ -858,6 +934,11 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
   overrides it)
 - Tab right-click menu: pin/unpin (always at the left, narrow, no close button), add to a
   new group / move into an existing group / remove from group, close
+
+New tabs and splits default to `COLORTERM=truecolor`. If tmux uses the eight-color
+`screen` default, Term Manager sets `screen-256color` for its own session. Check
+the color count with `tput colors`. Explicit profile values for `TERM` and
+`COLORTERM` take precedence. Running processes keep their existing environment.
 
 ## Done / roadmap
 

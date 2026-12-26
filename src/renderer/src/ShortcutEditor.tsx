@@ -1,0 +1,47 @@
+import { useState } from 'react'
+import { actions, bindings, combo, sanitizeKeys, type Overrides, type Action } from '../../shared/shortcuts'
+
+import { keyChord } from './useShortcuts'
+
+export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (keys: Overrides) => void }) {
+  const [editing, edit] = useState<Action>()
+  const [error, warn] = useState('')
+  const change = (a: Action, key: string) => {
+    const other = actions.find((b) => b !== a && key && combo(keys, b) === key)
+    if (['Ctrl+0', 'Ctrl+-', 'Ctrl+='].includes(key)) {
+      return warn('该快捷键已用于窗口缩放')
+    }
+    if (other) return warn('该快捷键已用于「' + bindings[other][0] + '」')
+    if (key && (!sanitizeKeys({ ...keys, [a]: key })[a] || /^Shift\+.$/.test(key))) {
+      return warn('请使用包含 Ctrl 或 Alt 的组合键，或 Shift 加功能键')
+    }
+    const next = { ...keys, [a]: key }
+    if (key === bindings[a][1]) delete next[a]
+    update(next)
+    edit(undefined)
+    warn('')
+  }
+  return <div className="shortcut-editor">
+    <p>点击快捷键后按下新组合。Esc 取消录入，禁用后按键交给终端处理。</p>
+    {actions.map((a) => <div key={a}>
+      <span>{bindings[a][0]}</span>
+      <button className="perm-btn chord" data-record={editing === a || undefined}
+        onClick={(e) => { e.currentTarget.focus(); edit(a); warn('') }}
+        onBlur={() => edit(undefined)}
+        onKeyDown={(e) => {
+          if (editing !== a) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.key === 'Escape') { edit(undefined); warn(''); return }
+          if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return
+          const key = keyChord(e.nativeEvent)
+          if (key) change(a, key)
+          else warn('请按组合键')
+        }}>{editing === a ? '请按组合键…' : combo(keys, a) || '已禁用'}</button>
+      <button className="perm-btn" onClick={() => change(a, '')}>禁用</button>
+      <button className="perm-btn" onClick={() => change(a, bindings[a][1])}>默认</button>
+    </div>)}
+    {error && <p role="alert">{error}</p>}
+    <button className="perm-btn" onClick={() => { update({}); warn('') }}>全部恢复默认</button>
+  </div>
+}

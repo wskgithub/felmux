@@ -1,4 +1,5 @@
-import { app, BrowserWindow, clipboard, ipcMain } from 'electron'
+import { runCliSequence, runWorkflow } from './interactionTests'
+import { app, BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import { execFile } from 'child_process'
 import type { EventEmitter } from 'events'
 import { randomUUID } from 'crypto'
@@ -37,6 +38,8 @@ export function prepareTests(ctx: TestContext) {
     fsDeps, cliOpenDir, persistSession, parkPatch, finishForegroundQuit } = ctx
   const suites: Record<string, (win: BrowserWindow) => Promise<void>> = {
     input: runInputSequence,
+    cli: (win) => runCliSequence(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
+    workflow: (win) => runWorkflow(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     sidebar: runSidebarSequence,
     search: runSearchSequence,
     splits: runSplitsSequence,
@@ -359,6 +362,17 @@ export function prepareTests(ctx: TestContext) {
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
   }
 
+  // sendInputEvent 在无头环境不一定命中终端，直接派发到可见的 xterm。
+  async function wheel(win: BrowserWindow, deltaY: number): Promise<void> {
+    await win.webContents.executeJavaScript(`(() => {
+      const screen = [...document.querySelectorAll('.xterm-screen')].find(el => el.offsetWidth)
+      const { x, y } = screen.getBoundingClientRect()
+      screen.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, clientX: x + 40, clientY: y + 40, deltaY: ${deltaY}
+      }))
+    })()`)
+  }
+
   async function runInputSequence(win: BrowserWindow): Promise<void> {
     const js = <T,>(expr: string): Promise<T> =>
       win.webContents.executeJavaScript(expr, true) as Promise<T>
@@ -495,6 +509,13 @@ export function prepareTests(ctx: TestContext) {
     win.webContents.sendInputEvent({ type: 'mouseDown', x: tx, y: ty, button: 'left', clickCount: 1 })
     win.webContents.sendInputEvent({ type: 'mouseUp', x: tx, y: ty, button: 'left', clickCount: 1 })
     await delay(400)
+    await clipboard.writeText('guarded')
+    await pressKey(win, 'V', ['ctrl', 'shift'])
+    check('broadcast-preview', await waitUntil(() => js<boolean>("window.__e2eDialog() === 'paste'"), 1800, 50))
+    await js(`document.querySelector('[data-dialog=paste] button:nth-child(2)')?.click()`)
+    check('broadcast-paste-only-current', await waitUntil(() => paneHas(0, 'guarded'), 2000, 50) &&
+      !(await paneHas(1, 'guarded')))
+    await pressKey(win, 'U', ['ctrl'])
     const bm = `bc${randomUUID().slice(0, 5)}`
     await typeChars(win, bm)
     await pressKey(win, 'Enter')
@@ -503,6 +524,15 @@ export function prepareTests(ctx: TestContext) {
       await waitUntil(async () => (await paneHas(0, bm)) && (await paneHas(1, bm)), 6000)
     )
     check('broadcast-no-leak', !(await waitUntil(() => paneHas(2, bm), 800)), '组外 pane 不应收到广播')
+
+    // 组内广播只复制键盘输入。鼠标坐标只对发起滚动的 pane 有意义。
+    backend.write(ids[0],
+      "printf '\\033[?1000h\\033[?1006h'; read -rs -d M -t 5; printf '\\033[?1000l\\033[?1006l'; echo WHEEL_$((40+2))\r")
+    await waitUntil(() => js<boolean>("!!document.querySelector('.xterm.enable-mouse-events')"), 3000, 100)
+    const beforeWheel = ctx.inputCount()
+    await wheel(win, -120)
+    check('broadcast-wheel-local', await waitUntil(() => paneHas(0, 'WHEEL_42'), 3000, 100) &&
+      ctx.inputCount() === beforeWheel + 1)
 
     // 关广播：打字恢复只进自己的 pane
     const t2 = await js<{ ok: boolean; on: boolean }>('window.__e2eBroadcastToggle()')
@@ -641,6 +671,48 @@ export function prepareTests(ctx: TestContext) {
       !!s3 && s3.type === 'normal' && s3.ydisp === s2.ydisp && s3.ybase > s2.ybase,
       JSON.stringify({ s2, s3 })
     )
+
+    const inputs = ctx.inputCount()
+    await wheel(win, -120)
+    check('wheel-scrollback', await waitUntil(
+      () => js<boolean>(`window.__e2eScrollState(1).ydisp < ${s3.ydisp}`), 2000, 100
+    ) && ctx.inputCount() === inputs)
+
+    // 模拟 Codex 全屏模式：按所在 tmux 会话的 mouse 选项决定是否请求鼠标上报。
+    // cat -v 显示 PTY 实收字节，可区分滚轮（SGR 64/65）和输入历史（方向键）。
+    backend.write(ids[1], [
+      'stty -icanon -echo',
+      "echo PREVIOUS_$((40+2)); printf '\\033[?1049h\\033[H\\033[?1h\\033[?25l'",
+      `if [ "$(tmux display-message -p '#{mouse}')" = 1 ]; then printf '\\033[?1003h\\033[?1006h'; fi`,
+      "echo WHEEL_'READY'",
+      "stdbuf -o0 head -n1 | cat -v; stty sane; printf '\\033[?1049l\\033[?1l\\033[?25h'; echo EXITED_$((40+2))\r"
+    ].join('; '))
+    check('wheel-ready', await waitUntil(async () =>
+      await js<boolean>("window.__e2eScrollState(1).type === 'alternate'") &&
+      await paneHas(1, 'WHEEL_READY'), 5000, 100))
+    await wheel(win, -120)
+    check('wheel-up', await waitUntil(() => paneHas(1, '^[[<64;'), 2000, 100) &&
+      !(await paneHas(1, '^[[A')))
+
+    // 拉回后台标签会新建 xterm，首次滚轮必须仍能送到原来的全屏程序。
+    await js('window.__e2eCloseTab(1)')
+    await waitUntil(() => js<boolean>("window.__e2eDialog() === 'tab'"), 5000, 100)
+    await js('window.__e2eDialogClick("park")')
+    check('wheel-parked', await waitUntil(() => js<boolean>('window.__e2eIds().length === 1'), 5000, 100))
+    await js('window.__e2eOpenBackground()')
+    await waitUntil(() => js<boolean>('window.__e2eBgRows().length === 1'), 5000, 100)
+    await js('window.__e2eBgClick(0, "restore")')
+    check('wheel-restored', await waitUntil(() => paneHas(1, 'WHEEL_READY'), 5000, 100))
+    check('restore-alternate', await js<boolean>("window.__e2eScrollState(1).type === 'alternate'") &&
+      !(await paneHas(1, 'PREVIOUS_42')))
+    await wheel(win, 120)
+    check('wheel-down', await waitUntil(() => paneHas(1, '^[[<65;'), 2000, 100) &&
+      !(await paneHas(1, '^[[B')))
+    await pressKey(win, 'Up')
+    check('wheel-keyboard-history', await waitUntil(() => paneHas(1, '^[OA'), 2000, 100))
+    backend.write(ids[1], '\r')
+    check('restore-normal', await waitUntil(() => paneHas(1, 'EXITED_42'), 3000, 100) &&
+      await paneHas(1, 'PREVIOUS_42') && !(await paneHas(1, 'WHEEL_READY')))
 
     const allOk = !results.some((r) => r.startsWith('FAIL:'))
     console.log('E2E_SCROLL_RESULT ' + JSON.stringify({ ok: allOk, results }))
@@ -1122,6 +1194,7 @@ export function prepareTests(ctx: TestContext) {
     const outDir = argvFlag('--e2e-out') ?? join(app.getPath('userData'), 'e2e')
     mkdirSync(outDir, { recursive: true })
     const snap = async (name: string) => {
+      if (process.env.TERM_MGR_SKIP_SNAPSHOTS === '1') return
       const img = await win.webContents.capturePage()
       writeFileSync(join(outDir, `splits-${name}.png`), img.toPNG())
       console.log(`E2E_SNAP splits-${name}`)
@@ -1139,13 +1212,19 @@ export function prepareTests(ctx: TestContext) {
       60000
     )
 
+    console.log('E2E_DISPLAYS', JSON.stringify(screen.getAllDisplays().map((d) => ({
+      width: d.bounds.width, height: d.bounds.height, scale: d.scaleFactor
+    }))))
     // 0) 初始单 pane 满铺（term:panes 已到：cols 为真实值而非兜底 -1）
     const s0 = await split()
     check('seed-single', s0.panes.length === 1 && s0.panes[0]!.cols > 40, JSON.stringify(s0.panes))
 
     // 1) Ctrl+Shift+D 左右分屏：2 pane、新 pane 获焦、左右几何、把手在位
     await pressKey(win, 'D', ['ctrl', 'shift'])
-    const okSplitH = await waitUntil(async () => (await split()).panes.length === 2, 8000)
+    const okSplitH = await waitUntil(async () => {
+      const { panes } = await split()
+      return panes.length === 2 && panes[0].cols < s0.panes[0].cols && panes[1].cols > 0
+    }, 8000, 100)
     const s1 = await split()
     check('split-h-count', s1.panes.length === 2)
     check(
@@ -4824,7 +4903,7 @@ export function prepareTests(ctx: TestContext) {
         backend.write(info.id, `echo ${marker}\r`)
       })
       // 原始 PTY 下逐字节比对，覆盖 2 KB 分包与旧 8 KB 分界处的 UTF-8 字符。
-      const payload = 'a'.repeat(2047) + '😀' + 'b'.repeat(6140) + '😀汉字$HOME'
+      const payload = 'a'.repeat(2047) + '😀' + 'b'.repeat(6140) + '😀汉字$HOME\r\n\n\r\x00'
       const bytes = Buffer.byteLength(payload)
       let output = ''
       const collect = (_id: string, data: string) => { output += data }

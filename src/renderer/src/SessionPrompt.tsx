@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 
 interface TabProps {
   kind: 'tab'
+  pane?: boolean
   title: string
   onPark: () => void
   onKill: () => void
@@ -64,7 +65,7 @@ export function SessionPrompt(props: Props): JSX.Element {
       <div className="perm-card session-card">
         {props.kind === 'tab' && (
           <>
-            <div className="perm-title">关闭终端</div>
+            <div className="perm-title">{props.pane ? '关闭当前分屏' : '关闭终端'}</div>
             <p className="perm-text">
               「{props.title}」里有程序正在运行。可以移到后台继续跑，也可以直接结束。
             </p>
@@ -73,10 +74,10 @@ export function SessionPrompt(props: Props): JSX.Element {
                 取消
               </button>
               <button className="perm-btn danger" data-choice="kill" onClick={props.onKill}>
-                直接关闭
+                {props.pane ? '仅关闭此分屏' : '直接关闭'}
               </button>
               <button className="perm-btn primary" data-choice="park" onClick={props.onPark}>
-                移到后台
+                {props.pane ? '整个标签移到后台' : '移到后台'}
               </button>
             </div>
           </>

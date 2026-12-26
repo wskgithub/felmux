@@ -1,0 +1,75 @@
+import { createContext, useContext, useEffect, useRef } from 'react'
+import type { Terminal } from '@xterm/xterm'
+import { actions, combo, type Action, type Overrides } from '../../shared/shortcuts'
+import type { AppSettings } from './api'
+
+type Tools = { keys: Overrides; open: (tool: 'global' | 'workspaces') => void }
+export const ShortcutContext = createContext<Tools>({ keys: {}, open: () => {} })
+
+export function useShortcutHints() {
+  const { keys, open } = useContext(ShortcutContext)
+  const hint = (a: Action) => combo(keys, a)
+  const title = (label: string, a: Action) => hint(a) ? label + ' (' + hint(a) + ')' : label
+  return { hint, title, open }
+}
+
+export function keyChord(e: KeyboardEvent): string {
+  if (e.isComposing || e.keyCode === 229 || e.metaKey || !(e.ctrlKey || e.altKey || e.shiftKey)) return ''
+  const key = /^(Key[A-Z]|Digit[0-9])$/.test(e.code) ? e.code.slice(-1)
+    : ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'][e.keyCode - 37] ??
+      (e.key.length === 1 ? e.key.toUpperCase() : e.key)
+  return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + key
+}
+
+interface Handlers {
+  settings: AppSettings
+  settingsOpen: boolean
+  terminal: () => Terminal | undefined
+  escape: () => void
+  run: (a: Action) => void
+}
+
+export function useShortcuts(options: Handlers) {
+  const ref = useRef(options)
+  ref.current = options
+  // 捕获阶段统一分派，禁用的组合键不会再被单个 xterm 的旧绑定截获。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+      const overlay = document.querySelector('.perm-overlay[data-dialog], .utility-overlay')
+      if (overlay) {
+        if (e.target instanceof Element && e.target.closest('.xterm')) {
+          e.preventDefault()
+          e.stopPropagation()
+          overlay.querySelector<HTMLElement>('input,button')?.focus()
+        }
+        return
+      }
+      if (document.querySelector('[data-record]')) return
+      if (e.key === 'Escape' && ref.current.settingsOpen) {
+        ref.current.escape()
+        return
+      }
+      const chord = keyChord(e)
+      if (!chord) return
+      const { settings, terminal } = ref.current
+      const action = actions.find((a) => combo(settings.shortcuts, a) === chord)
+      const inside = e.target instanceof Element && !!e.target.closest('.xterm')
+      if (!action) {
+        if (inside && chord === 'Shift+Enter' && settings.shiftEnterCsi) {
+          e.preventDefault()
+          e.stopPropagation()
+          terminal()?.input('\x1b[13;2u', true)
+        }
+        return
+      }
+      if (!inside && ['copy', 'copyAlt', 'primary', 'paste', 'earlier', 'later', 'bottom'].includes(action)) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.repeat && ['quit', 'close', 'paste', 'primary', 'newTab', 'splitH', 'splitV'].includes(action)) return
+      ref.current.run(action)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+}

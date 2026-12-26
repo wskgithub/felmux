@@ -8,6 +8,7 @@ import type { Profile } from './profiles'
 import type {
   BackgroundTerm,
   PaneGeom,
+  PaneSummary,
   PersistedSession,
   SessionTab,
   SplitDir,
@@ -64,23 +65,31 @@ function shQuote(s: string): string {
   return "'" + s.replace(/'/g, `'\\''`) + "'"
 }
 
+// tmux 坐标从 0 开始，CUP 从 1 开始。未保存光标时 tmux 会返回 UINT_MAX。
+function cursorPosition(y: string, x: string): string {
+  return /^\d{1,6}$/.test(y) && /^\d{1,6}$/.test(x)
+    ? `\x1b[${Number(y) + 1};${Number(x) + 1}H`
+    : ''
+}
+
 // 还原 tmux 控制协议 %output 负载中的八进制转义（\033、\015 等，tmux 恒发 3 位）。
 // 字节级操作：除转义外的字节原样保留——其中包括 tmux 未转义、按事件边界
 // 拆开的 UTF-8 残段（见 TmuxBackend.emitOutput，需按 pane 重组后再解码）
 function unescapeBytes(buf: Buffer): Buffer {
   if (!buf.includes(0x5c)) return buf
-  const out: number[] = []
+  // 负载是已消费帧的独占子区间。转义每 4 字节缩至 1 字节，可原地压缩。
+  let written = 0
   const oct = (b: number | undefined): boolean => b !== undefined && b >= 0x30 && b <= 0x37
   for (let i = 0; i < buf.length; ) {
     if (buf[i] === 0x5c && oct(buf[i + 1]) && oct(buf[i + 2]) && oct(buf[i + 3])) {
-      out.push(((buf[i + 1]! - 0x30) << 6) | ((buf[i + 2]! - 0x30) << 3) | (buf[i + 3]! - 0x30))
+      buf[written++] = ((buf[i + 1]! - 0x30) << 6) | ((buf[i + 2]! - 0x30) << 3) | (buf[i + 3]! - 0x30)
       i += 4
     } else {
-      out.push(buf[i]!)
+      buf[written++] = buf[i]!
       i++
     }
   }
-  return Buffer.from(out)
+  return buf.subarray(0, written)
 }
 
 const CMD_TIMEOUT_MS = 8000
@@ -149,7 +158,7 @@ export class TmuxBackend {
   private socketName = ''
   private autoWindow = ''
   private autoWindowKilled = false
-  private inputBuffers = new Map<string, string>()
+  private inputBuffers = new Map<string, Uint8Array[]>()
   private inputTimers = new Map<string, NodeJS.Timeout>()
   // resize-window（window 总尺寸，键控任意 pane 的 termId）与 resize-pane
   // （拖拽把手，键控目标 pane 的 termId）分表防抖——首 pane 的 termId == tabId，
@@ -178,6 +187,10 @@ export class TmuxBackend {
   // takeReplay 时的 capture-pane 快照必然覆盖取走时刻之前的全部屏幕内容
   private replayPending = new Set<string>()
   private disposed = false
+  private recovering = false
+  private replayTail = new Map<string, string[]>()
+  private modeTail = new Map<string, string>()
+  private modes = new Map<string, number>()
   // 附着和窗格对账完成前，新建标签必须等待。
   private starting: Promise<TermInfo[]> | null = null
 
@@ -185,7 +198,8 @@ export class TmuxBackend {
     private emit: (channel: string, ...args: unknown[]) => void,
     /** 当前生效的回滚行数（settings.scrollbackLines）：takeReplay 抓取行数与
         history-limit 下发的单一来源，由 index.ts 注入 settingsStore getter */
-    private getScrollback: () => number
+    private getScrollback: () => number,
+    private shellIntegration: () => boolean = () => false
   ) {}
 
   /**
@@ -209,7 +223,7 @@ export class TmuxBackend {
     if (attach) {
       try {
         const restored = await this.startAttach(attach)
-        await this.applyScrollback().catch((e) => console.error('[tmux] history-limit:', e))
+        await this.configureSession().catch((e) => console.error('[tmux] session options:', e))
         return restored
       } catch (e) {
         console.error('[tmux] attach failed, falling back to fresh start:', e)
@@ -217,8 +231,21 @@ export class TmuxBackend {
       }
     }
     await this.startFresh()
-    await this.applyScrollback()
+    await this.configureSession()
     return []
+  }
+
+  private async configureSession(): Promise<void> {
+    // Codex 等全屏程序会先查询所在 tmux 会话是否支持鼠标。关闭时它们不请求
+    // 鼠标上报，xterm 在备用屏幕上就会把滚轮转成方向键，误触输入历史。
+    // 在首个真实 pane 启动前设好，仅影响本会话，普通 shell 仍由 xterm 回滚。
+    await this.send(`set-option -t ${this.session} mouse on`)
+    // tmux 3.2 默认 screen 只声明 8 色。保留用户配置的其他 terminfo 及 profile 的 -e TERM。
+    const [term] = await this.send(`show-options -v -t ${this.session} default-terminal`)
+    if (term === 'screen') {
+      await this.send(`set-option -t ${this.session} default-terminal screen-256color`)
+    }
+    await this.applyScrollback()
   }
 
   /**
@@ -258,11 +285,11 @@ export class TmuxBackend {
     // 走与退出相同的通知语义，让渲染层拿到 term:exit 而不是应用闪退
     proc.on('error', (err) => {
       console.error('[tmux] process error:', err.message)
-      if (this.proc === proc) this.onGone()
+      if (this.proc === proc) this.clientLost()
     })
     // 服务器先死时对 stdin 的残留写入会 EPIPE，同样不能变成未处理 error
     proc.stdin.on('error', () => undefined)
-    proc.on('exit', () => this.proc === proc && this.onGone())
+    proc.on('exit', () => this.proc === proc && this.clientLost())
   }
 
   /** 附着失败时只结束控制客户端，保留服务器上的任务。 */
@@ -298,14 +325,75 @@ export class TmuxBackend {
 
   // 占位超时后仍等不到结束帧，原控制流已无法同步。只重连同一命名会话，
   // 不重放写入，也不把旧连接上的回执交给新连接。旧进程事件由 proc 身份过滤。
+  private clientLost(): void {
+    this.proc = null
+    this.resetProtocol()
+    if (this.recovering) return
+    if (this.disposed || this.starting || !this.sessionName || !this.windowToTerm.size) {
+      this.onGone()
+      return
+    }
+    void this.recover()
+  }
+
   private reconnectClient(): void {
     const old = this.proc
     if (!old) return
-    this.resetProtocol()
     old.kill()
-    if (!this.sessionName || this.disposed || this.starting) return
-    this.spawnClient(this.socketName, this.sessionName)
-    void this.refreshLayouts()
+    this.clientLost()
+  }
+
+  private async recover(): Promise<void> {
+    this.recovering = true
+    this.emit('term:connection', 'connecting')
+    for (const timer of this.inputTimers.values()) clearTimeout(timer)
+    this.inputTimers.clear()
+    this.inputBuffers.clear()
+    this.paneDecoders.clear()
+    this.titleHold.clear()
+    this.modeTail.clear()
+    for (let attempt = 0; attempt < 3 && !this.disposed; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 300 * attempt))
+      if (this.disposed) return
+      const repaint: string[] = []
+      for (const [id, rec] of this.paneRecords) {
+        if (this.parked.has(rec.tabId)) continue
+        this.replayPending.add(id)
+        repaint.push(id)
+      }
+      try {
+        this.spawnClient(this.socketName, this.sessionName)
+        const client = this.proc
+        const [session] = await this.send("display-message -p '#{session_id} #{session_name}'")
+        if (session !== `${this.session} ${this.sessionName}`) throw new Error('session changed')
+        const live = await this.send(`list-windows -t ${this.session} -F '#{window_id}'`)
+        for (const win of [...this.windowToTerm.keys()]) {
+          if (!live.includes(win)) this.onLine('%window-close ' + win)
+          else await this.syncPanes(win, true)
+        }
+        // 限制并发的长历史快照。新接管的窗格由挂载时的 replayTerm 负责。
+        for (const id of repaint) {
+          if (this.disposed || client !== this.proc) throw new Error('client disconnected')
+          const text = await this.takeReplay(id, true)
+          if (text) this.emit('term:repaint', id, text)
+        }
+        if (!client || client !== this.proc) throw new Error('client disconnected')
+        this.recovering = false
+        this.emit('term:connection', 'ready')
+        return
+      } catch (e) {
+        console.warn('[tmux] reconnect failed', e)
+        const failed = this.proc
+        this.proc = null
+        failed?.kill()
+        this.resetProtocol()
+      }
+    }
+    this.recovering = false
+    if (!this.disposed) {
+      this.emit('term:connection', 'failed')
+      this.onGone()
+    }
   }
 
   /** 全新启动：私有 socket 服务器 + 收编 tmux 自动创建的会话 */
@@ -343,6 +431,7 @@ export class TmuxBackend {
       this.autoWindow = w[w.length - 1]?.trim() ?? ''
     }
     this.sessionName = `tmgr-${process.pid}`
+    this.emit('term:connection', 'ready')
   }
 
   /** 直接附着存档指定的会话，不创建临时会话，也不清理同一服务器的其他会话。 */
@@ -457,28 +546,58 @@ export class TmuxBackend {
    * 历史+整屏内容，再用 display-message 的 pane 光标位置换算成 xterm 绝对定位序列
    * 拼在末尾——shell 场景光标回到提示符行尾，全屏应用（vim/htop）也精确。
    * 此前该 pane 的 %output 全部被丢弃（本快照必含）；取走后输出流恢复直推。
-   * capture 回执到达到 replayPending 清除之间存在几毫秒丢失窗口（工程取舍：
-   * 重复输出比丢失更扎眼，且此刻用户尚未输入）。
+   * 在 capture 的 %end 同步划定边界，同批次后续输出追加到快照末尾。
    */
-  async takeReplay(id: string): Promise<string> {
+  async takeReplay(id: string, strict = false): Promise<string> {
     const rec = this.paneRecords.get(id)
     if (!rec || !this.replayPending.has(id)) return ''
     let text = ''
     try {
-      const cap = await this.send(
-        `capture-pane -p -e -t ${rec.pane} -S -${Math.round(this.getScrollback())}`
+      // 屏幕快照不含终端模式。程序还在运行，恢复的 xterm 收不到最初的 DECSET。
+      const state = await this.send(
+        `display-message -p -t ${rec.pane} '#{cursor_y} #{cursor_x} ` +
+        '#{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} ' +
+        '#{alternate_on} #{pane_height} #{alternate_saved_y} #{alternate_saved_x} ' +
+        "#{cursor_flag} #{keypad_cursor_flag} #{keypad_flag} #{@tmgr_modes}'"
       )
-      text = cap.join('\r\n')
-      const pos = await this.send(`display-message -p -t ${rec.pane} '#{cursor_y} #{cursor_x}'`)
-      const m = (pos[pos.length - 1] ?? '').trim().match(/^(\d+) (\d+)$/)
-      if (m) {
-        // CUP 的行号从当前屏幕顶部算，历史已在回滚区。
-        text += `\x1b[${Number(m[1]) + 1};${Number(m[2]) + 1}H`
+      const [y, x, standard, button, all, sgr, alt, height, savedY, savedX, visible, cursorKeys, keypad, storedModes] =
+        (state.at(-1) ?? '').split(' ')
+      const mask = this.modes.get(id) ?? (Number(storedModes) & 3)
+      this.modes.set(id, mask)
+      const capture = `capture-pane -p -e -t ${rec.pane}`
+      const [lines, saved] = await Promise.all([
+        this.send(`${capture} -S -${Math.round(this.getScrollback())}`, true, CMD_TIMEOUT_MS, () => {
+          if (this.replayPending.has(id)) this.replayTail.set(id, [])
+        }),
+        alt === '1' ? this.send(`${capture} -a -q`) : []
+      ])
+      // 备用屏幕下，-S 返回普通回滚 + 当前全屏画面，-a 返回程序启动前的可见屏。
+      // 按原顺序重建两个缓冲区，退出 vim/less 后才能回到原提示符和历史。
+      const rows = Number(height)
+      if (alt === '1' && rows > 0 && rows <= lines.length && saved.length) {
+        text = lines.slice(0, -rows).concat(saved).join('\r\n')
+        text += '\x1b[0m' + cursorPosition(savedY, savedX) + '\x1b[?1049h\x1b[H'
+        text += lines.slice(-rows).join('\r\n')
+      } else {
+        text = lines.join('\r\n')
       }
+      text += cursorPosition(y, x)
+      if (visible === '0') text += '\x1b[?25l'
+      if (cursorKeys === '1') text += '\x1b[?1h'
+      if (keypad === '1') text += '\x1b='
+      const mouse = all === '1' ? 1003 : button === '1' ? 1002 : standard === '1' ? 1000 : 0
+      if (mouse) text += `\x1b[?${mouse}h`
+      if (mask & 1) text += '\x1b[?2004h'
+      if (mask & 2) text += '\x1b[?1004h'
+      if (sgr === '1') text += '\x1b[?1006h'
     } catch (e) {
+      if (strict) throw e
       console.error('[tmux] replay capture failed:', e)
+    } finally {
+      text += this.replayTail.get(id)?.join('') ?? ''
+      this.replayTail.delete(id)
+      this.replayPending.delete(id)
     }
-    this.replayPending.delete(id)
     return text
   }
 
@@ -508,7 +627,15 @@ export class TmuxBackend {
   private onData(chunk: Buffer): void {
     // 字节级行帧：帧缓冲绝不做字符串解码（解码只在「整行非 %output」与
     // 「按 pane 重组后的负载」两个安全位置发生）
-    this.buf = Buffer.concat([this.buf, chunk])
+    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk
+    // 合并同一读取批次中连续的同窗格输出，控制帧、窗格切换均先冲刷。
+    let pane = ''
+    const parts: Buffer[] = []
+    const flush = () => {
+      if (!parts.length) return
+      this.emitOutput(pane, parts.length === 1 ? parts[0] : Buffer.concat(parts))
+      parts.length = 0
+    }
     let idx: number
     while ((idx = this.buf.indexOf(0x0a)) >= 0) {
       const lineBytes = this.buf.subarray(0, idx)
@@ -518,13 +645,18 @@ export class TmuxBackend {
         const rest = lineBytes.subarray(8)
         const sp = rest.indexOf(0x20)
         if (sp !== -1) {
-          this.emitOutput(rest.subarray(0, sp).toString(), unescapeBytes(rest.subarray(sp + 1)))
+          const next = rest.subarray(0, sp).toString()
+          if (pane !== next) flush()
+          pane = next
+          parts.push(unescapeBytes(rest.subarray(sp + 1)))
         }
       } else {
         // 回执/事件行是 tmux 生成的完整文本行（无跨行多字节问题），整行解码安全
+        flush()
         this.onLine(lineBytes.toString('utf8'))
       }
     }
+    flush()
   }
 
   /** pane 级负载解码：StringDecoder 把不完整的多字节序列留到下一个 %output
@@ -534,6 +666,7 @@ export class TmuxBackend {
     const id = this.paneToTerm.get(pane)
     if (id) {
       const rec = this.paneRecords.get(id)
+      if (payload.includes(27) || this.modeTail.has(id)) this.trackModes(id, pane, payload)
       // 后台标签的输出丢掉：拉回前台时 capture-pane 会覆盖停泊期间的屏幕
       if (rec && this.parked.has(rec.tabId)) return
     }
@@ -552,14 +685,39 @@ export class TmuxBackend {
     }
     // 恢复标签尚未取走回放：丢弃（takeReplay 的 capture 快照必然覆盖此刻之前的
     // 全部屏幕内容，直推反而会与回放内容重复）
-    if (this.replayPending.has(id)) return
+    if (this.replayPending.has(id) && !this.replayTail.has(id)) return
     let dec = this.paneDecoders.get(pane)
     if (!dec) {
       dec = new StringDecoder('utf8')
       this.paneDecoders.set(pane, dec)
     }
     const text = dec.write(payload)
-    if (text) this.emit('term:data', id, this.convertTmuxTitle(pane, text))
+    if (!text) return
+    const converted = this.convertTmuxTitle(pane, text)
+    const tail = this.replayTail.get(id)
+    if (tail) tail.push(converted)
+    else this.emit('term:data', id, converted)
+  }
+
+  // tmux 3.2a 的 capture-pane 以及 format 均不提供这两个模式，记在私有 pane 上。
+  private trackModes(id: string, pane: string, payload: Buffer): void {
+    const data = (this.modeTail.get(id) ?? '') + payload.toString('latin1')
+    const tail = data.match(/\x1b(?:\[(?:\?[\d;]{0,64})?)?$/)?.[0]
+    if (tail) this.modeTail.set(id, tail)
+    else this.modeTail.delete(id)
+    const previous = this.modes.get(id) ?? 0
+    let mask = previous
+    for (const m of data.matchAll(/\x1b(?:c|\[\?([\d;]{1,64})([hl]))/g)) {
+      if (!m[1]) mask = 0
+      else for (const mode of m[1].split(';')) {
+        const bit = mode === '2004' ? 1 : mode === '1004' ? 2 : 0
+        mask = m[2] === 'h' ? mask | bit : mask & ~bit
+      }
+    }
+    if (mask !== previous) {
+      this.modes.set(id, mask)
+      this.fire(`set-option -p -t ${pane} @tmgr_modes ${mask}`)
+    }
   }
 
   private onLine(line: string): void {
@@ -634,7 +792,7 @@ export class TmuxBackend {
   }
 
   /** 发送一条控制命令。awaitReply=false 时仅排队占位（每个命令都会产生 %begin/%end 回执块）。 */
-  private send(line: string, awaitReply = true, timeoutMs = CMD_TIMEOUT_MS): Promise<string[]> {
+  private send(line: string, awaitReply = true, timeoutMs = CMD_TIMEOUT_MS, onEnd?: () => void): Promise<string[]> {
     return new Promise<string[]>((resolve, reject) => {
       if (!this.proc) {
         // 进程不在：等待型命令直接失败；火忘型命令没有回执块，不入队
@@ -652,7 +810,10 @@ export class TmuxBackend {
       }, timeoutMs)
       if (process.env.TMUX_DEBUG) console.log('[tmux:tx]', line, '(pending:', this.pending.length + 1 + ')')
       const p: PendingCommand = {
-        resolve: (lines) => resolve(lines),
+        resolve: (lines) => {
+          if (!p.expired) onEnd?.()
+          resolve(lines)
+        },
         reject,
         lines: [],
         inBlock: false,
@@ -679,7 +840,15 @@ export class TmuxBackend {
     const cmdline = profile.command
       ? [shQuote(profile.command), ...(profile.args ?? []).map((a) => shQuote(a))].join(' ')
       : ''
-    const envArgs = Object.entries(profile.env ?? {})
+    // 仅为用户明确启用的 Bash 会话提供默认标记，profile.env 与 rc 文件仍可覆盖。
+    const markers: Record<string, string> = {}
+    if (this.shellIntegration() && basename(profile.command || '') === 'bash') {
+      if (!process.env.PS0) markers.PS0 = '\\[\\e]133;C\\a\\]'
+      if (!process.env.PROMPT_COMMAND) {
+        markers.PROMPT_COMMAND = `printf '\\033]133;D;%d\\007\\033]133;A\\007' "$?"`
+      }
+    }
+    const envArgs = Object.entries({ ...markers, COLORTERM: 'truecolor', ...profile.env })
       .map(([k, v]) => `-e ${tmuxToken(`${k}=${v}`)}`)
       .join(' ')
     return { envArgs, cmdToken: cmdline ? tmuxToken(cmdline) : '' }
@@ -699,6 +868,7 @@ export class TmuxBackend {
   async create(profile: Profile, cwdOverride?: string): Promise<TermInfo> {
     // 启动/附着和窗格对账完成后，才允许在目标会话上新建窗口。
     if (this.starting) await this.starting
+    if (this.recovering) throw new Error('正在重连，请稍后新建')
     if (!this.proc && this.parked.size) {
       // 旧后台无法确认已退出，不能把其 @N 编号带入全新服务器。
       throw new Error('后台会话连接中断，请重新启动以恢复')
@@ -770,18 +940,19 @@ export class TmuxBackend {
    * 命令，cwd 继承源 pane 的实际工作目录（tmux 经 /proc 探测的
    * pane_current_path，可能为空 → 回退 ~）。返回新 pane 的 termId。
    */
-  async splitPane(tabId: string, fromId: string, dir: SplitDir, profile: Profile): Promise<string> {
+  async splitPane(tabId: string, fromId: string, dir: SplitDir, profile: Profile, override?: string): Promise<string> {
     const tab = this.tabs.get(tabId)
     const from = this.paneRecords.get(fromId)
     if (!tab?.alive || !from || from.tabId !== tabId) throw new Error('split: source pane not alive')
-    let cwd = ''
-    try {
-      const r = await this.send(`display-message -p -t ${from.pane} '#{pane_current_path}'`)
-      // format 产物不带换行；CR/LF 一并拒收（防御性，正常不会出现）
-      const p = (r[r.length - 1] ?? '').trim()
-      if (p && !p.includes('\n') && !p.includes('\r')) cwd = p
-    } catch {
-      // 探测失败走默认目录
+    let cwd = override ?? ''
+    if (!cwd) {
+      try {
+        const r = await this.send(`display-message -p -t ${from.pane} '#{pane_current_path}'`)
+        const p = r.at(-1) ?? ''
+        if (p && !/[\n\r]/.test(p)) cwd = p
+      } catch {
+        // 探测失败走默认目录
+      }
     }
     const { envArgs, cmdToken } = this.profileArgs(profile)
     const line =
@@ -797,6 +968,7 @@ export class TmuxBackend {
     this.registerPane(id, tabId, pane)
     // tmux 侧 active 同步到新 pane（渲染层的焦点切换是本地行为，不依赖回执）
     this.fire(`select-pane -t ${pane}`)
+    if (override !== undefined) await this.send(`select-layout -t ${tab.window} tiled`)
     void this.syncPanes(tab.window)
     return id
   }
@@ -907,11 +1079,13 @@ export class TmuxBackend {
     return out
   }
 
-  write(id: string, data: string): void {
+  write(id: string, data: string | Uint8Array): void {
+    if (this.recovering) return
     // id 是 pane 级 termId；tab 存活才能写
     const rec = this.paneRecords.get(id)
     if (!rec || !this.tabs.get(rec.tabId)?.alive) return
-    const acc = (this.inputBuffers.get(id) ?? '') + data
+    const acc = this.inputBuffers.get(id) ?? []
+    acc.push(typeof data === 'string' ? Buffer.from(data) : data)
     this.inputBuffers.set(id, acc)
     if (!this.inputTimers.has(id)) {
       this.inputTimers.set(
@@ -924,24 +1098,15 @@ export class TmuxBackend {
   private flushInput(id: string): void {
     this.inputTimers.delete(id)
     const rec = this.paneRecords.get(id)
-    const data = this.inputBuffers.get(id) ?? ''
+    const data = this.inputBuffers.get(id)
     this.inputBuffers.delete(id)
-    if (!rec || !this.tabs.get(rec.tabId)?.alive || !data) return
-    // 按 CR/LF 切分：文本段字面量发送，分隔符转成 Enter 键
-    const segments = data.split(/(\r\n|\r|\n)/)
-    for (const seg of segments) {
-      if (!seg) continue
-      if (seg === '\r' || seg === '\n' || seg === '\r\n') {
-        this.fire(`send-keys -t ${rec.pane} Enter`)
-      } else {
-        // 先编码再按字节分块。-H 不经过 tmux 引号、变量和按键名解析，
-        // 分界处的多字节字符也会原样到达 PTY。
-        const bytes = Buffer.from(seg)
-        for (let i = 0; i < bytes.length; i += FLUSH_CHUNK) {
-          const hex = bytes.subarray(i, i + FLUSH_CHUNK).toString('hex').match(/../g)!
-          this.fire(`send-keys -t ${rec.pane} -H ${hex.join(' ')}`)
-        }
-      }
+    if (!rec || !this.tabs.get(rec.tabId)?.alive || !data?.length) return
+    // -H 按字节直达 PTY，保留 Ctrl+J (LF)、Enter (CR) 和传统鼠标协议的高位坐标。
+    // 文本粘贴的换行归一化在渲染层输入源完成。
+    const bytes = data.length === 1 && Buffer.isBuffer(data[0]) ? data[0] : Buffer.concat(data)
+    for (let i = 0; i < bytes.length; i += FLUSH_CHUNK) {
+      const hex = bytes.subarray(i, i + FLUSH_CHUNK).toString('hex').match(/../g)!
+      this.fire(`send-keys -t ${rec.pane} -H ${hex.join(' ')}`)
     }
   }
 
@@ -1187,15 +1352,65 @@ export class TmuxBackend {
   }
 
   /** 一个 window 是否还有程序在跑。读不到一律当忙碌 */
-  private async windowBusy(win: string): Promise<boolean> {
+  // 以 tmux 顺序返回，工作区按这个顺序还原各窗格的目录。
+  async paneIndex(): Promise<PaneSummary[]> {
+    if (!this.proc || this.disposed || this.recovering || !this.session) return []
+    const rows = await this.send(`list-panes -s -t ${this.session} -F '#{pane_id} #{pane_active} #{window_layout} #{pane_current_command}\t#{pane_current_path}'`).catch(() => [])
+    const result: PaneSummary[] = []
+    for (const row of rows) {
+      const match = row.match(/^(%\d+) ([01]) (\S+) ([^\t]*)\t(.*)$/)
+      if (!match) continue
+      const [, pane, active, layout, command, cwd] = match
+      const id = this.paneToTerm.get(pane)
+      const rec = id && this.paneRecords.get(id)
+      if (!rec || !id) continue
+      result.push({ id, tabId: rec.tabId, command, cwd, layout, active: active === '1',
+        parked: this.parked.has(rec.tabId), running: !IDLE_SHELL_CMDS.has(command) })
+    }
+    return result
+  }
+
+  async backgroundMatches(query: string, errors: boolean): Promise<{ id: string; text: string }[]> {
+    const matches: { id: string; text: string }[] = []
+    if ((!query && !errors) || query.length > 200) return matches
+    for (const [id, rec] of this.paneRecords) {
+      if (!this.parked.has(rec.tabId)) continue
+      const lines = await this.send(`capture-pane -p -J -S -500 -t ${rec.pane}`).catch(() => [])
+      for (const line of lines.reverse()) {
+        if (errors && !/error|failed|fatal|exception|panic|失败|错误/i.test(line)) continue
+        if (!line.toLowerCase().includes(query.toLowerCase())) continue
+        const start = Math.max(0, line.toLowerCase().indexOf(query.toLowerCase()) - 60)
+        matches.push({ id, text: line.slice(start, start + 512) })
+        if (matches.length >= 50) return matches
+      }
+    }
+    return matches
+  }
+
+  async restoreLayout(id: string, layout: string): Promise<void> {
+    const tab = this.tabs.get(id)
+    if (!tab || typeof layout !== 'string' || layout.length > 8192 ||
+      !/^[0-9a-f]{4},[\d,x{}\[\]]+$/.test(layout)) throw new Error('工作区布局无效')
+    await this.send(`select-layout -t ${tab.window} ${tmuxToken(layout)}`)
+    await this.syncPanes(tab.window)
+  }
+
+  async paneBusy(id: string): Promise<boolean> {
+    const rec = this.paneRecords.get(id)
+    return !rec || this.windowBusy(rec.pane, true)
+  }
+
+  private async windowBusy(win: string, single = false): Promise<boolean> {
     let panes: string[]
     try {
       panes = await this.send(
-        `list-panes -t ${win} -F '#{pane_dead} #{pane_current_command} #{pane_pid}'`
+        (single ? 'display-message -p -t ' + win : 'list-panes -t ' + win + ' -F') +
+        " '#{pane_dead} #{pane_current_command} #{pane_pid}'"
       )
     } catch {
       return true
     }
+    if (!panes.length) return true
     for (const p of panes) {
       const m = p.trim().match(/^([01]) (\S+) (\d+)$/)
       if (!m) return true
@@ -1261,6 +1476,9 @@ export class TmuxBackend {
       this.paneRecords.delete(id)
     }
     this.replayPending.delete(id)
+    this.modeTail.delete(id)
+    this.modes.delete(id)
+    this.replayTail.delete(id)
     const t = this.inputTimers.get(id)
     if (t) clearTimeout(t)
     this.inputTimers.delete(id)

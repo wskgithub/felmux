@@ -1,3 +1,4 @@
+import { sanitizeKeys } from '../shared/shortcuts'
 import { app } from 'electron'
 import { execFile } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
@@ -80,6 +81,10 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
   if (typeof raw.keepSessionOnExit === 'boolean') {
     out.keepSessionOnExit = raw.keepSessionOnExit
   }
+  for (const key of ['confirmMultiline', 'shiftEnterCsi', 'taskNotifications', 'shellIntegration'] as const) {
+    if (typeof raw[key] === 'boolean') out[key] = raw[key]
+  }
+  if (raw.shortcuts !== undefined) out.shortcuts = sanitizeKeys(raw.shortcuts)
   if (typeof raw.groupBroadcast === 'boolean') {
     out.groupBroadcast = raw.groupBroadcast
   }

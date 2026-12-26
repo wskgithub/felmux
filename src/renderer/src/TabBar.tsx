@@ -1,3 +1,5 @@
+import { useShortcutHints } from './useShortcuts'
+import { TaskStatus } from './TaskStatus'
 import { useRef, useState, type CSSProperties } from 'react'
 import { BroadcastIcon, ChevronIcon, ContextMenu, FolderIcon, PinIcon, SidebarIcon } from './ContextMenu'
 import { NewTabMenu } from './NewTabMenu'
@@ -51,6 +53,7 @@ interface Props {
 }
 
 export function TabBar(props: Props) {
+  const { title: shortcutTitle } = useShortcutHints()
   const {
     tabs,
     activeId,
@@ -166,6 +169,7 @@ export function TabBar(props: Props) {
       ) : (
         <span className="title">{t.title}</span>
       )}
+      {!exited.has(t.id) && <TaskStatus tab={t.id} />}
       {/* 固定标签不渲染关闭钮（防误关），关闭走右键菜单的显式动作。
           mousedown 阻止默认（按钮夺焦）：点击后焦点保持在终端，不必再点回终端 */}
       {!t.pinned && (
@@ -217,7 +221,7 @@ export function TabBar(props: Props) {
         className="side-toggle"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onToggleSidebar}
-        title="显示分组侧栏 (Ctrl+Shift+B)"
+        title={shortcutTitle('显示分组侧栏', 'sidebar')}
       >
         <SidebarIcon />
       </button>
@@ -312,7 +316,7 @@ export function TabBar(props: Props) {
         data-key="toggle-files-panel"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onTogglePluginPanel}
-        title="文件面板 (Ctrl+Shift+G)"
+        title={shortcutTitle('文件面板', 'plugins')}
       >
         <FolderIcon />
       </button>

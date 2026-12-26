@@ -1,3 +1,4 @@
+import { ShortcutEditor } from './ShortcutEditor'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type AgentEntry, type AppSettings, type PluginInfo, type Profile, type ThemeDef } from './api'
 import { SCROLLBACK_MAX, SCROLLBACK_MIN } from '../../shared/types'
@@ -8,7 +9,7 @@ import { BotIcon, PackageIcon, PaletteIcon, TerminalIcon } from './ContextMenu'
 const FONT_SIZE_MIN = 8
 const FONT_SIZE_MAX = 48
 
-const PREVIEW_TEXT = '❯ ls -la 中文测试 AaBbC 0123'
+const PREVIEW_TEXT = '❯ ls -la 中文测试 e\u0301 🚀 AaBbC 0123'
 // 用转义字面量表示 Nerd Font 私用区字形（powerline / 图标），避免源码出现不可见字符
 const PREVIEW_GLYPHS = '\ue0b0\ue0b2 \uf015 \uf07b \u250c\u2500\u252c\u2500\u2510 \u2514\u2500\u2534\u2500\u2518'
 
@@ -22,6 +23,7 @@ const AGENT_ARG_MAX = 200
 const NAV_ITEMS = [
   { key: 'appearance', label: '外观', icon: PaletteIcon },
   { key: 'terminal', label: '终端', icon: TerminalIcon },
+  { key: 'shortcuts', label: '快捷键', icon: TerminalIcon },
   { key: 'agents', label: 'AI Agent', icon: BotIcon },
   { key: 'plugins', label: '插件', icon: PackageIcon }
 ] as const
@@ -145,6 +147,14 @@ export function SettingsPage({
   onClose
 }: Props) {
   const [section, setSection] = useState<SectionKey>(initialSection ?? 'appearance')
+  const [version, setVersion] = useState('')
+  useEffect(() => {
+    if (section !== 'terminal' || version) return
+    void api.diagnostics().then((text) => {
+      const { version, build } = JSON.parse(text)
+      setVersion(`${version} · ${build.revision} · ${new Date(build.utc).toLocaleString()}`)
+    }).catch(() => setVersion('暂时无法读取构建信息'))
+  }, [section, version])
   const [fonts, setFonts] = useState<string[]>([])
   const [sizeDraft, setSizeDraft] = useState(String(settings.fontSize))
   const [sbDraft, setSbDraft] = useState(String(settings.scrollbackLines))
@@ -443,6 +453,11 @@ export function SettingsPage({
             </div>
           </div>
         )}
+        {section === 'shortcuts' && (
+          <div className="settings-panel"><div className="settings-content"><Group title="快捷键">
+            <ShortcutEditor keys={settings.shortcuts} update={(shortcuts) => onChange({ shortcuts })} />
+          </Group></div></div>
+        )}
         {section === 'terminal' && (
           <div className="settings-panel">
             <div className="settings-content">
@@ -507,10 +522,20 @@ export function SettingsPage({
                   tmux 服务端进程），100 万为刻意设防的上界
                 </Note>
               </Group>
+              <Group title="输入与任务">
+                <ToggleRow name="多行粘贴前预览" desc="含换行符的文本需确认。广播到多个终端时始终确认。"
+                  input={toggleInput('confirmMultiline', settings.confirmMultiline, (v) => onChange({ confirmMultiline: v }))} />
+                <ToggleRow name="Shift+Enter 发送 CSI u" desc="给支持该编码的命令行工具发送独立换行键。普通 Shell 建议关闭。"
+                  input={toggleInput('shiftEnterCsi', settings.shiftEnterCsi, (v) => onChange({ shiftEnterCsi: v }))} />
+                <ToggleRow name="Bash 命令标记" desc="为新建 Bash 设置 PS0 和 PROMPT_COMMAND，支持耗时、退出码和命令跳转。已有 Shell 配置可能覆盖标记。"
+                  input={toggleInput('shellIntegration', settings.shellIntegration, (v) => onChange({ shellIntegration: v }))} />
+                <ToggleRow name="任务完成通知" desc="支持 OSC 133 的终端在后台完成超过 10 秒的命令时发送桌面通知。"
+                  input={toggleInput('taskNotifications', settings.taskNotifications, (v) => onChange({ taskNotifications: v }))} />
+              </Group>
               <Group title="组内广播">
                 <ToggleRow
                   name="广播输入到全组"
-                  desc="开启后组头出现广播开关：广播中的组，任一标签的键盘输入（含粘贴）会同时发往组内全部终端"
+                  desc="开启后组头出现广播开关：广播中的组，任一标签的键盘输入会同时发往组内全部终端，粘贴需确认"
                   input={toggleInput('groupBroadcast', settings.groupBroadcast, (v) =>
                     onChange({ groupBroadcast: v })
                   )}
@@ -538,6 +563,19 @@ export function SettingsPage({
                 />
                 <Note>单次上限 1MB；读取剪贴板（OSC 52 查询）一律不响应，剪贴板内容不外流</Note>
               </Group>
+              <Group title="版本与诊断">
+                <Row name="版本 · 源码版本 · 构建时间"><small>{version}</small></Row>
+                <Row name="导出诊断信息" desc="含构建版本、运行环境与窗格统计，不包含命令、目录、终端内容或环境变量列表。">
+                  <button className="perm-btn" onClick={async () => {
+                    const data = await api.diagnostics()
+                    const a = document.createElement('a')
+                    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+                    a.download = 'term-manager-diagnostics.json'
+                    a.click()
+                    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+                  }}>导出 JSON</button>
+                </Row>
+              </Group>
               <Group title="会话">
                 <ToggleRow
                   name="退出时保留会话"
@@ -547,8 +585,7 @@ export function SettingsPage({
                   )}
                 />
                 <Note>
-                  关掉开关后，新的关闭不再移到后台。已经在后台的终端不会被自动结束。Ctrl+Shift+Q
-                  只关闭前台终端并退出
+                  关闭此选项后，关标签和关窗口不再询问。关闭分屏和使用退出快捷键时仍会检查运行中的任务。
                 </Note>
               </Group>
             </div>

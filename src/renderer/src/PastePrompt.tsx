@@ -1,0 +1,46 @@
+import type { Terminal } from '@xterm/xterm'
+import { api } from './api'
+
+export interface Paste {
+  source: string
+  targets: string[]
+  text: string
+}
+
+// 每个接收方的 bracketed paste 状态可能不同。直接给各 pane 写入一次，避免二次广播。
+export function deliver(text: string, ids: string[], terms: Map<string, Terminal>) {
+  const body = text.replace(/\r?\n/g, '\r')
+  for (const id of ids) {
+    const term = terms.get(id)
+    if (!term) continue
+    term.scrollToBottom()
+    api.write(id, term.modes.bracketedPasteMode ? '\x1b[200~' + body + '\x1b[201~' : body)
+  }
+}
+
+export function PastePrompt({ paste, names, finish }: {
+  paste: Paste
+  names: string[]
+  finish: (targets: string[]) => void
+}) {
+  const { text, targets, source } = paste
+  let lines = /[\r\n]$/.test(text) ? 0 : 1
+  for (const _ of text.matchAll(/\r\n?|\n/g)) lines++
+  return <div className="perm-overlay" role="dialog" aria-modal="true" data-dialog="paste"
+    onMouseDown={(e) => { if (e.target === e.currentTarget) finish([]) }}
+    onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') finish([]) }}>
+    <div className="perm-card session-card">
+      <div className="perm-title">确认粘贴 · {lines} 行 · {targets.length} 个终端</div>
+      <div className="perm-text paste-names">{names.join('、')}</div>
+      <pre className="paste-preview">{text.slice(0, 4096)}{text.length > 4096 && '\n…（仅预览前 4096 字符）'}</pre>
+      {/[\r\n]/.test(text) && <p className="perm-text">换行可能直接执行命令。{ /[\r\n]$/.test(text) && '末尾包含换行。' }</p>}
+      <div className="perm-actions">
+        <button autoFocus className="perm-btn" onClick={() => finish([])}>取消</button>
+        {targets.length > 1 && <button className="perm-btn" onClick={() => finish([source])}>仅当前终端</button>}
+        <button className="perm-btn primary" data-choice="paste" onClick={() => finish(targets)}>
+          {targets.length > 1 ? '粘贴到全部' : '确认粘贴'}
+        </button>
+      </div>
+    </div>
+  </div>
+}

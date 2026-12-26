@@ -11,9 +11,10 @@ run_suite() {
   timeout 120 node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-quit "$@"
   tmux -L termmgr-99999999 has-session -t neighbor
 }
-for suite in search input files code-plugins agents; do
+for suite in search input cli workflow scroll ime drop splits zoom links sidebar palette files code-plugins agents webgl-fallback; do
   run_suite "--e2e-$suite"
 done
+run_suite --use-angle=swiftshader --enable-unsafe-swiftshader --e2e-webgl
 run_suite --e2e-park=ui --e2e-user-data="$root/park"
 run_suite --e2e-session=phase1 --e2e-user-data="$root/session" | tee "$root/first.log"
 marker=$(awk '/^E2E_SESS1_MARKER /{print $2}' "$root/first.log")

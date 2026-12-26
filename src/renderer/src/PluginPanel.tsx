@@ -94,7 +94,7 @@ export function PluginPanel({ open, panels, activePanelId, bodyRef, onSelect, on
         <button
           type="button"
           className="plugin-panel-close"
-          title="关闭面板（Ctrl+Shift+G）"
+          title="关闭面板"
           onClick={onClose}
         >
           ×

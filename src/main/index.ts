@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, screen, shell } from 'electron'
 import { execFile } from 'child_process'
 import { EventEmitter } from 'events'
 import { prepareTests, filesProbe } from './testRunner'
@@ -45,7 +45,8 @@ const backend = new TmuxBackend(
     }
   },
   // 回滚行数单一来源：tmux history-limit 下发与回放抓取行数都读它
-  () => settingsStore.get().scrollbackLines
+  () => settingsStore.get().scrollbackLines,
+  () => settingsStore.get().shellIntegration
 )
 // 后台里的进程自己退出：从存档拿掉。退出流程中的 kill 会自己落盘，这里不抢
 hub.on('background:closed', () => {
@@ -285,7 +286,6 @@ function createWindow(): void {
     minHeight: 480,
     backgroundColor: dark ? '#1e1e2e' : '#eff1f5',
     darkTheme: dark, // Linux 原生标题栏随深浅主题，避免亮暗错配（创建时定死，随 themeSource 走）
-    autoHideMenuBar: true,
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -293,6 +293,18 @@ function createWindow(): void {
       // 没有理由放着 OS 级隔离不用
       sandbox: true
     }
+  })
+
+  // autoHideMenuBar 下 Alt+F 等 readline 组合键仍会打开 Electron 的默认菜单，
+  // 夺走后续按键。移除菜单，仅保留常用缩放键，Ctrl+Shift+- (Ctrl+_) 留给 shell。
+  mainWindow.removeMenu()
+  const contents = mainWindow.webContents
+  contents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || !input.control || input.alt || input.meta || input.isComposing) return
+    if (!['+', '=', '-', '0'].includes(input.key)) return
+    e.preventDefault()
+    const step = input.key === '-' ? -1 : 1
+    contents.setZoomLevel(input.key === '0' ? 0 : Math.max(-3, Math.min(5, contents.getZoomLevel() + step)))
   })
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
@@ -448,11 +460,11 @@ async function quitForeground(parkBusy = false): Promise<void> {
   }
 }
 
-async function considerQuit(): Promise<void> {
+async function considerQuit(explicit = false): Promise<void> {
   if (quitPrompting || finishing || closeFinished) return
   quitPrompting = true
   await backendStarted?.catch(() => undefined)
-  if (settingsStore.get().keepSessionOnExit && (await backend.classifyForeground()).busy.length) {
+  if ((explicit || settingsStore.get().keepSessionOnExit) && (await backend.classifyForeground()).busy.length) {
     mainWindow?.webContents.send('session:quit-prompt')
     return
   }
@@ -551,10 +563,44 @@ function registerIpc(): void {
   // 管理 UI：插件根目录路径（纯查询，无副作用——设置页只展示不打开）
   ipcMain.handle('plugins:dir-path', () => plugins.rootDir())
 
+  ipcMain.handle('pane:index', () => backend.paneIndex())
+  ipcMain.handle('background:matches', (_e, q, errors) =>
+    typeof q === 'string' ? backend.backgroundMatches(q, errors === true) : [])
+  ipcMain.handle('pane:layout', (_e, id, layout) => backend.restoreLayout(id, layout))
+  ipcMain.on('app:size', (_e, w, h) => {
+    if (!mainWindow || !Number.isInteger(w) || !Number.isInteger(h)) return
+    const { width, height } = screen.getDisplayMatching(mainWindow.getBounds()).workArea
+    mainWindow.setSize(Math.min(width, Math.max(w, 720)), Math.min(height, Math.max(h, 480)))
+  })
+  let lastNotification = 0
+  ipcMain.on('task:complete', (_e, code: number, seconds: number) => {
+    if (!settingsStore.get().taskNotifications || !Notification.isSupported() ||
+        !Number.isInteger(code) || !Number.isInteger(seconds) || seconds < 10 ||
+        Date.now() - lastNotification < 3000) return
+    lastNotification = Date.now()
+    new Notification({ title: code === 0 ? '终端任务完成' : '终端任务失败',
+      body: `耗时 ${seconds} 秒，退出码 ${code}` }).show()
+  })
+  ipcMain.handle('app:diagnostics', async () => {
+    const tmux = await new Promise<string>((resolve) =>
+      execFile('tmux', ['-V'], { timeout: 1500 }, (err, version) =>
+        resolve(err ? 'unavailable' : version.trim())))
+    const panes = await backend.paneIndex().catch(() => [])
+    return JSON.stringify({
+      version: app.getVersion(), build: __BUILD_INFO__, tmux, platform: process.platform,
+      arch: process.arch, electron: process.versions.electron, chrome: process.versions.chrome,
+      session: process.env.XDG_SESSION_TYPE ?? 'unknown',
+      scaleFactors: screen.getAllDisplays().map((d) => d.scaleFactor),
+      gpuRequested: settingsStore.get().gpuRendering, scrollback: settingsStore.get().scrollbackLines,
+      panes: panes.length, parkedPanes: panes.filter((p) => p.parked).length
+    }, null, 2)
+  })
+
   ipcMain.handle('term:create', async (_e, profileId: string, cwd?: unknown) => {
     // 插件注入的 profile 同走此口：渲染层永远只传 id 引用（「插件:局部」），
     // 命令体一律由主进程侧注册表解析——不给渲染层开「任意命令直传」的面
-    const profile = registry.get(profileId) ?? plugins.getProfile(profileId)
+    const profile = registry.get(profileId) ?? plugins.getProfile(profileId) ??
+      (profileId.startsWith('agent:') ? agentProfile(profileId.slice(6)) : undefined)
     if (!profile) throw new Error(`profile not found: ${profileId}`)
     const info = await backend.create(profile, existingDir(cwd))
     persistSession() // 新窗口立即可恢复（不等渲染层 debounce 上报）
@@ -620,6 +666,9 @@ function registerIpc(): void {
     }
   })
 
+  ipcMain.handle('session:pane-busy', (_e, id: unknown) =>
+    typeof id === 'string' ? backend.paneBusy(id) : true
+  )
   ipcMain.handle('session:tab-busy', (_e, id: unknown) =>
     typeof id === 'string' ? backend.tabBusy(id) : false
   )
@@ -704,10 +753,11 @@ function registerIpc(): void {
   // Ctrl+Shift+Q：只结束前台并退出。已经在后台的终端不杀，用户从列表里自己关
   ipcMain.on('session:quit-all', () => {
     console.log('[session] quit-foreground requested')
-    void quitForeground()
+    void considerQuit(true)
   })
 
-  ipcMain.on('term:input', (_e, id: string, data: string) => {
+  ipcMain.on('term:input', (_e, id: string, data: string | Uint8Array) => {
+    if (typeof data !== 'string' && !(data instanceof Uint8Array)) return
     if (__E2E__) inputEventsAtMain++
     backend.write(id, data)
   })
@@ -716,7 +766,9 @@ function registerIpc(): void {
   ipcMain.on('clipboard:write', (_e, text: unknown) => {
     if (typeof text === 'string') clipboard.writeText(text)
   })
-  ipcMain.handle('clipboard:read', () => clipboard.readText())
+  ipcMain.handle('clipboard:read', (_e, source: unknown) =>
+    (source === 'selection' && clipboard.selection ? clipboard.selection : clipboard).readText()
+  )
 
   // 终端里点击链接（URL 检测 / OSC 8 超链接）交给系统浏览器：与 window.open
   // 同一个 http/https 白名单出口（openExternalHttp），渲染层 CSP 不放行任何
@@ -735,14 +787,14 @@ function registerIpc(): void {
 
   // 分屏：在 fromId pane 的右侧（h）/下方（v）分出新 pane。profile 沿 tab 的
   // 记录由主进程侧注册表解析（渲染层只传 id 引用，命令面与 term:create 一致）
-  ipcMain.handle('pane:split', (_e, tabId: string, fromId: string, dir: string) => {
+  ipcMain.handle('pane:split', (_e, tabId: string, fromId: string, dir: string, cwd?: unknown) => {
     const info = backend.tabInfo(tabId)
     if (!info) throw new Error(`tab not found: ${tabId}`)
     const profile = registry.get(info.profileId) ?? plugins.getProfile(info.profileId) ??
       (info.profileId.startsWith('agent:') ? agentProfile(info.profileId.slice(6)) : undefined)
     if (!profile) throw new Error(`profile not found: ${info.profileId}`)
     return backend
-      .splitPane(tabId, fromId, dir === 'h' ? 'h' : 'v', profile)
+      .splitPane(tabId, fromId, dir === 'h' ? 'h' : 'v', profile, typeof cwd === 'string' ? existingDir(cwd) ?? '' : undefined)
       .then((id) => {
         persistSession() // 与 term:create 同节拍（pane 挂在既有 window 上，对账幂等）
         return id
