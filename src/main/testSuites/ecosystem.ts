@@ -77,8 +77,28 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   await check('installed', "!!document.querySelector('[data-plugin-enable=focus-timer]')")
   await select('focus-timer')
   await check('timer', () => inside('focus-timer', "!!document.querySelector('#start')"))
-  await inside('focus-timer', "document.querySelector('#start').click()")
+  await inside(
+    'focus-timer',
+    "window.recolors=0;termManager.init('focus-timer').on('scheme-changed',()=>window.recolors++)"
+  )
+  await delay(250)
+  await inside('focus-timer', "window.recolors=0;document.querySelector('#start').click()")
   await check('status', "!!document.querySelector('.statusbar-item')")
+  await inside(
+    'focus-timer',
+    `{
+    const bar=termManager.init('focus-timer').statusbar
+    for(let i=0;i<32;i++) bar.setItem('progress',{text:'step-'+i})
+  }`
+  )
+  await check(
+    'status-latest',
+    "document.querySelector('[data-key=\"focus-timer:progress\"]')?.textContent==='step-31'"
+  )
+  await inside('focus-timer', "termManager.init('focus-timer').statusbar.setItem('progress',null)")
+  await check('status-remove', '!document.querySelector(\'[data-key="focus-timer:progress"]\')')
+  await delay(150)
+  await check('status-keeps-theme', () => inside('focus-timer', 'window.recolors===0'))
   await settings()
   const faulty = ctx.plugins.packages.preview(
     JSON.stringify({

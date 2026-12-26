@@ -64,7 +64,6 @@ export interface PluginHostDeps {
 export interface HostSnapshot {
   commands: PaletteCommand[]
   themes: ThemeDef[]
-  statusbar: TmStatusbarEntry[]
   runtime: Record<string, { state: string; error?: string; loadMs?: number; listeners?: number }>
   panels: TmPanelEntry[]
 }
@@ -254,6 +253,27 @@ function buildStatusEntries(): TmStatusbarEntry[] {
   return out
 }
 
+// Timers and progress indicators can update from several frames in the same
+// tick. Only the footer subscribes, independently of commands and themes.
+let statusCallback: ((items: TmStatusbarEntry[]) => void) | undefined
+let statusTimer: ReturnType<typeof setTimeout> | undefined
+
+export function onStatusChange(cb: (items: TmStatusbarEntry[]) => void) {
+  statusCallback = cb
+  cb(buildStatusEntries())
+  return () => {
+    if (statusCallback === cb) statusCallback = undefined
+  }
+}
+
+function notifyStatus() {
+  if (statusTimer !== undefined || !statusCallback) return
+  statusTimer = setTimeout(() => {
+    statusTimer = undefined
+    statusCallback?.(buildStatusEntries())
+  }, 16)
+}
+
 function buildPanelEntries(): TmPanelEntry[] {
   return catalog.flatMap((p) =>
     p.panel && !p.disabled
@@ -270,6 +290,7 @@ function buildPanelEntries(): TmPanelEntry[] {
       : []
   )
 }
+let themeSnapshot: ThemeDef[] = []
 let scheduled = false
 function notify() {
   if (scheduled) return
@@ -294,10 +315,14 @@ function notify() {
         error
       }
     }
+    // A new theme array causes every xterm to reset its palette.
+    const themes = [...themeReg.values()].map((e) => e.def)
+    if (themes.length !== themeSnapshot.length || themes.some((theme, i) => theme !== themeSnapshot[i])) {
+      themeSnapshot = themes
+    }
     changeCb({
       commands: buildCommandSnapshot(),
-      themes: [...themeReg.values()].map((e) => e.def),
-      statusbar: buildStatusEntries(),
+      themes: themeSnapshot,
       panels: buildPanelEntries(),
       runtime
     })
@@ -501,7 +526,7 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
       if (typeof itemId !== 'string' || !LOCAL_ID_RE.test(itemId)) return
       const key = `${id}:${itemId}`
       if (wire === null || wire === undefined) {
-        if (statusReg.delete(key)) notify()
+        if (statusReg.delete(key)) notifyStatus()
         return
       }
       if (typeof wire !== 'object' || wire === null) return
@@ -515,7 +540,7 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
       }
       if (!statusReg.has(key) && countOwned(statusReg.values(), id) >= MAX_STATUS_PER_PLUGIN) return
       statusReg.set(key, { pluginId: id, itemId, item: clean })
-      notify()
+      notifyStatus()
     }
   }
 }
@@ -606,7 +631,7 @@ export function initPluginHost(d: PluginHostDeps): void {
   }
 }
 
-/** App 注册快照消费者（命令/主题/状态栏变化时重渲染） */
+/** App 注册快照消费者（命令、主题或运行状态变化时重渲染） */
 export function onHostChange(cb: (s: HostSnapshot) => void): void {
   changeCb = cb
 }
@@ -756,7 +781,11 @@ function teardown(pid: string): void {
 
   for (const [k, v] of [...cmdReg]) if (v.pluginId === pid) cmdReg.delete(k)
   for (const [k, v] of [...themeReg]) if (v.pluginId === pid) themeReg.delete(k)
-  for (const [k, v] of [...statusReg]) if (v.pluginId === pid) statusReg.delete(k)
+  for (const [key, item] of statusReg) {
+    if (item.pluginId !== pid) continue
+    statusReg.delete(key)
+    notifyStatus()
+  }
   for (const [ev, list] of [...eventReg]) {
     const next = list.filter((e) => e.pluginId !== pid)
     if (next.length !== list.length) eventReg.set(ev, next)

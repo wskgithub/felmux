@@ -76,7 +76,6 @@ import { PluginPermissionModal } from './PluginPermissionModal'
 import { SessionPrompt } from './SessionPrompt'
 import { BackgroundList } from './BackgroundList'
 import {
-  clickStatusItem,
   dispatchTermData,
   emitTmEvent,
   focusPanelFrame,
@@ -89,6 +88,7 @@ import {
 } from './pluginHost'
 import {pluginLabel} from '../../shared/pluginRuntime'
 import { PluginPanel } from './PluginPanel'
+import { PluginStatusBar } from './PluginStatusBar'
 
 // agent 子菜单条目的首字母圆标（monogram）：不引入品牌资产，取显示名首字符
 function agentMono(name: string): string {
@@ -240,7 +240,7 @@ export default function App({ language }: { language: Language }) {
   searchOpenRef.current = searchOpen
   // 代码级插件（L3）的注册物快照：面板命令/动态主题/状态栏项/面板清单。
   // pluginHost 单订阅推送，插件脚本异步注册时经 onHostChange 到达这里
-  const [hostSnap, setHostSnap] = useState<HostSnapshot>({ commands: [], themes: [], statusbar: [], panels: [],runtime:{} })
+  const [hostSnap, setHostSnap] = useState<HostSnapshot>({ commands: [], themes: [], panels: [], runtime: {} })
   // 插件面板（panel 型代码插件的可见宿主）：开关与激活项是纯运行时态（同
   // paletteOpen，不持久化）；body 容器 ref 交给 pluginHost 命令式挂帧
   const [pluginPanelOpen, setPluginPanelOpen] = useState(false)
@@ -1703,32 +1703,10 @@ export default function App({ language }: { language: Language }) {
             />
           )}
         </div>
-        {/* 内建状态和插件贡献项可独立显示。 */}
-        {(showStatus || hostSnap.statusbar.length > 0) && (
-          <footer className="statusbar">
-            {showStatus && <TerminalStatus directory={updateTabDirectory} key={resolveActiveTermId()} tab={activeId} id={resolveActiveTermId()}
-              settings={settings} unavailable={connection !== 'ready' ? tr('连接中断') : exited.has(activeId) ? tr('已退出') : ''} />}
-            {hostSnap.statusbar.map((it) => (
-              <span
-                key={it.key}
-                className={it.clickable ? 'statusbar-item clickable' : 'statusbar-item'}
-                style={it.color ? { color: it.color } : undefined}
-                title={it.tooltip}
-                data-key={it.key}
-                onClick={
-                  it.clickable
-                    ? () => {
-                        clickStatusItem(it.key)
-                        if (!settingsOpenRef.current) focusActiveTerm()
-                      }
-                    : undefined
-                }
-              >
-                {it.text}
-              </span>
-            ))}
-          </footer>
-        )}
+        <PluginStatusBar onAction={() => { if (!settingsOpenRef.current) focusActiveTerm() }}>
+          {showStatus && <TerminalStatus directory={updateTabDirectory} key={resolveActiveTermId()} tab={activeId} id={resolveActiveTermId()}
+            settings={settings} unavailable={connection !== 'ready' ? tr('连接中断') : exited.has(activeId) ? tr('已退出') : ''} />}
+        </PluginStatusBar>
       </div>
       {/* 插件面板（panel 型代码插件的可见宿主）：常驻渲染（只要还有面板帧），
           开合走 CSS——卸载会连带销毁 iframe realm。body 的子节点由 pluginHost
