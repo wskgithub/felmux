@@ -83,8 +83,12 @@ export async function runWorkbench(win: BrowserWindow, ctx: InteractionTest) {
   check('ssh-form', await until("!!document.querySelector('.ssh-editor form')"))
   check('ssh-panel', await js<boolean>("getComputedStyle(document.querySelector('.settings-panel .ssh-editor input')).backgroundImage === 'none'"))
   const fill = async (key: string, value: string) => {
-    await js("document.querySelector('.ssh-editor input[name=" + key + "]').select()")
+    const input = "document.querySelector('.ssh-editor input[name=" + key + "]')"
+    await js(input + '.select()')
+    // sendInputEvent queues keystrokes. A programmatic click can overtake
+    // the remaining characters and submit a valid but truncated host.
     await ctx.typeChars(win, value)
+    check('filled-' + key, await until(input + '?.value === ' + JSON.stringify(value)))
   }
   await fill('name', 'test')
   await fill('host', '-bad')
