@@ -1,7 +1,7 @@
 {
   "name": "term-manager",
-  "version": "1.0.0-rc.1",
-  "description": "Linux 终端管理器：标签页重命名/分组/排序 + 多 profile，类似 Windows Terminal",
+  "version": "1.0.0-rc.2",
+  "description": "Linux 终端工作区，支持 tmux 会话保持、分屏、SSH 和 AI 命令行工具",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
   "homepage": "https://github.com/wskgithub/term-manager",
@@ -19,12 +19,13 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc -b",
+    "docs:check": "node ci/check-docs.mjs",
     "test:core": "esbuild ci/core-tests.ts --bundle --platform=node --define:window=globalThis --outfile=node_modules/.tmp/term-core.cjs && node node_modules/.tmp/term-core.cjs",
     "rebuild": "electron-rebuild",
     "postinstall": "electron-rebuild",
     "smoke": "electron-vite build && electron out/main/index.js --smoke --no-sandbox",
-    "dist": "TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --linux",
-    "dist:dir": "TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --linux deb --dir"
+    "dist": "install-electron && TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" electron-builder --linux --publish never",
+    "dist:dir": "install-electron && TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" electron-builder --linux --dir --publish never"
   },
   "build": {
     "appId": "io.github.wskgithub.term-manager",

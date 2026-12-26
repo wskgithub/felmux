@@ -3,7 +3,7 @@
 面向社区插件作者：从零写一个插件，到完整掌握 manifest 字段、代码级 API、校验规则与调试方法。
 对应插件 API v1（代码插件里 `termManager.version === '1'`）。
 
-主 README 的[「声明式插件」](../README.zh-CN.md#声明式插件)与[「代码级插件」](../README.zh-CN.md#代码级插件实验性)
+主题与插件指南 的[「声明式插件」](customization.zh-CN.md#声明式插件)与[「代码级插件」](customization.zh-CN.md#代码级插件隔离宿主)
 两节是功能概览，本文是完整参考。
 
 ## 目录
@@ -75,7 +75,7 @@ EOF
 | 什么时候生效 | 应用启动时加载；之后**每次打开命令面板 / `＋` 菜单 / 设置页都会重扫**，新插件即时出现 |
 | 怎么卸载 | 删除文件夹。声明式贡献随下次重扫消失；代码插件的注册物（命令/主题/状态栏项/事件与数据订阅）**即时下架** |
 | 有启用开关吗 | 有——设置 → 插件：每个插件一张卡片带启用开关。禁用等价于临时卸载（贡献移除、沙箱帧销毁），状态跨重启保留（`plugin-state.json`）；文件夹本身不动 |
-| 怎么分发 | git 仓库、压缩包、随便——本项目刻意不做插件市场（见主 README「声明式插件」节末尾） |
+| 怎么分发 | git 仓库、压缩包、随便——本项目刻意不做插件市场（见主题与插件指南「声明式插件」节末尾） |
 
 代码插件的四个特殊语义：
 
@@ -549,7 +549,7 @@ tm.statusbar.setItem('clock', null)   // 删除该项
 | 主题没进下拉 | `name`/`type` 缺失或非法整份被弃（主进程 `[themes]` 日志）；`type` 与你看的下拉端不对应 |
 | profile 置灰 | `command` 按 PATH 探测不到——换绝对可用性更高的命令名，或接受置灰语义 |
 
-**参考实现**：e2e 套件 `--e2e-plugins` / `--e2e-code-plugins`（用法见主 README「E2E 测试」）
+**参考实现**：e2e 套件 `--e2e-plugins` / `--e2e-code-plugins`（用法见[回归测试](testing.zh-CN.md)）
 内置了好/坏插件夹具，断言覆盖本文提到的绝大多数行为，可当可执行规范读。
 
 ## 安全模型（安装前必读）
@@ -613,4 +613,4 @@ cd/新标签的终端联动、新建/改名/回收站删除）。
 | [`docs/examples/declarative-plugin/`](examples/declarative-plugin/) | 声明式插件：profile + 面板命令（launch/open-settings）+ 主题包，零代码 |
 | [`docs/examples/code-plugin/`](examples/code-plugin/) | 代码级插件：命令 / 动态主题 / 事件 / 状态栏（含可点击项）全 API 分组演示 |
 | [`plugins-builtin/files/`](../plugins-builtin/files/) | 官方内置插件：一个完整的面板插件——可见宿主 + `fs` 读写 + 终端联动 + 主题适配，自带键位表与虚拟滚动列表 |
-| 主 README「声明式插件」「代码级插件」节 | 功能概览与安全模型 |
+| 主题与插件指南「声明式插件」「代码级插件」节 | 功能概览与安全模型 |

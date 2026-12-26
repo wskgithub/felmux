@@ -1,0 +1,207 @@
+# Regression testing
+
+[Home](../README.md) · [简体中文](testing.zh-CN.md)
+
+## E2E tests
+
+Run `npm run build` first. Smoke and E2E runs isolate `HOME`, app configuration
+and `TMUX_TMPDIR` automatically. Only the files and code plugin suites enable the
+files permission prompt. For multi-phase tests, pass the same fresh `mktemp -d`
+directory to each phase via `--e2e-user-data`. The phases share its `.tm-test`
+subdirectory. Release builds omit the test runner.
+
+```bash
+npx electron out/main/index.js --e2e-files --e2e-quit --no-sandbox
+```
+
+```bash
+# 20-tab end-to-end: batch create → per-tab echo latency → screenshots → keyboard
+# injection → performance summary → auto-quit
+npx electron out/main/index.js --e2e-tabs=20 --e2e-out="$(mktemp -d)" --e2e-quit --no-sandbox
+```
+
+Watch the `E2E_RESULT` log line; screenshots land in `--e2e-out` (boot/tabs5/all-tabs/
+after-typing). Add `--e2e-settings` to also open the settings page and capture
+`05-settings.png`.
+
+```bash
+# AI Agent launch regression: CLI cold-start queueing (--open-dir + --agent) → submenu
+# visibility and keyboard navigation (→ opens, Esc closes the submenu first) →
+# click-to-launch (cwd = the right-clicked pane's real working directory) → the settings
+# hide toggle and custom-agent flow end to end → hot delivery and unresolved-agent
+# fallback. The fixture is a fake agent on a prepended PATH dir; assertions never
+# depend on what is actually installed on the machine
+npx electron out/main/index.js --e2e-agents --e2e-quit --no-sandbox
+```
+
+```bash
+# Real input-path regression: sendInputEvent trusted events — focus lands in the
+# terminal after a real tab click, Ctrl+Tab switches without leaking \t into the shell,
+# high-volume CJK text shows no mojibake, and group broadcast behaves (settings-gated
+# UI, delivery to both group panes but not outsiders, independence restored when off)
+npx electron out/main/index.js --e2e-input --e2e-quit --no-sandbox
+
+# Verify the bytes received by the PTY for keys, device replies and mouse events.
+# Run in a separate display because this writes to both CLIPBOARD and PRIMARY.
+xvfb-run -a npx electron out/main/index.js --e2e-cli --e2e-quit --no-sandbox
+# Includes a controlled tmux detach, workspace restoration and a 50,000-line stream.
+xvfb-run -a npx electron out/main/index.js --e2e-workflow --e2e-quit --no-sandbox
+xvfb-run -a npx electron out/main/index.js --e2e-resilience --e2e-quit --no-sandbox
+```
+
+```bash
+# Check scroll position across screen switches, shell scrollback, and wheel events
+# in full-screen programs before and after restoring a background tab.
+npx electron out/main/index.js --e2e-scroll --e2e-quit --no-sandbox
+
+# Exercise the background menu, splits and quit choices, then defer restoration
+# and recover the terminal from the list on the following launch.
+npx electron out/main/index.js --e2e-park=ui --e2e-user-data="$(mktemp -d)" --no-sandbox
+U=$(mktemp -d)
+for phase in seed no again; do
+  npx electron out/main/index.js --e2e-park="$phase" --e2e-user-data="$U" --no-sandbox || break
+done
+```
+
+```bash
+# Session-persistence two-phase regression (isolated userData; two processes simulate
+# an app restart). Phase 1 creates tabs + pin + group + rename + a marker string, then
+# exits keeping the session; phase 2 re-attaches and asserts tabs/pin/group/rename/
+# screen replay/interactivity, then terminates and cleans up.
+U=$(mktemp -d)
+M=$(npx electron out/main/index.js --e2e-session=phase1 --e2e-user-data="$U" --no-sandbox 2>&1 \
+  | grep -oE 'E2E_SESS1_MARKER [A-Za-z0-9_]+' | cut -d' ' -f2)
+npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data="$U" --e2e-sess-marker=$M --no-sandbox
+```
+
+```bash
+# Kept-session × external-directory cold start regression (isolated userData, two
+# phases): seed creates a tab with a marker and exits keeping the session; open
+# cold-starts with --open-dir=<dir> like the Nautilus right-click menu and asserts
+# the restored tab and the directory tab coexist, both interactive (historical bug:
+# new-window raced the attach flow, landed in the throwaway session and was killed
+# with it, leaving a permanently blank tab). prune covers exit-time reclamation:
+# 3 idle tabs + 1 busy (foreground sleep) → only the busy window survives, pruned
+# tabs flip to "session exited" in the UI, and sessions.json keeps just the busy tab.
+U=$(mktemp -d)
+mkdir "$U/open"
+npx electron out/main/index.js --e2e-keep=seed --e2e-user-data="$U" --no-sandbox
+npx electron out/main/index.js --e2e-keep=open --e2e-user-data="$U" --open-dir="$U/open" --no-sandbox
+U=$(mktemp -d)
+npx electron out/main/index.js --e2e-keep=prune --e2e-user-data="$U" --no-sandbox
+```
+
+```bash
+# Group sidebar regression: all three toggle paths (tab-bar button / sidebar close /
+# Ctrl+Shift+B through the real input pipeline), tree structure vs the tab array,
+# menu-driven grouping + rename, synthetic-drag into/out-of-group and same-parent
+# reorder, collapse, click-to-activate focus ownership, live terminal re-fit on toggle
+npx electron out/main/index.js --e2e-sidebar --e2e-quit --no-sandbox
+```
+
+```bash
+# Command palette regression: Ctrl+Shift+P through the real input pipeline (including
+# xterm penetration while a terminal has focus), fuzzy filtering, arrow/Enter/mouse
+# execution, two-step rename, context-sensitive commands (close grayed on pinned tabs,
+# broadcast gated by settings, current theme grayed), Esc close and focus return
+npx electron out/main/index.js --e2e-palette --e2e-quit --no-sandbox
+```
+
+```bash
+# Terminal search regression: Ctrl+Shift+F through the real input pipeline (terminal
+# focused, focus elsewhere, refocus-while-open), match counter and Enter/Shift+Enter
+# navigation, matches seeded into scrollback with viewport jumps, case/regex toggles,
+# no-match wording, Esc close with focus returned to the shell, last-query prefill on
+# reopen, re-run on Ctrl+Tab while the bar is open, typing never leaks into the shell
+npx electron out/main/index.js --e2e-search --e2e-quit --no-sandbox
+```
+
+```bash
+# Split-pane regression: Ctrl+Shift+D/E through the real input pipeline (nesting
+# included), tmux-authoritative geometry vs xterm measured cols, new-pane focus,
+# Ctrl+Alt+Arrow navigation and click-to-focus (arrow keys driven via the CDP debugger
+# — sendInputEvent emits them with an empty key/code), typing lands in the focused
+# pane only, Ctrl+Shift+W semantics (close pane / collapse / pinned-tab guard),
+# separator drag-resize with row conservation, tab close cascades to every pane
+npx electron out/main/index.js --e2e-splits --e2e-quit --no-sandbox
+```
+
+```bash
+# Pane-zoom regression: Ctrl+Shift+Enter toggle path (TermView interception),
+# full-tab geometry and input delivery, focus retention, zoom kept across tab
+# switches, exact layout restore on zoom-out, Ctrl+Alt+Arrow navigation
+# auto-unzooming (tmux select-pane semantics), closing the zoomed pane, single-pane
+# guard
+npx electron out/main/index.js --e2e-zoom --e2e-quit --no-sandbox
+```
+
+```bash
+# Links & OSC 52 regression: real full-path OSC 52 writes (printf → pane output →
+# %output → xterm parser → clipboard IPC, asserted by reading the clipboard in the
+# main process), UTF-8 payloads, sequence not landing in the buffer, the 1 MB cap,
+# the '?' read query never answered, the settings toggle via a real settings-page
+# click, and real mouse-driven link clicks (URL detection + OSC 8, non-http refused
+# both ways; the openExternal handler is swapped in-main so no browser launches)
+npx electron out/main/index.js --e2e-links --e2e-quit --no-sandbox
+```
+
+```bash
+# Profile runtime-refresh regression (self-contained env: isolated userData + an empty
+# "install dir" on PATH). Writing/removing a fake shell simulates install/uninstall;
+# asserts profiles:list re-probes on every call, the renderer re-fetches when the +
+# menu / command palette opens, newly installed built-in shells get merged in, and
+# changes persist to profiles.json
+npx electron out/main/index.js --e2e-profile-refresh --e2e-quit --no-sandbox
+```
+
+```bash
+# Custom color-scheme regression (self-contained env: isolated userData with a themes/
+# directory fixture — good dark/light files, broken JSON, bad color fields, a reserved
+# builtin id, an illegal filename). Asserts loader drop paths, the settings-page dark/light
+# scheme selects, inline CSS-variable overrides with cascade inheritance, the explicit
+# partial-palette merge onto builtins (undeclared ANSI colors inherit instead of falling
+# back to xterm defaults), independent dark/light switching, defensive fallback when a
+# selected file is deleted (settings page rescan), and the anti-flash preapply cache
+npx electron out/main/index.js --e2e-themes --e2e-quit --no-sandbox
+```
+
+```bash
+# Declarative plugin regression (self-contained env: isolated userData with a plugins/
+# fixture — a good plugin with profile/commands/theme-pack, broken JSON, an unknown
+# action type, a duplicate id). Asserts manifest drop paths, plugin profiles in the +
+# menu with real launch & echo, palette command execution (launch / open-settings),
+# unknown-scheme graying, and plugin theme packs reaching the scheme selects
+npx electron out/main/index.js --e2e-plugins --e2e-quit --no-sandbox
+```
+
+```bash
+# Code-level plugin regression (self-contained env: a good plugin whose main.mjs covers
+# the whole API surface, a syntax-error entry plugin, a declaration-only plugin).
+# Asserts entry field delivery, real script execution over tmplug://, dynamic palette
+# commands executing (tab created), event delivery, dynamic themes reaching the selects
+# and applying, CSP blocking connections (connect-src 'none'), a broken script not
+# taking down the app or sibling plugins, plus the management UI: settings-page plugin
+# cards, disable toggle tearing down frame + contributions (and restoring), and
+# permission re-ask tightening the frame CSP end-to-end
+npx electron out/main/index.js --e2e-code-plugins --e2e-quit --no-sandbox
+```
+
+```bash
+# GPU rendering regression (discriminator: the WebGL main canvas only enters the DOM
+# after context creation succeeds). Normal mode asserts default-on, live settings
+# toggling without recreating terminal instances, new terminals following the setting,
+# and font-size/theme changes keeping the renderer; add --e2e-webgl-fallback to
+# disable WebGL early in boot, deterministically triggering creation failure →
+# automatic DOM fallback + leftover-layer cleanup + fully working terminals
+npx electron out/main/index.js --e2e-webgl --e2e-quit --no-sandbox
+npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
+```
+
+### Measured performance (20 hosted tabs, 2026-09-09, i5/integrated graphics)
+
+| Metric | Value |
+|---|---|
+| Echo latency (renderer → backend → zsh → renderer) | p50 ≈ 12 ms, p95 ≈ 60 ms |
+| Idle CPU (all processes) | ≈ 0% |
+| Memory (all processes, incl. 20×2000-line scrollback) | ≈ 540 MB (baseline 197 MB, ~17 MB/tab) |
+| Stability | 20/20 tabs, 0 errors, no leftover processes on exit |

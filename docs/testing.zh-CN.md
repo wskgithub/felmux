@@ -1,0 +1,202 @@
+# 回归测试
+
+[首页](../README.zh-CN.md) · [English](testing.md)
+
+## E2E 测试
+
+先运行 `npm run build`。冒烟和 E2E 运行器会自动隔离 `HOME`、应用配置和
+`TMUX_TMPDIR`。只有文件和代码插件套件启用文件面板的授权弹窗。跨启动测试
+为每组阶段创建独立的 `mktemp -d` 目录，同一组通过 `--e2e-user-data` 共享
+其中的 `.tm-test` 子目录。发布构建不包含这些测试入口。
+
+```bash
+npx electron out/main/index.js --e2e-files --e2e-quit --no-sandbox
+```
+
+```bash
+# 20 标签端到端：批量创建 → 逐标签回显测延迟 → 截图 → 键盘注入 → 性能汇总 → 自动退出
+npx electron out/main/index.js --e2e-tabs=20 --e2e-out="$(mktemp -d)" --e2e-quit --no-sandbox
+```
+
+结果看 `E2E_RESULT` 日志行；截图落在 `--e2e-out` 目录（boot/tabs5/all-tabs/after-typing 四张）。
+加 `--e2e-settings` 会额外打开设置页并截 `05-settings.png`。
+
+构建测试版后可在独立显示环境执行以下检查。压力测试需要 xdotool，会创建 20、50 和 100 个标签，
+每档向两个隐藏终端各写 10 万行，同时向当前终端注入 X11 按键。`E2E_STRESS` 记录数据块和 IPC 消息数，
+并独立采样 32 次从 xterm 输入到回显解析的耗时。
+`E2E_RESULT` 记录新建标签阶段的回显延迟与输出结束后 Electron 进程的内存采样。
+
+```bash
+npm run test:core
+npm run build
+xvfb-run -a bash ci/regressions.sh
+xvfb-run -a bash ci/real-cli.sh
+xvfb-run -a bash ci/stress.sh
+# 本地 SSH 端到端验证，需安装 OpenSSH 客户端与 /usr/sbin/sshd，不监听端口
+xvfb-run -a bash ci/ssh-local.sh
+# 可选的 24 小时测试。每五秒在后台写 1000 行并检查前台回显
+TM_SOAK_SECONDS=86400 xvfb-run -a bash ci/stress.sh 20
+# 跨版接管验证，两个参数依次是新包、旧包的解包目录
+xvfb-run -a bash ci/check-release.sh dist/local-1.0.0-rc.1/linux-unpacked dist/local-0.8.0/linux-unpacked
+```
+
+```bash
+# AI Agent 启动回归：CLI 冷启动排队（--open-dir + --agent）→ 子菜单可见性与键盘导航
+#（→ 展开、Esc 先收子菜单）→ 点击启动（cwd 取右键 pane 实际目录）→ 设置页隐藏开关/
+# 自定义 agent 全链路 → 热投递与解析失败回退。夹具是 PATH 前插的假 agent（fake-claude），
+# 断言不依赖本机真实装了哪些 agent
+npx electron out/main/index.js --e2e-agents --e2e-quit --no-sandbox
+```
+
+```bash
+# 真实输入链路回归：sendInputEvent 可信事件驱动——
+# 点击标签后焦点落在终端、Ctrl+Tab 切换且不向 shell 注入 \t、大流量中文不乱码、
+# 组内广播（设置门控 UI、组内双 pane 同达、组外不收、关广播恢复独立）
+npx electron out/main/index.js --e2e-input --e2e-quit --no-sandbox
+
+# 对照 PTY 实收字节验证组合键、查询应答、鼠标协议及两种粘贴来源。
+# 测试会写入剪贴板和主选区，请在独立显示环境中运行。
+xvfb-run -a npx electron out/main/index.js --e2e-cli --e2e-quit --no-sandbox
+# 主动断开测试用 tmux 控制连接，检查恢复、工作区和 5 万行日志输出。
+xvfb-run -a npx electron out/main/index.js --e2e-workflow --e2e-quit --no-sandbox
+# 连续重连失败、后台任务、失效目录、长粘贴及跨窗格搜索
+xvfb-run -a npx electron out/main/index.js --e2e-resilience --e2e-quit --no-sandbox
+```
+
+```bash
+# 交替切换屏幕时保持阅读位置，验证普通终端回滚、全屏应用的滚轮输入和后台恢复
+npx electron out/main/index.js --e2e-scroll --e2e-quit --no-sandbox
+
+# 后台终端的菜单、分屏、退出选择，以及重启后暂不恢复、再次启动从列表恢复
+npx electron out/main/index.js --e2e-park=ui --e2e-user-data="$(mktemp -d)" --no-sandbox
+U=$(mktemp -d)
+for phase in seed no again; do
+  npx electron out/main/index.js --e2e-park="$phase" --e2e-user-data="$U" --no-sandbox || break
+done
+```
+
+```bash
+# 会话保持两段回归（隔离 userData，两个进程模拟"重启应用"）：
+# phase1 建标签+固定+建组+改名+打标记串 → 保留退出（detach）；
+# phase2 附着恢复 → 断言标签/固定/分组/改名/屏幕回放/可继续交互 → 终结清场
+U=$(mktemp -d)
+M=$(npx electron out/main/index.js --e2e-session=phase1 --e2e-user-data="$U" --no-sandbox 2>&1 \
+  | grep -oE 'E2E_SESS1_MARKER [A-Za-z0-9_]+' | cut -d' ' -f2)
+npx electron out/main/index.js --e2e-session=phase2 --e2e-user-data="$U" --e2e-sess-marker=$M --no-sandbox
+```
+
+```bash
+# 在保会话 × 外部目录冷启动回归（隔离 userData 两段）：
+# seed 建标签打标记 → 保留退出；open 以 --open-dir=<dir> 冷启动模拟 Nautilus
+# 右键 → 断言恢复标签与目录标签并存、两个标签都可交互（历史 bug：new-window
+# 抢在附着前执行落进副产品 session 被连带销毁，标签永久空白）
+U=$(mktemp -d)
+mkdir "$U/open"
+npx electron out/main/index.js --e2e-keep=seed --e2e-user-data="$U" --no-sandbox
+npx electron out/main/index.js --e2e-keep=open --e2e-user-data="$U" --open-dir="$U/open" --no-sandbox
+
+# 退出裁剪回归：3 空闲标签 + 1 前台 sleep 的忙碌标签 → pruneIdleWindows
+# 只留忙碌窗口；被裁标签渲染层呈现「会话已退出」态、忙碌标签可交互、
+# 落盘只剩忙碌标签
+U=$(mktemp -d)
+npx electron out/main/index.js --e2e-keep=prune --e2e-user-data="$U" --no-sandbox
+```
+
+```bash
+# 分组侧栏回归：三条开关通路（标签栏按钮/侧栏✕/真实输入管线的 Ctrl+Shift+B）、
+# 树结构与标签数组一致性、菜单建组+改名、合成拖拽入组/出组/同父重排、折叠、
+# 点选激活焦点归属、侧栏开合的终端实时重排
+npx electron out/main/index.js --e2e-sidebar --e2e-quit --no-sandbox
+```
+
+```bash
+# 命令面板回归：真实输入管线的 Ctrl+Shift+P（含终端聚焦态穿透 xterm）、模糊过滤、
+# ↑↓/Enter/鼠标执行、二段改名、上下文命令随状态出现（固定置灰关闭、广播随设置
+# 门控、主题当前项置灰）、Esc 关闭与焦点归还终端
+npx electron out/main/index.js --e2e-palette --e2e-quit --no-sandbox
+```
+
+```bash
+# 终端搜索回归：真实输入管线的 Ctrl+Shift+F（终端聚焦、焦点在别处、开框再按收
+# 回焦点三通路）、匹配计数与 Enter/Shift+Enter 跳转、匹配点埋进滚动回溯的视口
+# 定位、大小写/正则开关、无匹配文案、Esc 关闭归还焦点（打字回到 shell）、重开
+# 预填上次查询词、开框期间 Ctrl+Tab 切标签即重跑、键盘不泄漏进 shell
+npx electron out/main/index.js --e2e-search --e2e-quit --no-sandbox
+```
+
+```bash
+# 分屏回归：真实输入管线的 Ctrl+Shift+D/E（含嵌套）、tmux 权威几何与 xterm 实测
+# cols 一致性、新 pane 获焦、Ctrl+Alt+方向导航与点击聚焦（方向键经 CDP debugger
+# 派发——sendInputEvent 发出的方向键 key/code 为空）、打字只落聚焦 pane、
+# Ctrl+Shift+W 分级语义（关 pane/塌缩补位/固定守卫）、分隔条拖拽（行数守恒）、
+# 关标签对全部 pane 级联清理
+npx electron out/main/index.js --e2e-splits --e2e-quit --no-sandbox
+```
+
+```bash
+# 窗格放大回归：Ctrl+Shift+Enter 的 toggle 通路（TermView 拦截）、满铺几何与
+# 输入落点、焦点保持、切标签往返保持放大态、退出还原原布局、Ctrl+Alt+方向
+# 导航自动退出放大（tmux select-pane 语义）、放大态关 pane 降级、单 pane 守卫
+npx electron out/main/index.js --e2e-zoom --e2e-quit --no-sandbox
+```
+
+```bash
+# 链接与 OSC 52 回归：OSC 52 真实全链路写入（printf → pane 输出 → %output →
+# xterm 解析器 → 剪贴板 IPC，主进程侧读剪贴板断言）、UTF-8 载荷、序列不落
+# buffer、1MB 上限、'?' 读查询不响应、设置页开关真实点击；链接为真实鼠标点击
+# （URL 检测 + OSC 8，非 http 双向拒绝；openExternal 处理器在主进程换桩，
+# 不会真拉起浏览器）
+npx electron out/main/index.js --e2e-links --e2e-quit --no-sandbox
+```
+
+```bash
+# profile 可用性运行中刷新回归（环境自备：隔离 userData + PATH 里的空"安装目录"）：
+# 运行中写入/删除假 shell 模拟安装/卸载，断言 profiles:list 每次重探、＋菜单与
+# 命令面板打开时渲染层重拉、新装内建 shell 补齐、变化落盘 profiles.json
+npx electron out/main/index.js --e2e-profile-refresh --e2e-quit --no-sandbox
+```
+
+```bash
+# 自定义配色回归（环境自备：隔离 userData 预写 themes/ 夹具——好深/浅各一、坏 JSON、
+# 坏颜色字段、保留字 id、非法文件名）：断言加载器丢弃路径、设置页深浅双选择器、
+# 内联 CSS 变量覆盖与级联继承、xterm 调色板与内建的显式合并（未声明 ANSI 色继承
+# 而非退回 xterm 默认）、深浅两端独立切换、选中文件被删的防御回退（设置页重扫）、
+# 防首帧闪色的 preapply 缓存
+npx electron out/main/index.js --e2e-themes --e2e-quit --no-sandbox
+```
+
+```bash
+# 声明式插件回归（环境自备：隔离 userData 预写 plugins/ 夹具——好插件含
+# profile/命令/主题包、坏 JSON、未知动作类型、重复 id）：断言 manifest 丢弃路径、
+# 插件 profile 进 ＋ 菜单并可真实启动回显、面板命令执行（launch/open-settings）、
+# 坏配色引用置灰、插件主题包进配色选择器
+npx electron out/main/index.js --e2e-plugins --e2e-quit --no-sandbox
+```
+
+```bash
+# 代码级插件回归（环境自备：好插件 main.mjs 覆盖 API 全能力面 + 语法错误
+# entry 插件 + 纯声明插件）：断言 entry 下发、脚本经 tmplug:// 真实执行、
+# 动态命令进面板并可执行（建标签）、事件送达、动态主题进下拉并生效、
+# CSP 拦连接（connect-src 'none'）、坏脚本不拖累应用与兄弟插件；另有管理 UI
+# 断言：设置页插件卡片、禁用开关拆帧拆贡献并可恢复、重新询问权限后帧 CSP
+# 端到端收紧
+npx electron out/main/index.js --e2e-code-plugins --e2e-quit --no-sandbox
+```
+
+```bash
+# GPU 渲染回归（判据：WebGL 主 canvas 在上下文创建成功后才入 DOM）：
+# 常规模式断言默认启用、设置开关即时切换且终端实例不重建、新建终端跟随、
+# 字号/主题变化的重绘路径不丢渲染器；加 --e2e-webgl-fallback 则在启动早期
+# 禁用 WebGL，确定性触发创建失败 → 自动回退 DOM 渲染 + 层残留清扫 + 功能完好
+npx electron out/main/index.js --e2e-webgl --e2e-quit --no-sandbox
+npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
+```
+
+### 实测性能（20 标签托管，2026-09-09，i5/集成显卡）
+
+| 指标 | 数值 |
+|---|---|
+| 回显延迟（渲染层→后端→zsh→渲染层） | p50 ≈ 12ms，p95 ≈ 60ms |
+| 空闲 CPU（全进程） | ≈ 0% |
+| 内存（全进程，含 20×2000 行回滚缓冲） | ≈ 540MB（基线 197MB，约 17MB/标签） |
+| 稳定性 | 20/20 标签 0 错误，退出无残留进程 |

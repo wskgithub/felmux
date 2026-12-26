@@ -24,14 +24,15 @@ What you expected to happen / 你期望发生什么。
 **Environment / 环境**
 
 - Installation: deb / AppImage / rpm / from source（安装方式）
-- Version:（`term-manager --version` 或设置页版本；from source 请附 commit）
+- Version:（安装包版本或 Git commit）
 - Desktop:（如 Ubuntu 22.04 GNOME X11）
+- Display server / 显示协议 (X11 / Wayland):
+- Shell / 终端程序 (Bash / Zsh / Fish / TUI):
 - tmux version:（`tmux -V`）
 
 **Logs / 日志**
 
-Main-process log (launch from a terminal) and, if relevant, the renderer console
-(`--remote-debugging-port=9222`). Screenshots welcome.
+Share only relevant, redacted log lines or screenshots. Remove secrets, paths, hostnames
+and private commands. See SECURITY.md for private reports.
 
-主进程日志（从终端启动即可看到）与必要的渲染层 console（用
-`--remote-debugging-port=9222` 启动后经 Chromium 调试通道查看）。欢迎附截图。
+请只附相关的脱敏日志或截图，移除密钥、路径、主机名和私有命令。安全问题请按 SECURITY.md 私下报告。

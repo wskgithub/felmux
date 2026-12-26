@@ -5,9 +5,22 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.0.0-rc.2 — 2026-12-26
+
+- Separate quality, X11 terminal and packaging jobs. Check all three Linux packages after extraction and generate SHA-256 checksums. Validate tags and reuse the tested packages for releases.
+- Add bilingual installation and contribution guides, move detailed references to docs and make build mirrors optional.
+- 分开检查代码质量、X11 终端与打包流程。逐个解包验证三种 Linux 安装包，生成 SHA-256 校验文件。发布时核对标签并复用已验证的产物。
+- 补齐双语安装、贡献指南与专题文档，支持按需指定构建镜像。
+
+## 1.0.0-rc.1 — 2026-12-26
+
+- Separate screen replay from tmux transport. Reset queued output on renderer loss. Extend regression coverage across session phases, OpenSSH, X11 input, snapshots and sustained load.
+- 独立处理屏幕回放，界面进程退出时清理待发送数据。扩充多阶段会话、OpenSSH、X11 输入、快照和持续负载验证。
+
+## Earlier development milestones / 早期开发里程碑
+
 ### English
 
-- **1.0.0-rc.1** Separate screen replay from tmux transport. Reset queued output on renderer loss. Extend regression coverage across session phases, OpenSSH, X11 input, snapshots and sustained load.
 - **0.12.0** Manage SSH hosts and aliases, configure keepalives, and reconnect manually in a new tab.
 - **0.11.0** Preview and selectively restore layouts, retain multiple automatic snapshots, retry partial restores and recover live tasks after renderer failure.
 - **0.10.0** Add idle tab sleep, per-pane resource monitoring, weighted scrollback and paced background output.
@@ -169,7 +182,6 @@ All notable changes to Term Manager are documented in this file.
 
 ### 中文
 
-- **1.0.0-rc.1** 独立处理屏幕回放，界面进程退出时清理待发送数据。扩充多阶段会话、OpenSSH、X11 输入、快照和持续负载验证。
 - **0.12.0** 管理 SSH 主机与别名，支持保活和在新标签中手动重连。
 - **0.11.0** 新增布局预览、按窗格恢复、多版本自动快照、部分恢复重试和界面崩溃后的任务接管。
 - **0.10.0** 新增空闲标签休眠、窗格资源监视器、按权重分配回滚行数和后台输出节流。

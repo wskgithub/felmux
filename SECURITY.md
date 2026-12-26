@@ -1,43 +1,30 @@
-# Security Policy
+# Security policy / 安全策略
 
-## Supported versions
+## Reporting privately
 
-| Version | Supported |
-|---|---|
-| latest `master` / 0.1.x | ✅ |
-| anything older | ❌ |
+Use [GitHub private vulnerability reporting](https://github.com/wskgithub/term-manager/security/advisories/new)
+when available. If the form is unavailable, request a private contact channel
+from the maintainer without disclosing technical details in public.
 
-There are no stable tagged releases yet; fixes land on `master` and are shipped with the
-next deb build.
+Include the affected package or commit, platform, impact and minimal reproduction.
+Remove credentials, private keys, shell history, internal names and user data.
+Please allow time to investigate before public disclosure.
 
-## Reporting a vulnerability
+## Scope and support
 
-Please use GitHub's **private vulnerability reporting**:
+Reports against the latest published version and current development branch,
+including release candidates, are prioritized. Older versions receive fixes on
+a best-effort basis. A candidate on a branch may not have a published download.
 
-1. Open <https://github.com/wskgithub/term-manager/security/advisories/new>
-   (or repo page → *Security* tab → *Report a vulnerability*).
+Relevant areas include IPC and navigation, tmux output handling, clipboard writes
+(OSC 52), session files, plugin permissions, SSH options and distribution integrity.
+Report upstream Electron or Chromium issues to the upstream project as well if
+applicable. Review third-party plugins and commands before granting access.
+Terminal text and session records may contain sensitive data.
 
-This keeps the report private to the maintainer and allows coordinating a fix and a
-GitHub security advisory / CVE before public disclosure. Please do **not** open a public
-issue for security problems.
+## 中文
 
-When reporting, ideally include: affected component (main process, renderer, tmux control
-protocol, packaging scripts), reproduction steps, and impact assessment.
-
-### Scope notes
-
-The audit-relevant attack surface of this project:
-
-- **Process/command execution**: all subprocess calls (tmux spawn, `xprop`, `fc-list`)
-  use argument-array form without a shell and without string concatenation.
-- **tmux control protocol**: output payloads are treated as untrusted data; the pane→
-  control-frame trust boundary relies on tmux's mandatory octagonal escaping of newlines
-  in `%output` payloads.
-- **Profile/config files** (`profiles.json`, `settings.json`) are field-validated before
-  use; malformed entries are dropped with a console warning rather than reaching the
-  command assembly layer.
-- **Electron hardening**: `sandbox: true` on the renderer, `contextBridge`-only preload,
-  `setWindowOpenHandler` restricts `openExternal` to http/https.
-
-Out of scope: vulnerabilities in Electron/Chromium itself (report upstream), and
-compromise of the user's own shell environment inside a terminal.
+请优先通过 [GitHub 私密漏洞报告](https://github.com/wskgithub/term-manager/security/advisories/new)
+联系维护者。如果入口不可用，请仅请求私下联系方式，避免在公开 Issue 披露漏洞细节。
+请提供受影响版本或提交、系统环境、影响及最小复现步骤，移除密钥、历史命令和个人信息。
+优先处理最新公开版本和当前开发分支（含候选版本）的问题，旧版本视情况处理。

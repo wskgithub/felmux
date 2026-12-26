@@ -4,9 +4,9 @@ For community plugin authors: from your first plugin to the complete reference �
 fields, the code-level API, validation rules and debugging. Targets plugin API v1
 (`termManager.version === '1'`).
 
-The [“Declarative plugins”](../README.md#declarative-plugins) and
-[“Code-level plugins”](../README.md#code-level-plugins-experimental) sections of the main
-README are feature overviews; this document is the full reference.
+The [“Declarative plugins”](customization.md#declarative-plugins) and
+[“Code-level plugins”](customization.md#code-level-plugins-isolated-host) sections of the
+customization guide are feature overviews; this document is the full reference.
 
 ## Contents
 
@@ -81,7 +81,7 @@ That's a complete declarative plugin. To add code, see
 | When does it take effect | Loaded at startup; afterwards **every open of the command palette / `+` menu / settings page rescans**, new plugins appear immediately |
 | How to uninstall | Delete the folder. Declarative contributions vanish on the next rescan; a code plugin's registrations (commands/themes/status-bar items/event & data subscriptions) are torn down **immediately** |
 | Is there an enable toggle | Yes — Settings → *Plugins*: every plugin has a card with an enable toggle. Disabling is equivalent to a temporary uninstall (contributions removed, sandbox frame destroyed) and persists across restarts (`plugin-state.json`); the folder itself is untouched |
-| How to distribute | Git repo, zip, anything — this project deliberately ships no marketplace (see the end of the README “Declarative plugins” section) |
+| How to distribute | Git repo, zip, anything — this project deliberately ships no marketplace (see the end of the customization guide) |
 
 Four semantics specific to code plugins:
 
@@ -605,7 +605,7 @@ Character-set rules in one place:
 | profile grayed out | `command` not found on PATH — use a more portable command name, or accept the graying |
 
 **Reference implementation**: the e2e suites `--e2e-plugins` / `--e2e-code-plugins` (see
-the README “E2E tests” section) ship good/broken plugin fixtures and assert most behaviors
+[Regression testing](testing.md)) ship good/broken plugin fixtures and assert most behaviors
 described here — readable as an executable spec.
 
 ## Security model (read before installing)
@@ -688,4 +688,4 @@ rename / trash file operations).
 | [`docs/examples/declarative-plugin/`](examples/declarative-plugin/) | declarative plugin: profiles + palette commands (launch/open-settings) + a theme pack, zero code |
 | [`docs/examples/code-plugin/`](examples/code-plugin/) | code-level plugin: commands / dynamic theme / events / status bar (incl. clickable) across every API group |
 | [`plugins-builtin/files/`](../plugins-builtin/files/) | bundled official plugin: a full panel plugin — visible host + `fs` read/write + terminal integration + theming, with its own keyboard map and virtual-scrolling list |
-| main README “Declarative plugins” / “Code-level plugins” sections | feature overview and security model |
+| [Themes and plugins](customization.md) | feature overview and security model |

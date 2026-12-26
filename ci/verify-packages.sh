@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# 逐个解包并启动实际分发物，避免只验证 linux-unpacked 而漏掉打包时的差异。
+set -euo pipefail
+dir=$(realpath "${1:-dist}")
+version=$(node -p 'require("./package.json").version')
+deb="term-manager_${version}_amd64.deb"
+rpm="term-manager-$version.x86_64.rpm"
+image="term-manager-$version.AppImage"
+root=$(mktemp -d)
+trap 'rm -rf -- "$root"' EXIT
+mkdir -p "$root"/{deb,rpm,image}
+
+dpkg-deb -x "$dir/$deb" "$root/deb"
+rpm2cpio "$dir/$rpm" | (cd "$root/rpm" && cpio -idm --no-absolute-filenames)
+(cd "$root/image" && "$dir/$image" --appimage-extract > /dev/null)
+
+for format in deb rpm image; do
+  echo "Checking $format"
+  if [[ "$format" == image ]]; then
+    app="$root/image/squashfs-root"
+  else
+    app="$root/$format/opt/term-manager"
+    ext="$root/$format/usr/share/nautilus-python/extensions"
+    cmp "$ext/term_manager_nautilus.py" build/nautilus-python/term_manager_nautilus.py
+    cmp "$ext/term-manager-agents.json" src/shared/agents.json
+  fi
+  cmp "$app/resources/app.asar" "$dir/linux-unpacked/resources/app.asar"
+  timeout 90 xvfb-run -a bash ci/check-release.sh "$app"
+done
+
+(cd "$dir" && sha256sum "$deb" "$rpm" "$image" > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
