@@ -921,7 +921,7 @@ body,
   color: color-mix(in srgb, var(--text) 80%, transparent);
   background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
   border: 1px solid var(--hairline);
-  pointer-events: none;
+  cursor: pointer;
   user-select: none;
 }
 
@@ -2291,3 +2291,64 @@ body,
 .utility-results button:hover, .utility-results button.current { background: var(--hover-wash) }
 .utility-results span { color: var(--accent); width: 28%; flex-shrink: 0 }
 .utility-results span, .utility-results code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+
+.pane-swap {
+  position: absolute;
+  z-index: 5;
+  right: 16px;
+  top: 5px;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--hairline);
+  font-size: 16px;
+  transition: opacity 120ms;
+}
+.pane-box:hover .pane-swap { opacity: .72 }
+.pane-box .pane-swap:hover, .pane-box .pane-swap[data-moving] { opacity: 1; color: var(--accent) }
+.pane-swap[data-moving] { cursor: grabbing }
+.pane-box[data-swap-target]::after {
+  content: '';
+  inset: 0;
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.terminal-status {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-width: 0;
+  margin-right: auto;
+}
+.terminal-status > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.status-directory {
+  color: inherit;
+  font: inherit;
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.status-git, .status-directory:hover { color: var(--accent) }
+.status-git svg { vertical-align: -2px }
+.status-task { font-variant-numeric: tabular-nums; flex: none }
+.status-task[data-failed] { color: var(--warn) }
+.history-row { display: flex; align-items: center }
+.history-row button:first-child { min-width: 0 }
+.history-row button + button { width: auto; flex: none }
+.history-row button[aria-pressed=true] { color: var(--accent) }
+.history-row button.current code, .history-row button:focus-visible code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 8em;
+  overflow: auto;
+}
+.history-row span { text-align: left }

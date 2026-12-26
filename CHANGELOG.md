@@ -7,6 +7,10 @@ All notable changes to Term Manager are documented in this file.
 
 ### English
 
+- **0.5.0** adds opt-in command history across terminals, local favorites, project
+  filtering and single-pane insertion without a newline. Swap panes by dragging or
+  using shortcuts, choose a layout and configure directory, Git and task indicators.
+  Process polling skips layouts and paths. WebGL now prioritizes up to six panes.
 - **0.4.1** preserves live sessions across failed tmux reconnects and supports
   manual retry. Workspace restores check directories and profiles up front.
   Search results are paginated by pane, parked terminals track OSC 133 commands,
@@ -15,8 +19,7 @@ All notable changes to Term Manager are documented in this file.
   multiline and broadcast pastes, editable shortcuts and Unicode 11 cell widths.
 - Global search, workspace templates, OSC 133 task status, command jumps and
   optional Bash integration are available. Diagnostics export omits terminal text.
-- Consecutive tmux output events are coalesced. The six most recently used tabs
-  are eligible for WebGL. Split panes refit on layout changes under Wayland.
+- Consecutive tmux output events are coalesced. Split panes refit on layout changes under Wayland.
 
 - **Files panel (bundled official plugin)**: a yazi-style file panel on the right side
   (Ctrl+Shift+G / tab-bar folder button / palette). Shipped as the first bundled official
@@ -156,11 +159,14 @@ All notable changes to Term Manager are documented in this file.
 
 ### 中文
 
+- **0.5.0** 新增跨终端命令历史，默认关闭。支持项目筛选和本机收藏，选中时只填入当前窗格，不附加回车。
+  支持拖动或快捷键交换分屏、平铺和均分，可分别显示当前目录、Git 分支和任务状态。
+  进程轮询省去布局与路径，WebGL 按窗格分配，最多启用六个。
 - **0.4.1** 在 tmux 重连失败后保留原会话，支持手动和延迟重试。工作区恢复前检查目录及终端配置。
   全局搜索按窗格分页，后台终端继续跟踪 OSC 133 命令，长文本粘贴可预览全文及接收目标。
 - **0.4.0** 增加忙碌分屏和退出确认、tmux 控制连接重连、多行与广播粘贴预览、可配置快捷键和 Unicode 11 字符宽度。
 - 新增全局搜索、工作区模板、OSC 133 任务状态、命令跳转、可选 Bash 集成和不含终端正文的诊断导出。
-- 合并相邻的 tmux 输出事件，仅最近使用的六个标签尝试 WebGL 渲染，Wayland 分屏布局变化后主动校准行列数。
+- 合并相邻的 tmux 输出事件，Wayland 分屏布局变化后主动校准行列数。
 
 - **文件面板（官方内置插件）**：窗口右侧的 yazi 式文件面板（Ctrl+Shift+G /
   标签栏文件夹按钮 / 命令面板三入口）。以第一个官方内置插件交付——与社区插件同一

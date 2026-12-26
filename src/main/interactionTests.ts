@@ -1,6 +1,6 @@
 import { app, clipboard, type BrowserWindow } from 'electron'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EventEmitter } from 'node:events'
 import type { TmuxBackend } from './tmux'
@@ -414,6 +414,145 @@ export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
   check('fresh-after-exit', await waitUntil(() => !!backend.describe() && backend.describe()?.socketName !== socketName &&
     backend.windowIds().size === 1, 5000, 100))
   console.log('E2E_RESILIENCE_RESULT ok')
+  if (ctx.argvHas('--e2e-quit')) {
+    await backend.dispose()
+    app.exit(0)
+  }
+}
+
+export async function runProductivity(win: BrowserWindow, ctx: InteractionTest) {
+  const { backend, waitUntil, settingsStore, pressKey, typeChars, delay } = ctx
+  const js = <T,>(expr: string): Promise<T> => win.webContents.executeJavaScript(expr, true)
+  const key = (k: string) => pressKey(win, k, ['ctrl', 'shift'])
+  const until = (expr: string) => waitUntil(() => js<boolean>(expr), 5000, 50)
+  const click = (selector: string) => js('document.querySelector(' + JSON.stringify(selector) + ').click()')
+  function check(name: string, ok: boolean) {
+    if (!ok) throw Error('productivity: ' + name)
+    console.log('E2E_PRODUCTIVITY', name, 'ok')
+  }
+
+  const home = app.getPath('home')
+  const project = join(home, 'test; repo')
+  mkdirSync(join(project, 'sub'), { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'demo', project])
+  const history = '.utility-overlay[data-dialog=history]'
+  const toggle = history + ' .utility-row:last-child input'
+  const dialog = "!!document.querySelector('" + history + "')"
+  const codes = "[...document.querySelectorAll('.history-list code')].map(e => e.textContent)"
+  const command = 'echo UNIQUE >> "$HOME/log"'
+  check('opt-in', !settingsStore.get().commandHistory)
+  await key('R')
+  check('open-history', await until(dialog))
+  await click(toggle)
+  check('enable', await waitUntil(() => settingsStore.get().commandHistory, 2000))
+  await pressKey(win, 'Escape')
+  check('close-history', await until('!' + dialog))
+  await js('window.__e2eStart(1)')
+  check('boot', await until('window.__e2e.done && window.__e2e.created === 1'))
+  const [first, second] = await js<string[]>('window.__e2eTabIds()')
+  backend.write(second, 'cd "$HOME/test; repo/sub"\r')
+  check('cwd', await until("document.querySelector('.status-directory')?.textContent.endsWith('/test; repo/sub')"))
+  check('branch', await until("document.querySelector('.status-git')?.textContent.trim() === 'demo'"))
+  await click('.status-directory')
+  check('copy-path', await clipboard.readText() === join(project, 'sub'))
+  backend.write(second, command + '\r')
+  check('echo-file', await waitUntil(() => {
+    try { return readFileSync(join(home, 'log'), 'utf8') === 'UNIQUE\n' } catch { return false }
+  }, 2500))
+  backend.write(second, ' echo PRIVATE_TEST\r')
+  check('leading-space', await until("window.__e2ePaneHas(1, 'PRIVATE_TEST')"))
+  const long = 'echo 中文_' + 'abcdefghij '.repeat(18) + 'end'
+  backend.write(second, long + '\r')
+  backend.write(second, 'sleep 1.1; false\r')
+  check('running', await until("document.querySelector('.status-task')?.textContent.includes('运行中')"))
+  check('exit-code', await until("!!document.querySelector('.status-task')?.textContent.match(/退出 1 · [1-9]\\d*s/)"))
+  await key('R')
+  check('command-text', await until(codes + '.includes(' + JSON.stringify(command) + ')'))
+  check('private-skipped', await js<boolean>(codes + ".every(s => !s.includes('PRIVATE_TEST'))"))
+  check('wrapped-command', await until(codes + '.includes(' + JSON.stringify(long) + ')'))
+  check('project-root', await until("document.querySelector('.utility-card label:nth-of-type(2)')?.title.endsWith('/test; repo')"))
+  await click(history + ' label:nth-of-type(2) input')
+  check('project-filter', await until(codes + ".length === 3 && " + codes + ".includes('sleep 1.1; false')"))
+  await js("document.querySelector('.utility-card input[type=search]').focus()")
+  await typeChars(win, 'unique')
+  check('search', await until(codes + '.length === 1 && ' + codes + '[0] === ' + JSON.stringify(command)))
+  await click('.history-list button[title="收藏到本机"]')
+  check('favorite', await until("!!document.querySelector('.history-list button[title=取消收藏]')"))
+  await pressKey(win, 'Escape')
+  await pressKey(win, 'Tab', ['ctrl'])
+  check('other-tab', await until("document.querySelector('.tab-view:not([style*=none])')?.dataset.tabId === '" + first + "'"))
+  await key('R')
+  check('reopen', await until(dialog))
+  await click(toggle)
+  check('only-favorite-remains', await until(codes + '.length === 1 && ' + codes + '[0] === ' + JSON.stringify(command)))
+  backend.write(first, 'sleep 20\r')
+  check('busy-start', await waitUntil(() => backend.paneBusy(first), 3000, 50))
+  await click('.history-row .current')
+  check('busy-refused', await until("!!document.querySelector('.utility-card [role=alert]') && !window.__e2ePaneHas(0, 'UNIQUE')"))
+  backend.write(first, '\x03')
+  check('busy-end', await waitUntil(async () => !(await backend.paneBusy(first)), 3000, 50))
+  await js("document.querySelector('.utility-card input[type=search]').focus()")
+  await pressKey(win, 'Enter')
+  check('insert', await until("window.__e2ePaneHas(0, 'UNIQUE')"))
+  await delay(250)
+  check('no-enter', readFileSync(join(home, 'log'), 'utf8') === 'UNIQUE\n')
+  backend.write(first, '\x03')
+  await key('D')
+  const panes = 'window.__e2eSplitState().panes'
+  check('split', await until(panes + '.length === 2 && ' + panes + '.some(p => p.active && p.left > 0)'))
+  const sibling = await js<string>(panes + '.find(p => p.active).id')
+  check('compact', (await backend.paneIndex(true)).filter((p) => p.cwd === '' && p.layout === '-').length === 3)
+  check('reject-other-tab', await backend.swapPanes(first, second).then(() => false, () => true))
+  check('reject-layout', await backend.arrangePanes(sibling, 'other').then(() => false, () => true))
+  await pressKey(win, 'ArrowLeft', ['ctrl', 'shift', 'alt'])
+  const active = panes + ".find(p => p.active && p.id === '" + sibling + "')"
+  check('shortcut-swap', await until(active + '?.left === 0'))
+  await delay(250)
+  const point = (selector: string) => js<{ x: number; y: number }>(
+    "(() => { const r = document.querySelector(" + JSON.stringify(selector) +
+    ").getBoundingClientRect(); return { x: Math.round(r.x + r.width/2), y: Math.round(r.y + r.height/2) } })()")
+  const from = await point('.pane-box.active .pane-swap')
+  const to = await point('.pane-box[data-pane-id="' + first + '"]')
+  const mouse = (type: 'mouseDown' | 'mouseUp' | 'mouseMove', pos: typeof from) =>
+    win.webContents.sendInputEvent({ type, ...pos, button: 'left', clickCount: 1 })
+  mouse('mouseMove', from)
+  mouse('mouseDown', from)
+  mouse('mouseMove', to)
+  check('drop-target', await until("!!document.querySelector('.pane-box[data-swap-target]')"))
+  await pressKey(win, 'Escape')
+  check('drag-cancel', await until("!document.querySelector('.pane-box[data-swap-target]')"))
+  mouse('mouseUp', to)
+  mouse('mouseMove', from)
+  mouse('mouseDown', from)
+  mouse('mouseMove', to)
+  check('drag-again', await until("!!document.querySelector('.pane-box[data-swap-target]')"))
+  mouse('mouseUp', to)
+  check('drag-swap', await until(active + '?.left > 0'))
+  check('keep-focus', await until("!!document.activeElement.closest('.pane-box.active')"))
+  // tmux 的 tiled 在两个窗格时与上下均分相同。第三个窗格才能验证平铺换列。
+  await key('E')
+  check('third-pane', await until(panes + '.length === 3'))
+  await backend.arrangePanes(sibling, 'even-vertical')
+  check('vertical', await until(panes + '.every(p => p.left === 0) && ' + panes + '.some(p => p.top > 0)'))
+  await backend.arrangePanes(sibling, 'even-horizontal')
+  check('horizontal', await until(panes + '.every(p => p.top === 0) && ' + panes + '.some(p => p.left > 0)'))
+  await pressKey(win, 'T', ['ctrl', 'alt', 'shift'])
+  check('tile', await until(panes + '.some(p => p.top > 0) && ' + panes + '.some(p => p.left > 0)'))
+  await key('Enter')
+  check('zoom', await until('window.__e2eSplitState().zoomBadge'))
+  await click('.pane-zoom-badge')
+  check('restore', await until('!window.__e2eSplitState().zoomBadge'))
+  await js('window.__e2eSettings(true)')
+  check('settings', await until("!!document.querySelector('[data-key=nav-terminal]')"))
+  await click('[data-key=nav-terminal]')
+  check('status-controls', await until("!!document.querySelector('[data-setting=statusBar]')"))
+  await click('[data-setting=statusTask]')
+  check('task-off', await until("!document.querySelector('.status-task') && !!document.querySelector('.status-directory')"))
+  await click('[data-setting=statusBar]')
+  check('status-off', await until("!document.querySelector('.terminal-status')"))
+  await click('[data-setting=statusBar]')
+  check('status-on', await until("!!document.querySelector('.status-directory') && !document.querySelector('.status-task')"))
+  console.log('E2E_PRODUCTIVITY_RESULT ok')
   if (ctx.argvHas('--e2e-quit')) {
     await backend.dispose()
     app.exit(0)

@@ -529,8 +529,20 @@ export function SettingsPage({
                   input={toggleInput('shiftEnterCsi', settings.shiftEnterCsi, (v) => onChange({ shiftEnterCsi: v }))} />
                 <ToggleRow name="Bash 命令标记" desc="为新建 Bash 设置 PS0 和 PROMPT_COMMAND，支持耗时、退出码和命令跳转。已有 Shell 配置可能覆盖标记。"
                   input={toggleInput('shellIntegration', settings.shellIntegration, (v) => onChange({ shellIntegration: v }))} />
+                <ToggleRow name="跨终端命令历史" desc="为新建 Bash 启用标记。近期命令仅存内存，关闭即清空。手动收藏以明文保存在本机。"
+                  input={toggleInput('commandHistory', settings.commandHistory, (v) => onChange({ commandHistory: v }))} />
                 <ToggleRow name="任务完成通知" desc="窗口失焦、标签未激活或移入后台时，为运行至少 10 秒的 OSC 133 命令发送完成通知。"
                   input={toggleInput('taskNotifications', settings.taskNotifications, (v) => onChange({ taskNotifications: v }))} />
+              </Group>
+              <Group title="终端状态栏">
+                <ToggleRow name="显示终端状态栏" desc="显示当前窗格的信息。插件提供的状态项独立显示。"
+                  input={toggleInput('statusBar', settings.statusBar, (v) => onChange({ statusBar: v }))} />
+                <ToggleRow name="工作目录" desc="点击目录可复制完整路径。"
+                  input={toggleInput('statusDirectory', settings.statusDirectory, (v) => onChange({ statusDirectory: v }))} />
+                <ToggleRow name="Git 分支" desc="在本地仓库中显示当前分支或提交短哈希。"
+                  input={toggleInput('statusGit', settings.statusGit, (v) => onChange({ statusGit: v }))} />
+                <ToggleRow name="任务状态" desc="显示前台进程。开启 Shell 命令标记后可查看退出码和耗时。"
+                  input={toggleInput('statusTask', settings.statusTask, (v) => onChange({ statusTask: v }))} />
               </Group>
               <Group title="组内广播">
                 <ToggleRow

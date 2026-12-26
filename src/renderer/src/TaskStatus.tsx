@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
+import { beginCommand } from './history'
 import type { IMarker, Terminal } from '@xterm/xterm'
 import { api } from './api'
 import type { CommandStatus } from '../../shared/types'
@@ -9,22 +10,36 @@ interface Pane {
   status: Status
   hidden: () => boolean
   prompt?: IMarker
+  promptCwd?: string
+  command?: ReturnType<typeof beginCommand>
   marks: IMarker[]
 }
 const panes = new Map<string, Pane>()
 const unread = new Set<string>()
-const listeners = new Set<() => void>()
-const notify = () => listeners.forEach((f) => f())
-const subscribe = (fn: () => void) => {
-  listeners.add(fn)
-  return () => { listeners.delete(fn) }
+const byTab = new Map<string, Set<Pane>>()
+const listeners = new Map<string, Set<() => void>>()
+const notify = (tab: string) => listeners.get(tab)?.forEach((f) => f())
+function useSubscription(tab: string) {
+  return useCallback((fn: () => void) => {
+    const list = listeners.get(tab) ?? new Set()
+    list.add(fn)
+    listeners.set(tab, list)
+    return () => {
+      list.delete(fn)
+      if (!list.size) listeners.delete(tab)
+    }
+  }, [tab])
+}
+
+export function usePaneStatus(tab: string, id: string) {
+  return useSyncExternalStore(useSubscription(tab), () => panes.get(id)?.status)
 }
 
 export function markOutput(tab: string, hidden: boolean) {
   if (hidden === unread.has(tab)) return
   if (hidden) unread.add(tab)
   else unread.delete(tab)
-  notify()
+  notify(tab)
 }
 
 export function commandLines(id: string) {
@@ -32,31 +47,53 @@ export function commandLines(id: string) {
 }
 
 export function attachStatus(id: string, tab: string, t: Terminal, hidden: () => boolean) {
+  if (panes.has(id)) detachStatus(id)
   const pane: Pane = { tab, status: {}, marks: [], hidden }
   panes.set(id, pane)
+  const members = byTab.get(tab) ?? new Set()
+  members.add(pane)
+  byTab.set(tab, members)
   t.parser.registerOscHandler(133, (data) => {
     if (t.buffer.active.type !== 'normal') return false
-    const [event] = data.split(';')
+    const event = data.split(';', 1)[0]
     if (event === 'A') {
+      pane.command?.dispose()
+      pane.command = undefined
       pane.prompt?.dispose()
       pane.prompt = t.registerMarker()
+      const prefix = 'A;tm-cwd='
+      pane.promptCwd = data.startsWith(prefix + '/') ? data.slice(prefix.length) : undefined
+    } else if (event === 'B' && pane.prompt) {
+      pane.command?.dispose()
+      pane.command = beginCommand(id, t, pane.promptCwd)
     } else if (event === 'C') {
+      void pane.command?.finish()
+      pane.command?.dispose()
+      pane.command = undefined
       const marker = pane.prompt && !pane.prompt.isDisposed ? pane.prompt : t.registerMarker(-1)
       if (marker) {
         pane.marks.push(marker)
         if (pane.marks.length > 500) pane.marks.shift()?.dispose()
       }
       pane.prompt = undefined
+      pane.promptCwd = undefined
     }
     return true
   })
 }
 
 export function detachStatus(id: string) {
-  const tab = panes.get(id)?.tab
+  const pane = panes.get(id)
+  if (!pane) return
+  const { tab } = pane
+  pane.command?.dispose()
   panes.delete(id)
-  if (tab && ![...panes.values()].some((p) => p.tab === tab)) unread.delete(tab)
-  notify()
+  byTab.get(tab)?.delete(pane)
+  if (!byTab.get(tab)?.size) {
+    byTab.delete(tab)
+    unread.delete(tab)
+  }
+  notify(tab)
 }
 
 // 未开启 OSC 133 时，仅以 tmux 前台进程提供运行提示，不推断退出码。
@@ -68,23 +105,23 @@ export function observeProcesses() {
     if (completed && pane.hidden() && status.code !== undefined && status.seconds !== undefined && status.seconds >= 10) {
       api.taskComplete(status.code, status.seconds)
     }
-    notify()
+    notify(pane.tab)
   })
   let stopped = false
   let timer: ReturnType<typeof setTimeout>
   const refresh = async () => {
-    const index = await api.paneIndex().catch(() => [])
+    const index = await api.paneIndex(true).catch(() => [])
     if (stopped) return
-    let changed = false
+    const changed = new Set<string>()
     for (const p of index) {
       const pane = panes.get(p.id)
       if (!pane || pane.status.started) continue
       const process = p.running ? p.command : undefined
       if (process === pane.status.process) continue
       pane.status = { process }
-      changed = true
+      changed.add(pane.tab)
     }
-    if (changed) notify()
+    changed.forEach(notify)
     timer = setTimeout(refresh, document.hidden ? 8000 : 2500)
   }
   timer = setTimeout(refresh, 2500)
@@ -100,12 +137,12 @@ export function taskLabel(states: Status[]): string {
 }
 
 function summary(tab: string): string {
-  const states = [...panes.values()].filter((p) => p.tab === tab).map((p) => p.status)
+  const states = Array.from(byTab.get(tab) ?? [], (p) => p.status)
   return (unread.has(tab) ? '● ' : '') + taskLabel(states)
 }
 
 export function TaskStatus({ tab }: { tab: string }) {
-  const label = useSyncExternalStore(subscribe, () => summary(tab))
+  const label = useSyncExternalStore(useSubscription(tab), () => summary(tab))
   return label ? <span className="task-status" data-failed={label.includes('✗') || undefined}
     title={(label.includes('●') ? '有未读输出 ' : '') + label}>{label}</span> : null
 }

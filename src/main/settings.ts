@@ -81,7 +81,8 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
   if (typeof raw.keepSessionOnExit === 'boolean') {
     out.keepSessionOnExit = raw.keepSessionOnExit
   }
-  for (const key of ['confirmMultiline', 'shiftEnterCsi', 'taskNotifications', 'shellIntegration'] as const) {
+  for (const key of ['confirmMultiline', 'shiftEnterCsi', 'taskNotifications', 'shellIntegration',
+    'commandHistory', 'statusBar', 'statusDirectory', 'statusGit', 'statusTask'] as const) {
     if (typeof raw[key] === 'boolean') out[key] = raw[key]
   }
   if (raw.shortcuts !== undefined) out.shortcuts = sanitizeKeys(raw.shortcuts)

@@ -46,7 +46,7 @@ const backend = new TmuxBackend(
   },
   // 回滚行数单一来源：tmux history-limit 下发与回放抓取行数都读它
   () => settingsStore.get().scrollbackLines,
-  () => settingsStore.get().shellIntegration
+  () => settingsStore.get()
 )
 // 后台里的进程自己退出：从存档拿掉。退出流程中的 kill 会自己落盘，这里不抢
 hub.on('background:closed', () => {
@@ -501,6 +501,22 @@ function resolveProfile(id: string): Profile | undefined {
     (id.startsWith('agent:') ? agentProfile(id.slice(6)) : undefined)
 }
 
+// 只检查当前窗格的本地目录。避免继承启动应用时外层仓库的定位变量。
+async function projectInfo(id: string, git: boolean) {
+  const cwd = await backend.paneCwdOf(id) ?? ''
+  if (!git || !cwd || !isAbsolute(cwd)) return { cwd }
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' }
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR']) delete env[key]
+  const read = (...args: string[]) => new Promise<string>((resolve) => {
+    execFile('git', ['-C', cwd, ...args], { env, timeout: 1200, maxBuffer: 16384 },
+      (error, output) => resolve(error ? '' : output.replace(/\n$/, '')))
+  })
+  const root = await read('rev-parse', '--show-toplevel')
+  if (!root || !isAbsolute(root) || /[\r\n]/.test(root)) return { cwd }
+  const branch = await read('symbolic-ref', '--short', '-q', 'HEAD') || await read('rev-parse', '--short', 'HEAD')
+  return { cwd, root, branch }
+}
+
 function registerIpc(): void {
   // 每次列表都重探 PATH：渲染层在 ＋ 菜单/命令面板打开时拉取，
   // 运行中安装的 shell 无需重启立即可选（补齐/翻灰都由 registry.refresh 做）
@@ -582,7 +598,10 @@ function registerIpc(): void {
   // 管理 UI：插件根目录路径（纯查询，无副作用——设置页只展示不打开）
   ipcMain.handle('plugins:dir-path', () => plugins.rootDir())
 
-  ipcMain.handle('pane:index', () => backend.paneIndex())
+  ipcMain.handle('pane:index', (_e, compact) => backend.paneIndex(compact === true))
+  ipcMain.handle('pane:project', (_e, id, git) => projectInfo(id, git === true))
+  ipcMain.handle('pane:swap', (_e, from, to) => backend.swapPanes(from, to))
+  ipcMain.handle('pane:arrange', (_e, id, layout) => backend.arrangePanes(id, layout))
   ipcMain.handle('workspace:check', async (_e, profiles: string[], directories: string[]) => {
     if (!Array.isArray(profiles) || profiles.length > 100 || profiles.some((id) => typeof id !== 'string') ||
         !Array.isArray(directories) || directories.length > 6400) throw Error('工作区模板无效')

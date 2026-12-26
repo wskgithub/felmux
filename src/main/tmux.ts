@@ -204,7 +204,7 @@ export class TmuxBackend {
     /** 当前生效的回滚行数（settings.scrollbackLines）：takeReplay 抓取行数与
         history-limit 下发的单一来源，由 index.ts 注入 settingsStore getter */
     private getScrollback: () => number,
-    private shellIntegration: () => boolean = () => false
+    private shellSettings: () => { shellIntegration: boolean; commandHistory: boolean }
   ) {}
 
   /**
@@ -962,10 +962,19 @@ export class TmuxBackend {
       : ''
     // 仅为用户明确启用的 Bash 会话提供默认标记，profile.env 与 rc 文件仍可覆盖。
     const markers: Record<string, string> = {}
-    if (this.shellIntegration() && basename(profile.command || '') === 'bash') {
+    const { shellIntegration, commandHistory } = this.shellSettings()
+    if ((shellIntegration || commandHistory) && basename(profile.command || '') === 'bash') {
       if (!process.env.PS0) markers.PS0 = '\\[\\e]133;C\\a\\]'
       if (!process.env.PROMPT_COMMAND) {
-        markers.PROMPT_COMMAND = `printf '\\033]133;D;%d\\007\\033]133;A\\007' "$?"`
+        markers.PROMPT_COMMAND = `printf '\\033]133;D;%d\\007' "$?"`
+        if (commandHistory) {
+          // 直接在提示符记录目录，防止 tmux 异步查询拿到下一次 cd 的结果。
+          // 路径始终作为 %s 参数，包含控制字符则放弃，避免终止 OSC。
+          markers.PROMPT_COMMAND += `; case "$PWD" in *[[:cntrl:]]*) printf '\\033]133;A\\007' ;; *) printf '\\033]133;A;tm-cwd=%s\\007' "$PWD" ;; esac`
+          // B 标记提示符的结束。只追加一次零宽控制序列，保留用户的提示符和换行。
+          const end = '\\[\\e]133;B\\a\\]'
+          markers.PROMPT_COMMAND += `; case "$PS1" in *'${end}') ;; *) PS1+='${end}' ;; esac`
+        } else markers.PROMPT_COMMAND += `; printf '\\033]133;A\\007'`
       }
     }
     const envArgs = Object.entries({ ...markers, COLORTERM: 'truecolor', ...profile.env })
@@ -1048,7 +1057,7 @@ export class TmuxBackend {
     if (!rec) return null
     try {
       const r = await this.send(`display-message -p -t ${rec.pane} '#{pane_current_path}'`)
-      const p = (r[r.length - 1] ?? '').trim()
+      const p = r.length === 1 ? r[0] : ''
       if (p && !p.includes('\n') && !p.includes('\r')) return p
     } catch {
       // 探测失败走调用方回退
@@ -1292,6 +1301,29 @@ export class TmuxBackend {
     void this.syncPanes(tab.window)
   }
 
+  private layoutTarget(id: string) {
+    const rec = this.paneRecords.get(id)
+    const tab = rec && this.tabs.get(rec.tabId)
+    if (!rec || !tab?.alive || this.disconnected || !this.proc) throw Error('无法操作已关闭或断线的分屏')
+    return { rec, tab }
+  }
+
+  async swapPanes(from: string, to: string): Promise<void> {
+    const { rec, tab } = this.layoutTarget(from)
+    const target = this.layoutTarget(to)
+    if (from === to || tab !== target.tab) throw Error('只能交换同一标签内的两个分屏')
+    await this.send(`swap-pane -d -s ${rec.pane} -t ${target.rec.pane}`)
+    await this.send(`select-pane -t ${rec.pane}`)
+    await this.syncPanes(tab.window)
+  }
+
+  async arrangePanes(id: string, layout: string): Promise<void> {
+    const { tab } = this.layoutTarget(id)
+    if (!['tiled', 'even-horizontal', 'even-vertical'].includes(layout)) throw Error('未知分屏布局')
+    await this.send(`select-layout -t ${tab.window} ${layout}`)
+    await this.syncPanes(tab.window)
+  }
+
   /** 关闭单个 pane；window 里只剩它时降级为关闭整个标签（tmux 同款语义） */
   killPane(id: string): void {
     if (this.disconnected) return
@@ -1483,9 +1515,12 @@ export class TmuxBackend {
 
   /** 一个 window 是否还有程序在跑。读不到一律当忙碌 */
   // 以 tmux 顺序返回，工作区按这个顺序还原各窗格的目录。
-  async paneIndex(): Promise<PaneSummary[]> {
+  async paneIndex(compact = false): Promise<PaneSummary[]> {
     if (!this.proc || this.disposed || this.recovering || !this.session) return []
-    const rows = await this.send(`list-panes -s -t ${this.session} -F '#{pane_id} #{pane_active} #{window_layout} #{pane_current_command}\t#{pane_current_path}'`).catch(() => [])
+    // 进程状态轮询不需要路径和布局。window_layout 在每个分屏重复，拆分多时开销呈平方增长。
+    const format = compact ? '#{pane_id} #{pane_active} - #{pane_current_command}\t'
+      : '#{pane_id} #{pane_active} #{window_layout} #{pane_current_command}\t#{pane_current_path}'
+    const rows = await this.send(`list-panes -s -t ${this.session} -F '${format}'`).catch(() => [])
     const result: PaneSummary[] = []
     for (const row of rows) {
       const match = row.match(/^(%\d+) ([01]) (\S+) ([^\t]*)\t(.*)$/)
@@ -1494,6 +1529,7 @@ export class TmuxBackend {
       const id = this.paneToTerm.get(pane)
       const rec = id && this.paneRecords.get(id)
       if (!rec || !id) continue
+      if (compact && this.parked.has(rec.tabId)) continue
       result.push({ id, tabId: rec.tabId, command, cwd, layout, active: active === '1',
         parked: this.parked.has(rec.tabId), running: !IDLE_SHELL_CMDS.has(command) })
     }

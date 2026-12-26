@@ -3,7 +3,8 @@ import type { Terminal } from '@xterm/xterm'
 import { actions, combo, type Action, type Overrides } from '../../shared/shortcuts'
 import type { AppSettings } from './api'
 
-type Tools = { keys: Overrides; open: (tool: 'global' | 'workspaces') => void }
+export type Tool = 'global' | 'workspaces' | 'history'
+type Tools = { keys: Overrides; open: (tool: Tool) => void }
 export const ShortcutContext = createContext<Tools>({ keys: {}, open: () => {} })
 
 export function useShortcutHints() {

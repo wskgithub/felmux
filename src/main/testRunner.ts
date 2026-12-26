@@ -1,4 +1,4 @@
-import { runCliSequence, runResilience, runWorkflow } from './interactionTests'
+import { runCliSequence, runProductivity, runResilience, runWorkflow } from './interactionTests'
 import { app, BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import { execFile } from 'child_process'
 import type { EventEmitter } from 'events'
@@ -41,6 +41,7 @@ export function prepareTests(ctx: TestContext) {
     cli: (win) => runCliSequence(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     workflow: (win) => runWorkflow(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     resilience: (win) => runResilience(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
+    productivity: (win) => runProductivity(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     sidebar: runSidebarSequence,
     search: runSearchSequence,
     splits: runSplitsSequence,
@@ -344,8 +345,6 @@ export function prepareTests(ctx: TestContext) {
     }
   }
 
-  // 方向键的 Windows 虚拟键码：sendInputEvent 不带 vkCode 时派发的 DOM 事件
-  // key/code 均为空串（真实键盘输入恒携带 vkCode，只有合成输入需要显式补）
   const ARROW_VK: Record<string, number> = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
 
   async function pressKey(
@@ -354,12 +353,21 @@ export function prepareTests(ctx: TestContext) {
     modifiers: ('ctrl' | 'shift' | 'alt')[] = []
   ): Promise<void> {
     const vk = ARROW_VK[keyCode]
-    win.webContents.sendInputEvent({
-      type: 'keyDown',
-      keyCode,
-      modifiers,
-      ...(vk ? { windowsVirtualKeyCode: vk } : {})
-    })
+    if (vk) {
+      // Electron 的 sendInputEvent 会吞掉方向键的 key/code/keyCode。
+      const debug = win.webContents.debugger
+      if (!debug.isAttached()) debug.attach('1.3')
+      const mask = (modifiers.includes('alt') ? 1 : 0) | (modifiers.includes('ctrl') ? 2 : 0) |
+        (modifiers.includes('shift') ? 8 : 0)
+      for (const type of ['keyDown', 'keyUp']) {
+        await debug.sendCommand('Input.dispatchKeyEvent', {
+          type, modifiers: type === 'keyDown' ? mask : 0, code: keyCode, key: keyCode,
+          windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+        })
+      }
+      return
+    }
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
   }
 
@@ -1275,31 +1283,8 @@ export function prepareTests(ctx: TestContext) {
     )
     await snap('v')
 
-    // 4) Ctrl+Alt+Left：从右下 pane 导航回左列（焦点在终端内，xterm 键位表认领
-    //    Ctrl+Alt+方向，customKeyEventHandler 拦截通路）。走 CDP debugger 通路：
-    //    sendInputEvent 对方向键派发的 DOM 事件 key/code/keyCode 全空（vkCode
-    //    也不达 DOM），无法按键名判定；CDP 事件与真实键盘同形
-    try {
-      win.webContents.debugger.attach('1.3')
-    } catch {
-      // 已附着（同序列第二次进入）
-    }
-    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      modifiers: 2 | 1, // ctrl | alt
-      code: 'ArrowLeft',
-      key: 'ArrowLeft',
-      windowsVirtualKeyCode: 37,
-      nativeVirtualKeyCode: 37
-    })
-    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      modifiers: 0,
-      code: 'ArrowLeft',
-      key: 'ArrowLeft',
-      windowsVirtualKeyCode: 37,
-      nativeVirtualKeyCode: 37
-    })
+    // 4) 从右下窗格导航回左列
+    await pressKey(win, 'ArrowLeft', ['ctrl', 'alt'])
     await delay(300)
     const s3 = await split()
     check(
@@ -1460,25 +1445,6 @@ export function prepareTests(ctx: TestContext) {
     const inputState = (): Promise<{ focused: number; visibleCount: number }> =>
       json<{ focused: number; visibleCount: number }>('window.__e2eInputState()')
     const paneIdx = async (paneId: string) => json<number>(`window.__e2eIds().indexOf(${JSON.stringify(paneId)})`)
-    // 方向键导航走 CDP debugger（sendInputEvent 对方向键派发的 DOM 事件
-    // key/code/keyCode 全空，按键名判定不可能；CDP 事件与真实键盘同形）
-    const cdpArrow = async (code: string, vk: number) => {
-      try {
-        win.webContents.debugger.attach('1.3')
-      } catch {
-        // 已附着
-      }
-      for (const type of ['keyDown', 'keyUp'] as const) {
-        await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
-          type,
-          modifiers: type === 'keyDown' ? 2 | 1 : 0, // ctrl | alt
-          code,
-          key: code,
-          windowsVirtualKeyCode: vk,
-          nativeVirtualKeyCode: vk
-        })
-      }
-    }
 
     await js('window.__e2eStart(1)')
     await waitUntil(
@@ -1578,7 +1544,7 @@ export function prepareTests(ctx: TestContext) {
       8000,
       300
     )
-    await cdpArrow('ArrowLeft', 37)
+    await pressKey(win, 'ArrowLeft', ['ctrl', 'alt'])
     const navOk = await waitUntil(
       async () => {
         const s = await split()
@@ -4039,7 +4005,17 @@ export function prepareTests(ctx: TestContext) {
     await js('window.__e2eSettings && window.__e2eSettings(false)')
     await delay(150)
 
-    // 6) 还原（字号/主题/GPU 走 IPC 直写主进程；进程即将退出，渲染层内存态无需跟随）
+    // 6) 六个标签再分屏，确认预算按窗格计算，焦点和同屏窗格都保留 GPU。
+    await startTabs(3)
+    await pressKey(win, 'D', ['ctrl', 'shift'])
+    check('split-budget', await waitUntil(async () => {
+      const state = await renderState()
+      const visible = await js<string[]>('window.__e2eSplitState().panes.filter(p => p.visible).map(p => p.id)')
+      const gpu = state.filter((e) => e.canvas).map((e) => e.id)
+      return state.length === 7 && visible.length === 2 && gpu.length === 6 && visible.every((id) => gpu.includes(id))
+    }, 6000))
+
+    // 7) 还原（字号/主题/GPU 走 IPC 直写主进程；进程即将退出，渲染层内存态无需跟随）
     await js(
       `window.api.setSettings({ gpuRendering: ${prev.gpuRendering}, fontSize: ${prev.fontSize}, ` +
         `theme: '${prev.theme}' })`

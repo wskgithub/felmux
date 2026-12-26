@@ -122,11 +122,11 @@ export function NewTabMenu({
           >
             后台终端
           </div>
-          {(['global', 'workspaces'] as const).map((tool) => (
+          {(['global', 'history', 'workspaces'] as const).map((tool) => (
             <div className="menu-item" key={tool} data-key={tool}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { setMenuOpen(false); open(tool) }}>
-              {tool === 'global' ? '全局搜索' : '工作区'}
+              {tool === 'global' ? '全局搜索' : tool === 'history' ? '命令历史' : '工作区'}
               <span className="menu-kbd">{hint(tool)}</span>
             </div>
           ))}

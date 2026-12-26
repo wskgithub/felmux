@@ -43,7 +43,10 @@ const api = {
   ): Promise<FsCallShape> =>
     ipcRenderer.invoke('plugins:fs-call', pluginId, op, args),
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
-  paneIndex: (): Promise<PaneSummary[]> => ipcRenderer.invoke('pane:index'),
+  paneIndex: (compact?: boolean): Promise<PaneSummary[]> => ipcRenderer.invoke('pane:index', compact),
+  projectInfo: (id: string, git: boolean) => ipcRenderer.invoke('pane:project', id, git),
+  swapPanes: (from: string, to: string) => ipcRenderer.invoke('pane:swap', from, to),
+  arrangePanes: (id: string, layout: string) => ipcRenderer.invoke('pane:arrange', id, layout),
   checkWorkspace: (profiles: string[], directories: string[]) =>
     ipcRenderer.invoke('workspace:check', profiles, directories),
   backgroundRows: (id: string): Promise<string[]> => ipcRenderer.invoke('background:rows', id),

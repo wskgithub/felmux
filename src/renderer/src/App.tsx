@@ -2,9 +2,12 @@ import { GlobalSearch, highlightHit, type Hit } from './GlobalSearch'
 import { Workspaces } from './Workspaces'
 import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from './TaskStatus'
 import { PastePrompt, deliver, type Paste } from './PastePrompt'
-import { ShortcutContext, useShortcuts } from './useShortcuts'
+import { ShortcutContext, useShortcuts, type Tool } from './useShortcuts'
+import { CommandHistory } from './CommandHistory'
+import { enableHistory } from './history'
+import { TerminalStatus } from './TerminalStatus'
 import { combo } from '../../shared/shortcuts'
-import { activePane, inputTargets, ownerTab } from './panes'
+import { activePane, inputTargets } from './panes'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import type { SearchAddon } from '@xterm/addon-search'
@@ -120,13 +123,25 @@ export default function App() {
   >(null)
   const choiceRef = useRef(choice)
   choiceRef.current = choice
-  // 将 WebGL 留给最近使用的标签，避免大量后台终端挤掉正在操作的上下文。
+  useEffect(() => { enableHistory(settings.commandHistory) }, [settings.commandHistory])
+  // 每个 xterm 占一个 WebGL 上下文。按窗格计数，优先焦点、同屏和最近使用的窗格。
   const recent = useRef<string[]>([])
-  const gpuTabs = useMemo(() =>
-    [activeId, ...recent.current.filter((id) => id !== activeId)].slice(0, 6), [activeId])
-  useEffect(() => { recent.current = gpuTabs }, [gpuTabs])
+  const recentPanes = useMemo(() => {
+    if (!activeId) return new Set<string>()
+    const panes = paneGeoms[activeId] ?? []
+    const current = activePane(activeId, panes, activePanes[activeId])
+    const ids = new Set([current])
+    if (!panes.some((p) => p.zoomed)) {
+      for (const p of panes) if (ids.size < 6) ids.add(p.id)
+    }
+    const live = new Set(tabs.flatMap((t) => paneGeoms[t.id]?.map((p) => p.id) ?? [t.id]))
+    for (const id of recent.current) if (ids.size < 6 && live.has(id)) ids.add(id)
+    return ids
+  }, [activeId, activePanes, paneGeoms, tabs])
+  useEffect(() => { recent.current = [...recentPanes] }, [recentPanes])
+  const gpuPanes = settings.gpuRendering ? recentPanes : new Set<string>()
   const [paste, setPaste] = useState<Paste | null>(null)
-  const [tool, setTool] = useState<'global' | 'workspaces' | null>(null)
+  const [tool, setTool] = useState<Tool | null>(null)
   const [connection, setConnection] = useState('ready')
   const disconnected = useRef(false)
   const replaying = useRef(new Set<string>())
@@ -235,8 +250,16 @@ export default function App() {
   const unzoomedGeoms = useRef<Record<string, PaneGeom[]>>({})
   const activePanesRef = useRef(activePanes)
   activePanesRef.current = activePanes
-  const tabOfPane = (id: string) => ownerTab(paneGeomsRef.current, id) ??
-    tabsRef.current.find((t) => t.id === id)?.id
+  // 每段输出都要找所属标签，只在布局变化时重建索引。
+  const paneOwners = useRef(new Map<string, string>())
+  paneOwners.current = useMemo(() => {
+    const owners = new Map<string, string>()
+    for (const [tab, panes] of Object.entries(paneGeoms)) {
+      for (const p of panes) owners.set(p.id, tab)
+    }
+    return owners
+  }, [paneGeoms])
+  const tabOfPane = (id: string) => paneOwners.current.get(id) ?? tabsRef.current.find((t) => t.id === id)?.id
   const activePaneOf = (tabId: string) =>
     activePane(tabId, paneGeomsRef.current[tabId], activePanesRef.current[tabId])
   const resolveActiveTermId = (): string => activePaneOf(activeRef.current)
@@ -626,9 +649,28 @@ export default function App() {
     )
   }
 
+  const swapPanes = async (from: string, to: string) => {
+    const tab = activeRef.current
+    if (disconnected.current || tabOfPane(from) !== tab || tabOfPane(to) !== tab) return
+    try {
+      await api.swapPanes(from, to)
+      if (tab === activeRef.current && tabOfPane(from) === tab) {
+        setActivePanes((prev) => ({ ...prev, [tab]: from }))
+        setCreateError('')
+      }
+    } catch (e) { setCreateError(String(e)) }
+  }
+  const arrange = async (layout: 'tiled' | 'even-horizontal' | 'even-vertical') => {
+    if (disconnected.current || (paneGeomsRef.current[activeRef.current]?.length ?? 0) < 2) return
+    try {
+      await api.arrangePanes(resolveActiveTermId(), layout)
+      setCreateError('')
+    } catch (e) { setCreateError(String(e)) }
+  }
+
   // Ctrl+Alt+方向：几何邻接导航（paneGeoms 在手，无 IPC 往返）。left = 行区间
   // 与当前 pane 重叠且右边缘贴到当前左侧的最近 pane，其余方向对称
-  const cyclePane = (dir: 'left' | 'right' | 'up' | 'down') => {
+  const cyclePane = (dir: 'left' | 'right' | 'up' | 'down', swap = false) => {
     const tabId = activeRef.current
     let panes = paneGeomsRef.current[tabId]
     if (!tabId || !panes || panes.length < 2) return
@@ -655,7 +697,10 @@ export default function App() {
         if (!best || p.y < best.y) best = p
       }
     }
-    if (best) focusPane(best.id)
+    if (best) {
+      if (swap) void swapPanes(cur.id, best.id)
+      else focusPane(best.id)
+    }
   }
 
   // Ctrl+Shift+Enter 放大/还原当前 pane（tmux resize-pane -Z 的 toggle）：几何
@@ -1231,6 +1276,11 @@ export default function App() {
         }
         case 'splitH': case 'splitV': void doSplit(action === 'splitH' ? 'h' : 'v'); break
         case 'zoom': zoomToggle(); break
+        case 'tile': void arrange('tiled'); break
+        case 'swapLeft': cyclePane('left', true); break
+        case 'swapRight': cyclePane('right', true); break
+        case 'swapUp': cyclePane('up', true); break
+        case 'swapDown': cyclePane('down', true); break
         case 'left': case 'right': case 'up': case 'down': cyclePane(action); break
         case 'prev': case 'next': cycleTab(action === 'prev' ? -1 : 1); break
         case 'quit': api.quitAll(); break
@@ -1254,7 +1304,7 @@ export default function App() {
           else if (action === 'later') term.scrollToBottom()
           break
         }
-        case 'global': case 'workspaces': setTool(action); break
+        case 'global': case 'workspaces': case 'history': setTool(action); break
       }
     }
   })
@@ -1293,6 +1343,7 @@ export default function App() {
   // 广播警示徽标：活跃标签处于广播中的组时，内容区右上角常驻提示——误向
   // 多台机器输入（密码/rm）代价极高，键盘落点必须时刻可见
   const activeGid = tabs.find((t) => t.id === activeId)?.groupId
+  const showStatus = !!activeId && settings.statusBar && (settings.statusDirectory || settings.statusGit || settings.statusTask)
   const broadcastTargets =
     activeGid && settings.groupBroadcast && broadcastGroups.has(activeGid)
       ? tabs.filter((t) => t.groupId === activeGid).length
@@ -1383,7 +1434,7 @@ export default function App() {
               fontFamily={settings.fontFamily}
               fontSize={settings.fontSize}
               scrollback={settings.scrollbackLines}
-              gpu={settings.gpuRendering && gpuTabs.includes(t.id)}
+              gpuPanes={gpuPanes}
               osc52={settings.osc52Copy}
               scheme={scheme}
               onTitle={shellTitle}
@@ -1393,6 +1444,7 @@ export default function App() {
               onInput={sendInput}
               onPasteText={pasteText}
               onPaneFocus={focusPane}
+              onSwap={swapPanes}
             />
           ))}
           {connection !== 'ready' && (
@@ -1449,11 +1501,11 @@ export default function App() {
             />
           )}
         </div>
-        {/* 状态栏（代码级插件的 UI 扩展点）：有插件项才渲染，默认视觉零变化。
-            点击后归还终端焦点（除非回调打开了设置页——设置页是覆盖层，焦点
-            该留在里面）；样式全走主题 CSS 变量自动适配深浅 */}
-        {hostSnap.statusbar.length > 0 && (
+        {/* 内建状态和插件贡献项可独立显示。 */}
+        {(showStatus || hostSnap.statusbar.length > 0) && (
           <footer className="statusbar">
+            {showStatus && <TerminalStatus key={resolveActiveTermId()} tab={activeId} id={resolveActiveTermId()}
+              settings={settings} unavailable={connection !== 'ready' ? '连接中断' : exited.has(activeId) ? '已退出' : ''} />}
             {hostSnap.statusbar.map((it) => (
               <span
                 key={it.key}
@@ -1495,6 +1547,16 @@ export default function App() {
       {permPrompts.length > 0 && permPrompts[0] && (
         <PluginPermissionModal key={permPrompts[0].requestId} prompt={permPrompts[0]} onDecide={decidePerm} />
       )}
+      {tool === 'history' && <CommandHistory id={resolveActiveTermId()} enabled={settings.commandHistory}
+        change={(commandHistory) => applySettings({ commandHistory })}
+        insert={(id, text) => {
+          const term = terms.current.get(id)
+          if (!term || disconnected.current || resolveActiveTermId() !== id || exitedRef.current.has(activeRef.current) ||
+            term.buffer.active.type !== 'normal' || replaying.current.has(id)) return false
+          deliver(text, [id], terms.current)
+          return true
+        }}
+        close={() => { setTool(null); focusActiveTerm() }} />}
       {tool === 'global' && <GlobalSearch tabs={tabs} terms={terms.current}
         close={() => { setTool(null); focusActiveTerm() }}
         jump={(hit, restored) => {
@@ -1633,6 +1695,13 @@ export default function App() {
               action: zoomToggle
             },
             {
+              key: 'term-tile',
+              label: '均匀平铺分屏',
+              shortcut: combo(settings.shortcuts, 'tile'),
+              disabled: (paneGeomsRef.current[activeRef.current]?.length ?? 1) < 2,
+              action: () => void arrange('tiled')
+            },
+            {
               key: 'term-close-pane',
               label: '关闭窗格',
               shortcut: combo(settings.shortcuts, 'close'),
@@ -1681,6 +1750,10 @@ export default function App() {
             }
           }),
             { key: 'global-search', label: '全局搜索', keywords: 'global search', hint: combo(settings.shortcuts, 'global'), action: () => setTool('global') },
+            { key: 'history', label: '命令历史与收藏', keywords: 'history favorites', hint: combo(settings.shortcuts, 'history'), action: () => setTool('history') },
+            { key: 'tile', label: '均匀平铺分屏', keywords: 'tile', hint: combo(settings.shortcuts, 'tile'), action: () => void arrange('tiled') },
+            { key: 'horizontal', label: '分屏左右均分', keywords: 'horizontal', action: () => void arrange('even-horizontal') },
+            { key: 'vertical', label: '分屏上下均分', keywords: 'vertical', action: () => void arrange('even-vertical') },
             { key: 'workspaces', label: '保存或恢复工作区', keywords: 'workspace', hint: combo(settings.shortcuts, 'workspaces'), action: () => setTool('workspaces') },
             ...pluginCommands, ...hostSnap.commands]}
           activeTitle={tabs.find((t) => t.id === activeId)?.title ?? ''}

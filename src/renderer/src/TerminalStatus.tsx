@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react'
+import { api, type AppSettings } from './api'
+import { usePaneStatus } from './TaskStatus'
+
+type Project = Awaited<ReturnType<typeof api.projectInfo>>
+interface Props {
+  tab: string
+  id: string
+  settings: AppSettings
+  unavailable: string
+}
+
+function Elapsed({ start }: { start: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <>运行中 · {Math.max(0, Math.floor((now - start) / 1000))}s</>
+}
+
+export function TerminalStatus({ tab, id, settings, unavailable }: Props) {
+  const status = usePaneStatus(tab, id)
+  const [project, setProject] = useState<Project>()
+  const { statusDirectory, statusGit, statusTask } = settings
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1200)
+    return () => clearTimeout(timer)
+  }, [copied])
+  // 快速切换或连续运行命令时合并刷新。隐藏窗口停止查询，只有当前窗格会启动 git。
+  useEffect(() => {
+    if (unavailable || !id || !(statusDirectory || statusGit)) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    let loading = false
+    const refresh = async () => {
+      if (document.hidden || loading || stopped) return
+      loading = true
+      const next = await api.projectInfo(id, statusGit).catch(() => undefined)
+      loading = false
+      if (stopped) return
+      setProject(next)
+      timer = setTimeout(refresh, 5000)
+    }
+    const schedule = () => {
+      clearTimeout(timer)
+      if (!document.hidden) timer = setTimeout(refresh, 200)
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [id, statusDirectory, statusGit, unavailable, status?.started])
+  return <div className="terminal-status">
+    {unavailable || <>
+      {statusDirectory && project?.cwd && <button className="status-directory" dir="rtl"
+        title={project.cwd + ' · 点击复制路径'} onMouseDown={(e) => e.preventDefault()}
+        onClick={() => { api.writeClipboard(project.cwd); setCopied(true) }}>
+        <bdi>{copied ? '已复制路径' : project.cwd}</bdi>
+      </button>}
+      {statusGit && project?.branch && <span className="status-git" title={project.root}>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+          <circle cx="4" cy="3" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="4" cy="13" r="2"/>
+          <path d="M4 5v6m8-5q0 4-8 4"/>
+        </svg> {project.branch}
+      </span>}
+      {statusTask && <span className="status-task" data-failed={!!status?.code || undefined}>
+        {status?.started ? <Elapsed start={status.started} /> : status?.process ? '▶ ' + status.process
+          : status?.code !== undefined ? '退出 ' + status.code + ' · ' + status.seconds + 's' : '就绪'}
+      </span>}
+    </>}
+  </div>
+}

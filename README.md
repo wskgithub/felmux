@@ -129,9 +129,35 @@ term_manager_precmd() {
 }
 add-zsh-hook preexec term_manager_preexec
 add-zsh-hook precmd term_manager_precmd
+PROMPT+=$'%{\e]133;B\a%}'
 ```
 
 </details>
+
+## Command history, splits and status bar
+
+Press `Ctrl+Shift+R` to open command history. Recording is off by default. Turn it on
+and open a new Bash terminal. Search across tabs by command or directory, or filter
+by the active Git root (current directory and descendants outside a repository).
+Use the arrow keys to select a command. Enter fills the current idle pane without
+sending a newline or broadcasting. Review the text before running it.
+
+Recent history holds 500 entries in memory. Turning recording off or quitting clears
+it. Starred commands and paths persist locally in plain text until unstarred (up to
+200 entries). Commands can contain secrets. Recording uses single-line echoes
+delimited by OSC 133 A, B and C on the normal screen. It skips leading whitespace,
+control characters and commands over 4096 characters. Custom prompts, resizes and
+redraws can affect capture. Shell history files and shell retention policies are
+independent of this setting.
+
+Drag a pane's top-right handle onto another pane in the same tab to swap them,
+or press Esc to cancel. Drag a divider to resize. The command palette offers
+tiling, equal columns and equal rows. Click the zoom badge to restore the layout.
+
+Settings → Terminal lets you toggle the directory, Git branch and task status
+individually. Click the path to copy it. The directory and Git branch reflect the
+active pane's local environment, including during SSH sessions. Git is optional.
+Exit codes and durations require shell markers.
 
 ## Global search and workspaces
 
@@ -141,7 +167,7 @@ Use case-sensitive, whole-word or regular expression matching. Each pane shows
 its first five results and has its own **Show more** button. Searches cover up to
 4096 characters per line and the most recent 500 lines in parked panes. Selecting
 a parked result restores its tab and highlights the text if it is still available.
-Regular expressions run in a worker with a timeout. No separate history is written.
+Regular expressions run in a worker with a timeout. Global search works with command history disabled.
 
 Use `Ctrl+Shift+O` to save a named workspace. Restoring it adds new terminals to
 the current window and applies the saved window size, font, tabs, groups, pins,
@@ -560,8 +586,8 @@ Works out of the box, nothing to configure:
 - **Settings toggle** (Terminal → Rendering): off forces the DOM renderer everywhere;
   the switch applies live without recreating open terminals (terminals created
   afterwards follow the new setting)
-- The cost: one WebGL context + glyph atlas per terminal, a modest memory increase
-  (measured ~+200MB with 20 tabs); constrained machines can turn it off
+- Up to six panes use WebGL, with priority given to the focused pane, visible
+  splits and recently used panes. Other panes keep their scrollback using DOM rendering.
 
 ## AI Agent launching (auto-discovery)
 
@@ -933,6 +959,8 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs
 - `Ctrl+Shift+Q` request exit and confirm if a foreground task is running
 - `Ctrl+Shift+H` global search, `Ctrl+Shift+O` workspaces
+- `Ctrl+Shift+R` command history and favorites
+- `Ctrl+Alt+Shift+Arrow` swap adjacent panes, `Ctrl+Alt+Shift+T` tile panes
 - `Ctrl+Shift+B` toggle the group sidebar (works whether focus is in a terminal or not)
 - `Ctrl+Shift+P` toggle the command palette (same; see [Command palette](#command-palette))
 - `Ctrl+Shift+F` terminal buffer search, scrollback included (see

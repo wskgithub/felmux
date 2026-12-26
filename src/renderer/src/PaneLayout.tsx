@@ -28,7 +28,7 @@ interface Props {
   // 回滚行数（settings.scrollbackLines）：透传给 TermView 作 xterm scrollback
   scrollback: number
   scheme: ThemeDef
-  gpu: boolean
+  gpuPanes: Set<string>
   osc52: boolean
   onTitle: (id: string, title: string) => void
   onTerminal: (id: string, t: Terminal | null) => void
@@ -38,6 +38,7 @@ interface Props {
   onPasteText: (id: string, text: string) => void
   // 点击 pane（App 更新 activePanes 并同步 tmux 侧 active）
   onPaneFocus: (id: string) => void
+  onSwap: (from: string, to: string) => void
 }
 
 export function PaneLayout({
@@ -49,7 +50,7 @@ export function PaneLayout({
   fontSize,
   scrollback,
   scheme,
-  gpu,
+  gpuPanes,
   osc52,
   onTitle,
   onTerminal,
@@ -57,10 +58,38 @@ export function PaneLayout({
   onContextMenu,
   onInput,
   onPasteText,
-  onPaneFocus
+  onPaneFocus,
+  onSwap
 }: Props) {
   const { hint } = useShortcutHints()
   const hostRef = useRef<HTMLDivElement>(null)
+  const [moving, setMoving] = useState('')
+  const [target, setTarget] = useState('')
+  const cancelSwap = () => { setMoving(''); setTarget('') }
+  const dropTarget = (ev: React.PointerEvent) => {
+    const box = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('.pane-box')
+    if (!box || !hostRef.current?.contains(box) || box.dataset.paneId === moving) return ''
+    return box.dataset.paneId ?? ''
+  }
+  useEffect(() => {
+    if (!moving) return
+    if (!visible || !panes.some((p) => p.id === moving) || panes.some((p) => p.zoomed)) {
+      cancelSwap()
+      return
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      cancelSwap()
+    }
+    window.addEventListener('keydown', escape, true)
+    window.addEventListener('blur', cancelSwap)
+    return () => {
+      window.removeEventListener('keydown', escape, true)
+      window.removeEventListener('blur', cancelSwap)
+    }
+  }, [moving, panes, visible])
   // cell 尺寸估算（TermView fit 后的容器像素 ÷ cols）：布局像素换算与 window
   // 总尺寸上报的公共基准；字体变化时经 metrics 自然刷新。同一终端字体下所有
   // pane 的 cell 一致，任一 pane 的上报都更新它
@@ -243,7 +272,7 @@ export function PaneLayout({
       const d = dragRef.current
       dragRef.current = null
       setDragLine(null)
-      if (!d) return
+      if (!d || ev.type === 'pointercancel') return
       const cur = panesRef.current.find((p) => p.id === d.grip.paneId)
       // cell 取拖拽启动时的渲染值（拖拽期间字体不会变）
       if (d.grip.vertical) {
@@ -272,6 +301,12 @@ export function PaneLayout({
       style={{ display: visible ? 'block' : 'none' }}
       data-tab-id={tabId}
       ref={hostRef}
+      onPointerMoveCapture={moving ? (e) => setTarget(dropTarget(e)) : undefined}
+      onPointerUpCapture={moving ? (e) => {
+        const to = dropTarget(e)
+        cancelSwap()
+        if (to && e.isPrimary && e.button === 0) onSwap(moving, to)
+      } : undefined}
     >
       {layout.pct
         ? layout.boxes.map((b) => (
@@ -283,7 +318,7 @@ export function PaneLayout({
                 fontSize={fontSize}
                 scrollback={scrollback}
                 scheme={scheme}
-                gpu={gpu}
+                gpu={gpuPanes.has(b.id)}
                 osc52={osc52}
                 onTitle={(t) => onTitle(b.id, t)}
                 onTerminal={onTerminal}
@@ -312,6 +347,7 @@ export function PaneLayout({
                   height: r.height
                 }}
                 data-pane-id={p.id}
+                data-swap-target={target === p.id || undefined}
                 data-zoomed={p.zoomed ? '1' : undefined}
                 onMouseDown={() => onPaneFocus(p.id)}
               >
@@ -322,7 +358,7 @@ export function PaneLayout({
                   fontSize={fontSize}
                   scrollback={scrollback}
                   scheme={scheme}
-                  gpu={gpu}
+                  gpu={gpuPanes.has(p.id)}
                   osc52={osc52}
                   onTitle={(t) => onTitle(p.id, t)}
                   onTerminal={onTerminal}
@@ -332,11 +368,25 @@ export function PaneLayout({
                   onInput={(d) => onInput(p.id, d)}
                   onPasteText={onPasteText}
                 />
+                {!layout.zoomedId && layout.boxes.length > 1 && (
+                  <button className="pane-swap" tabIndex={-1} title="拖到另一个窗格交换位置，Esc 取消"
+                    aria-label="拖动交换窗格" data-moving={moving === p.id || undefined}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0 || !e.isPrimary) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      e.currentTarget.setPointerCapture(e.pointerId)
+                      setMoving(p.id)
+                    }}
+                    onLostPointerCapture={cancelSwap} onPointerCancel={cancelSwap}>⠿</button>
+                )}
                 {/* 放大指示徽标：zoom 满铺时 pane 边框被 xterm 画布盖住（分屏态
                     靠 pane 间缝隙露出活跃边框，满铺时三边无缝），需要一个明确的
                     「在放大中」提示与退出方式 */}
                 {p.zoomed && (
-                  <div className="pane-zoom-badge">已放大{hint('zoom') && ' · ' + hint('zoom') + ' 退出'}</div>
+                  <button className="pane-zoom-badge" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation() }}
+                    onClick={() => api.zoomPane(p.id)}>退出放大{hint('zoom') && ' · ' + hint('zoom')}</button>
                 )}
               </div>
             )

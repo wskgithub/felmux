@@ -430,6 +430,11 @@ export interface AppSettings {
   groupBroadcast: boolean
   shortcuts: Record<string, string>
   shellIntegration: boolean
+  commandHistory: boolean
+  statusBar: boolean
+  statusDirectory: boolean
+  statusGit: boolean
+  statusTask: boolean
   taskNotifications: boolean
   shiftEnterCsi: boolean
   confirmMultiline: boolean
@@ -479,6 +484,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   groupBroadcast: false,
   shortcuts: {},
   shellIntegration: false,
+  commandHistory: false,
+  statusBar: true,
+  statusDirectory: true,
+  statusGit: true,
+  statusTask: true,
   taskNotifications: false,
   shiftEnterCsi: false,
   confirmMultiline: true,
@@ -631,7 +641,10 @@ export interface Api {
     args: unknown[]
   ): Promise<FsCallShape>
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
-  paneIndex(): Promise<PaneSummary[]>
+  paneIndex(compact?: boolean): Promise<PaneSummary[]>
+  projectInfo(id: string, git: boolean): Promise<{ cwd: string; root?: string; branch?: string }>
+  swapPanes(from: string, to: string): Promise<void>
+  arrangePanes(id: string, layout: 'tiled' | 'even-horizontal' | 'even-vertical'): Promise<void>
   checkWorkspace(profiles: string[], directories: string[]): Promise<{ unavailable: string[]; paths: (string | null)[] }>
   backgroundRows(id: string): Promise<string[]>
   taskComplete(code: number, seconds: number): void
