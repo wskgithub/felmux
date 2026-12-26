@@ -9,6 +9,18 @@ const path = require('node:path')
 const asar = require('@electron/asar')
 const root = process.argv[2]
 const archive = path.join(root, 'app.asar')
+const metadata = JSON.parse(asar.extractFile(archive, 'package.json').toString())
+const expected = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+if (metadata.version !== expected.version) throw Error('Package version mismatch')
+// 托管构建必须来自工作流对应的干净提交。本地有未提交修改时仍允许试打包。
+const commit = process.env.TM_EXPECT_COMMIT || process.env.GITHUB_SHA
+if (commit) {
+  const main = asar.extractFile(archive, metadata.main.replace(/^\.\//, '')).toString()
+  const revision = main.match(/\brevision:\s*["']([^"']+)["']/)?.[1]
+  if (!revision || !/^[0-9a-f]{7,40}$/.test(revision) || !commit.startsWith(revision)) {
+    throw Error('Unexpected package revision ' + revision + ', expected ' + commit)
+  }
+}
 function check(file, text) {
   const match = text.match(/--e2e-|--smoke\b|__e2e\w+|SMOKE_OK|E2E_FAIL/i)
   if (match) throw new Error(`${file} contains ${match[0]}`)

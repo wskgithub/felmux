@@ -2,6 +2,7 @@ node_modules/
 out/
 dist/
 *.tsbuildinfo
+/electron.vite.config.[0-9]*.mjs
 .npm-cache/
 .cache/
 .mimosa/
