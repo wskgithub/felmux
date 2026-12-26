@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { IBuffer, Terminal } from '@xterm/xterm'
+import type { Terminal } from '@xterm/xterm'
 import { api, type TermInfo, type UnparkedTab } from './api'
 import { commandLines } from './TaskStatus'
+import { readLine, terminalRows, type Row } from './searchRows'
 
-interface Row {
-  text: string
-  line?: number
-  screen?: string
-  occurrence?: number
-}
 export interface Hit extends Row {
   tab: string
   pane: string
@@ -30,15 +25,6 @@ interface Props {
 const scopes = ['全部', '命令', '目录', '错误', '后台'] as const
 const errorPattern = /error|failed|fatal|exception|panic|失败|错误/i
 
-function readLine(buffer: IBuffer, i: number) {
-  let text = buffer.getLine(i)?.translateToString(true) ?? ''
-  let end = i
-  while (text.length < 4096 && end < i + 31 && buffer.getLine(end + 1)?.isWrapped) {
-    text += buffer.getLine(++end)!.translateToString(true)
-  }
-  return { text: text.slice(0, 4096), end }
-}
-
 // 恢复、持续输出、回滚区裁剪都可能改变行号。先核实原位置，再按原文从底部反查。
 export function highlightHit(t: Terminal, hit: Hit) {
   const buffer = t.buffer.active
@@ -55,21 +41,9 @@ export function highlightHit(t: Terminal, hit: Hit) {
   // 快照过期时只查附近的回滚区，避免为一次点击同步读取上百万行。
   const bottom = Math.min(buffer.length - 1, (hit.line ?? buffer.length) + 32)
   for (let i = bottom; i >= Math.max(0, bottom - 2000); i--) {
-    if (buffer.getLine(i)?.isWrapped) continue
+    if (i > 0 && buffer.getLine(i)?.isWrapped) continue
     if (skip && readLine(buffer, i).text.includes(hit.text)) skip--
     else if (select(i)) return
-  }
-}
-
-function* terminalRows(term: Terminal, id: string, commands: boolean): Generator<Row> {
-  const markers = commands ? new Set(commandLines(id)) : undefined
-  const buffers = term.buffer.active.type === 'alternate' && !commands
-    ? [term.buffer.active, term.buffer.normal] : [term.buffer.normal]
-  for (const buffer of buffers) {
-    for (let i = buffer.length - 1; i >= 0; i--) {
-      if (markers ? !markers.has(i) : buffer.getLine(i)?.isWrapped) continue
-      yield { text: readLine(buffer, i).text, line: i, screen: buffer.type }
-    }
   }
 }
 
@@ -92,17 +66,15 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
     let worker: Worker | undefined
     let timeout: ReturnType<typeof setTimeout>
     const q = query.trim()
+    const flags = sensitive ? 'u' : 'iu'
+    const literal = q.replace(/[.*+?^$()|[\]\\]/g, '\\$&')
+    const boundary = '[\\p{L}\\p{N}_]'
+    const re = regex ? undefined : new RegExp(whole ? '(?<!' + boundary + ')' + literal + '(?!' + boundary + ')' : literal, flags)
     const match = async (rows: Row[]): Promise<number[]> => {
       if (canceled) return []
       const lines = rows.map((r) => r.text)
       if (!q) return lines.map(() => 0)
-      const flags = sensitive ? 'u' : 'iu'
-      if (!regex) {
-        const literal = q.replace(/[.*+?^$()|[\]\\]/g, '\\$&')
-        const boundary = '[\\p{L}\\p{N}_]'
-        const re = new RegExp(whole ? '(?<!' + boundary + ')' + literal + '(?!' + boundary + ')' : literal, flags)
-        return lines.map((s) => s.search(re))
-      }
+      if (re) return lines.map((s) => s.search(re))
       const active = worker ??= new Worker(new URL('./searchWorker.ts', import.meta.url), { type: 'module' })
       return new Promise<number[]>((resolve, reject) => {
         timeout = setTimeout(() => {
@@ -131,6 +103,7 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
         byTab.set(p.tabId, siblings)
       }
       const found: Group[] = []
+      let lastYield = performance.now()
       const sources = new Map<string, AsyncGenerator<Hit>>()
       async function* scan(p: typeof panes[number], label: string): AsyncGenerator<Hit> {
         const base = { tab: p.tabId, pane: p.id, parked: p.parked }
@@ -144,7 +117,7 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
         if (p.parked && scope === '命令') return
         const rows: Iterable<Row> = p.parked
           ? (await api.backgroundRows(p.id)).reverse().map((text) => ({ text }))
-          : term ? terminalRows(term, p.id, scope === '命令') : []
+          : term ? terminalRows(term, scope === '命令' ? commandLines(p.id) : undefined) : []
         const occurrences = new Map<string, number>()
         const iterator = rows[Symbol.iterator]()
         while (!canceled) {
@@ -165,8 +138,12 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
             occurrences.set(excerpt, occurrence + 1)
             yield { ...base, ...row, text: excerpt, occurrence }
           }
+          // 多个短窗格共享时间预算。大回滚区按帧让出界面，避免每批都等浏览器定时器。
+          if (performance.now() - lastYield >= 8) {
+            await new Promise((resolve) => void setTimeout(resolve, 0))
+            lastYield = performance.now()
+          }
           if (batch.length < 256) break
-          await new Promise((resolve) => void setTimeout(resolve, 0))
         }
       }
       // 每个窗格独立分页。多读一条确认还有结果，展开时从保留的游标继续。

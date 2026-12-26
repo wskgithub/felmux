@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0-rc.4",
   "description": "Linux 终端工作区，支持 tmux 会话保持、分屏、SSH 和 AI 命令行工具",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -22,7 +22,8 @@
     "docs:check": "node ci/check-docs.mjs",
     "lint": "eslint --max-warnings 0 src ci electron.vite.config.ts eslint.config.mjs",
     "format:check": "prettier --check eslint.config.mjs ci/*.mjs ci/*.test.ts src/main/testRunner.ts src/main/pluginProtocol.ts src/main/terminalModes.ts src/main/testSuites src/renderer/src/useAutoSnapshot.ts src/renderer/src/useTerminalReading.ts",
-    "test:unit": "esbuild ci/terminal-modes.test.ts --bundle --platform=node --outfile=node_modules/.tmp/terminal-modes.cjs && node node_modules/.tmp/terminal-modes.cjs",
+    "test:unit": "esbuild ci/unit.ts --bundle --platform=node --alias:electron=./ci/electron-stub.ts --outfile=node_modules/.tmp/unit.cjs && node node_modules/.tmp/unit.cjs",
+    "bench:transport": "TM_BENCH_TRANSPORT=1 npm run test:unit",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit && npm run test:core && npm run docs:check",
     "audit:deps": "npm audit --audit-level=high",
     "test:core": "esbuild ci/core-tests.ts --bundle --platform=node --define:window=globalThis --outfile=node_modules/.tmp/term-core.cjs && node node_modules/.tmp/term-core.cjs",

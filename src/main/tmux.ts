@@ -97,6 +97,7 @@ function unescapeBytes(buf: Buffer): Buffer {
 const CMD_TIMEOUT_MS = 8000
 const FLUSH_DEBOUNCE_MS = 5
 const FLUSH_CHUNK = 2048
+const HEX_DIGITS = Buffer.from('0123456789abcdef')
 const RESIZE_DEBOUNCE_MS = 120
 // %layout-change 合并对账的防抖：拖拽与连锁重排会连发事件
 const PANE_SYNC_DEBOUNCE_MS = 150
@@ -154,7 +155,7 @@ export class TmuxBackend {
   private pending: PendingCommand[] = []
   /** 行帧缓冲（字节级）：tmux 负载含未经转义的原样 UTF-8，先按 0x0A 分行再谈解码
       （多字节字符的组成字节均 ≥0x80，不可能与帧分隔符混淆） */
-  private buf: Buffer = Buffer.alloc(0)
+  private frameParts: Buffer[] = []
   private session = ''
   private sessionName = ''
   private socketName = ''
@@ -392,7 +393,7 @@ export class TmuxBackend {
   }
 
   private resetProtocol(): void {
-    this.buf = Buffer.alloc(0)
+    this.frameParts.length = 0
     this.pending.forEach((p) => {
       clearTimeout(p.timer)
       p.reject(new Error('tmux client stopped'))
@@ -670,6 +671,9 @@ export class TmuxBackend {
     if (status) this.emit('term:task', id, status, false)
     const rec = this.paneRecords.get(id)
     if (!rec || !this.replayPending.has(id)) return ''
+    // 快照之前的字节流可能已中断。旧屏残片不能和快照之后的输出拼在一起。
+    this.paneDecoders.delete(rec.pane)
+    this.titleHold.delete(rec.pane)
     let text = ''
     try {
       // 屏幕快照不含终端模式。程序还在运行，恢复的 xterm 收不到最初的 DECSET。
@@ -728,7 +732,6 @@ export class TmuxBackend {
   private onData(chunk: Buffer): void {
     // 字节级行帧：帧缓冲绝不做字符串解码（解码只在「整行非 %output」与
     // 「按 pane 重组后的负载」两个安全位置发生）
-    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk
     // 合并同一读取批次中连续的同窗格输出，控制帧、窗格切换均先冲刷。
     let pane = ''
     const parts: Buffer[] = []
@@ -737,10 +740,17 @@ export class TmuxBackend {
       this.emitOutput(pane, parts.length === 1 ? parts[0] : Buffer.concat(parts))
       parts.length = 0
     }
+    // 长帧跨多次读取时只扫描新字节，到换行再拼一次，避免反复复制和扫描整个前缀。
+    let start = 0
     let idx: number
-    while ((idx = this.buf.indexOf(0x0a)) >= 0) {
-      const lineBytes = this.buf.subarray(0, idx)
-      this.buf = this.buf.subarray(idx + 1)
+    while ((idx = chunk.indexOf(0x0a, start)) >= 0) {
+      let lineBytes = chunk.subarray(start, idx)
+      start = idx + 1
+      if (this.frameParts.length) {
+        this.frameParts.push(lineBytes)
+        lineBytes = Buffer.concat(this.frameParts)
+        this.frameParts.length = 0
+      }
       if (!this.pending[0]?.inBlock && lineBytes.subarray(0, 8).equals(OUT_PREFIX)) {
         // %output <pane> <payload>：payload 保持字节，交 pane 级重组解码
         const rest = lineBytes.subarray(8)
@@ -757,6 +767,7 @@ export class TmuxBackend {
         this.onLine(lineBytes.toString('utf8'))
       }
     }
+    if (start < chunk.length) this.frameParts.push(chunk.subarray(start))
     flush()
   }
 
@@ -776,9 +787,9 @@ export class TmuxBackend {
       // 映射未建立：暂存等 create() 冲刷；已清理的 pane 是迟到事件，丢弃。
       // 暂存有界（pane 数与每 pane 块数都封顶），永不注册的 pane 不会积压
       if (this.gonePanes.has(pane)) return
-      if (this.earlyOutputs.size >= 32) {
+      if (!this.earlyOutputs.has(pane) && this.earlyOutputs.size >= 32) {
         const oldest = this.earlyOutputs.keys().next().value
-        if (oldest !== undefined && oldest !== pane) this.earlyOutputs.delete(oldest)
+        if (oldest !== undefined) this.earlyOutputs.delete(oldest)
       }
       const list = this.earlyOutputs.get(pane) ?? []
       if (list.length < 64) list.push(payload)
@@ -796,6 +807,7 @@ export class TmuxBackend {
     const text = dec.write(payload)
     if (!text) return
     const converted = this.convertTmuxTitle(pane, text)
+    if (!converted) return
     const tail = this.replayTail.get(id)
     if (tail) tail.push(converted)
     else this.emit('term:data', id, converted)
@@ -1013,6 +1025,7 @@ export class TmuxBackend {
   async protectPane(id: string, value: boolean) {
     const { rec, tab } = this.layoutTarget(id)
     rec.readOnly = value === true
+    if (rec.readOnly) this.cancelInput(id)
     await this.syncPanes(tab.window)
   }
 
@@ -1242,31 +1255,37 @@ export class TmuxBackend {
    * 序列可能被 tmux 按 write 边界拆到多个 %output 事件里，需按 pane 留存残片。
    */
   private convertTmuxTitle(pane: string, data: string): string {
-    let buf = (this.titleHold.get(pane) ?? '') + data
+    const held = this.titleHold.get(pane)
+    if (!held && !data.includes('\x1b')) return data
+    if (held) this.titleHold.delete(pane)
+    const buf = held ? held + data : data
     let out = ''
+    let pos = 0
     for (;;) {
-      const start = buf.indexOf('\x1bk')
-      if (start === -1) {
-        out += buf
-        buf = ''
-        break
+      const start = buf.indexOf('\x1bk', pos)
+      if (start < 0) {
+        // 起始符本身也可能拆在 ESC 与 k 之间。
+        if (buf.endsWith('\x1b')) {
+          this.titleHold.set(pane, '\x1b')
+          return out + buf.slice(pos, -1)
+        }
+        return out + buf.slice(pos)
       }
-      out += buf.slice(0, start)
-      const end = buf.indexOf('\x1b\\', start + 2)
-      if (end === -1) {
-        buf = buf.slice(start)
-        break
+      out += buf.slice(pos, start)
+      let end = start + 2
+      while (end < buf.length && end - start <= 4096 && buf.charCodeAt(end) >= 32) end++
+      if (end - start <= 4096 && buf.startsWith('\x1b\\', end)) {
+        out += '\x1b]2;' + buf.slice(start + 2, end) + '\x1b\\'
+        pos = end + 2
+      } else if (end - start <= 4096 && (end === buf.length || buf.slice(end) === '\x1b')) {
+        this.titleHold.set(pane, buf.slice(start))
+        return out
+      } else {
+        // 控制字符或过长的标题视为损坏，保留正文，重新解析后面的转义。
+        out += buf.slice(start, end)
+        pos = end
       }
-      out += `\x1b]2;${buf.slice(start + 2, end)}\x1b\\`
-      buf = buf.slice(end + 2)
     }
-    // 残片过长视为序列损坏，直接放行避免无限滞留
-    if (buf.length > 4096) {
-      out += buf
-      buf = ''
-    }
-    this.titleHold.set(pane, buf)
-    return out
   }
 
   write(id: string, data: string | Uint8Array): void {
@@ -1285,18 +1304,32 @@ export class TmuxBackend {
     }
   }
 
+  private cancelInput(id: string): void {
+    clearTimeout(this.inputTimers.get(id))
+    this.inputTimers.delete(id)
+    this.inputBuffers.delete(id)
+  }
+
   private flushInput(id: string): void {
     this.inputTimers.delete(id)
     const rec = this.paneRecords.get(id)
     const data = this.inputBuffers.get(id)
     this.inputBuffers.delete(id)
-    if (!rec || !this.tabs.get(rec.tabId)?.alive || !data?.length) return
+    if (!rec || rec.readOnly || this.recovering || !this.tabs.get(rec.tabId)?.alive || !data?.length) return
     // -H 按字节直达 PTY，保留 Ctrl+J (LF)、Enter (CR) 和传统鼠标协议的高位坐标。
     // 文本粘贴的换行归一化在渲染层输入源完成。
     const bytes = data.length === 1 && Buffer.isBuffer(data[0]) ? data[0] : Buffer.concat(data)
+    // 一次粘贴复用一个分块，避免为每个字节分配正则匹配项和短字符串。
+    const hex = Buffer.allocUnsafe(Math.min(bytes.length, FLUSH_CHUNK) * 3)
     for (let i = 0; i < bytes.length; i += FLUSH_CHUNK) {
-      const hex = bytes.subarray(i, i + FLUSH_CHUNK).toString('hex').match(/../g)!
-      this.fire(`send-keys -t ${rec.pane} -H ${hex.join(' ')}`)
+      let n = 0
+      const end = Math.min(bytes.length, i + FLUSH_CHUNK)
+      for (let j = i; j < end; j++) {
+        hex[n++] = 32
+        hex[n++] = HEX_DIGITS[bytes[j] >> 4]
+        hex[n++] = HEX_DIGITS[bytes[j] & 15]
+      }
+      this.fire(`send-keys -t ${rec.pane} -H${hex.toString('ascii', 0, n)}`)
     }
   }
 
@@ -1398,7 +1431,7 @@ export class TmuxBackend {
       const editor = this.editors.has(from)
       clearTimeout(this.inputTimers.get(from))
       this.flushInput(from)
-      // 解码器和标题残片按 tmux pane 编号索引，移动后继续使用。
+      // 保留原 tmux pane 的统计和键盘模式，新的视图会重新取屏。
       this.paneRecords.delete(from)
       this.cleanupPane(from)
       if (created) this.adopt(created, rec.pane, window)
@@ -1559,6 +1592,9 @@ export class TmuxBackend {
       info.pinned = patch.pinned
       if (patch.groupId !== undefined) info.groupId = patch.groupId
     }
+    for (const [pid, rec] of this.paneRecords) {
+      if (rec.tabId === id) this.cancelInput(pid)
+    }
     this.parked.set(id, { info, window: tab.window, renamed: patch.renamed, group: patch.group })
     this.tabs.delete(id)
     return true
@@ -1707,6 +1743,7 @@ export class TmuxBackend {
     const rows = await this.send(`display-message -p -t ${rec.pane} '#{pane_dead} #{pane_in_mode} #{alternate_on} #{pane_current_command}'`).catch(() => [])
     const command = rows[0]?.match(/^0 0 0 (\S+)$/)?.[1]
     return !!command && !this.disconnected && rec === this.paneRecords.get(id) &&
+      !rec.readOnly && !!this.tabs.get(rec.tabId)?.alive &&
       !this.foregroundBusy(id, command) && (!!((this.modes.get(id) ?? 0) & PASTE) || this.tasks.has(id))
   }
 
@@ -1795,10 +1832,7 @@ export class TmuxBackend {
     this.editors.delete(id)
     this.modes.delete(id)
     this.replayTail.delete(id)
-    const t = this.inputTimers.get(id)
-    if (t) clearTimeout(t)
-    this.inputTimers.delete(id)
-    this.inputBuffers.delete(id)
+    this.cancelInput(id)
     const r = this.resizeTimers.get(id)
     if (r) clearTimeout(r)
     this.resizeTimers.delete(id)

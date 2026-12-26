@@ -40,10 +40,17 @@ const previous = 'term-manager.previous.v1'
 export async function capture(state: WindowState, name: string, command = ''): Promise<Workspace> {
   const { tabs, groups, active, renamed, settings, names } = state
   const panes = await api.paneIndex()
+  const byTab = new Map<string, typeof panes>()
+  for (const pane of panes) {
+    if (pane.parked) continue
+    const row = byTab.get(pane.tabId) ?? []
+    row.push(pane)
+    byTab.set(pane.tabId, row)
+  }
   const saved: SavedTab[] = []
   for (const tab of tabs) {
-    const row = panes.filter((p) => p.tabId === tab.id && !p.parked)
-    if (!row.length) continue
+    const row = byTab.get(tab.id)
+    if (!row?.length) continue
     saved.push({ tab, layout: row[0].layout, directories: row.map((p) => p.cwd),
       profiles: row.map((p) => p.profileId || tab.profileId),
       captions: row.map((p) => names[p.id] ?? ''),
@@ -66,22 +73,27 @@ function validate(w: Workspace, imported: boolean): Workspace {
   if (!w || !plain(w.name, 100) || !w.name.trim() || !plain(w.fontFamily, 256) ||
     ![w.width, w.height, w.fontSize].every(Number.isFinite) || !Array.isArray(w.tabs) ||
     !w.tabs.length || w.tabs.length > 100 || !Array.isArray(w.groups) || w.groups.length > 100) invalid()
+  const localOnly = imported || !!w.localOnly
+  const groupIds = new Set<string>()
   const groups = w.groups.map((g) => {
-    if (!g || !plain(g.id, 100) || !plain(g.name, 100) || !plain(g.color, 64)) invalid()
+    if (!g || !plain(g.id, 100) || !g.id || groupIds.has(g.id) || !plain(g.name, 100) || !plain(g.color, 64)) invalid()
+    groupIds.add(g.id)
     return { id: g.id, name: g.name, color: /^#[0-9a-f]{6}$/i.test(g.color) ? g.color : '#89b4fa', collapsed: !!g.collapsed }
   })
   const tabs = w.tabs.map((t) => {
     const tab = t?.tab
     if (!tab || !plain(tab.id, 100) || !tab.id || ids.has(tab.id) || !plain(tab.title, 512) ||
-      !plain(tab.profileId, 256) || (imported && !shell(tab.profileId)) ||
+      !plain(tab.profileId, 256) || (localOnly && !shell(tab.profileId)) ||
       !Array.isArray(t.directories) || !t.directories.length || t.directories.length > 64 ||
-      !t.directories.every((d) => plain(d, 4096) && (!imported || d.startsWith('/'))) ||
+      !t.directories.every((d) => plain(d, 4096) && (!localOnly || d.startsWith('/'))) ||
+      (t.profiles !== undefined && !Array.isArray(t.profiles)) ||
+      (t.captions !== undefined && !Array.isArray(t.captions)) ||
       !Number.isInteger(t.active) || t.active < 0 || t.active >= t.directories.length ||
       !plain(t.layout, 8192) || !/^[0-9a-f]{4},[\d,x{}\[\]]+$/.test(t.layout)) invalid()
     ids.add(tab.id)
     const profiles = t.directories.map((_, i) => {
       const id = t.profiles?.[i] ?? tab.profileId
-      if (!id || !plain(id, 256) || (imported && !shell(id))) invalid()
+      if (!id || !plain(id, 256) || (localOnly && !shell(id))) invalid()
       return id
     })
     const captions = t.directories.map((_, i) => {
@@ -92,7 +104,6 @@ function validate(w: Workspace, imported: boolean): Workspace {
       groupId: groups.find((g) => g.id === tab.groupId)?.id }, directories: t.directories,
       layout: t.layout, profiles, active: t.active, renamed: !!t.renamed, captions }
   })
-  const localOnly = imported || !!w.localOnly
   return { name: w.name.trim(), tabs, groups, active: ids.has(w.active) ? w.active : tabs[0].tab.id,
     fontFamily: w.fontFamily, fontSize: w.fontSize, width: w.width, height: w.height, localOnly,
     command: !localOnly && plain(w.command, 500) ? w.command : '' }

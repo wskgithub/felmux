@@ -5,6 +5,13 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.0.0-rc.4 — 2026-12-26
+
+- Fix fragmented tmux titles, stale bytes after screen replay, and missing early output when many panes start. Cancel queued input on read-only and background transitions. Preserve negotiated key releases when a modifier is released first.
+- Keep workspace groups together on retry and command history in execution order. Search wrapped lines up to the documented limit, including partially retained scrollback. Speed up command searches, fragmented reads and large paste encoding.
+- 修复 tmux 标题分片、回放残留字节和多窗格启动时首段输出丢失的问题。切换只读或后台时撤销待发送输入，修复先松开修饰键时丢失的按键释放事件。
+- 工作区重试保留原分组，命令历史按执行顺序去重。全局搜索覆盖窄窗格长行和回滚区顶部残行，加快命令定位、分片读取和大段粘贴编码。
+
 ## 1.0.0-rc.3 — 2026-12-26
 
 - Isolate tmux mode tracking and test fragmented keyboard and shell sequences. Keep pane reading and workspace snapshots in separate hooks, and split plugin handling, styles and E2E suites by feature.

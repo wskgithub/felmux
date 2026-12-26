@@ -68,7 +68,7 @@ export function attachStatus(id: string, tab: string, t: Terminal, hidden: () =>
       pane.promptCwd = data.startsWith(prefix + '/') ? data.slice(prefix.length) : undefined
     } else if (event === 'B' && pane.prompt) {
       pane.command?.dispose()
-      pane.command = beginCommand(id, t, pane.promptCwd)
+      pane.command = beginCommand(t, () => pane.promptCwd ?? api.termCwd(id).catch(() => undefined))
     } else if (event === 'C') {
       pane.complete = pane.command?.complete
       void pane.command?.finish()

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { beginCommand, clearHistory, enableHistory, getRecent } from '../src/renderer/src/history'
 import { KeyModes, setKeyMode } from '../src/shared/keyModes'
 import { connections, sshProfile } from '../src/shared/ssh'
 import { OutputQueue } from '../src/main/outputQueue'
 import { replayScreen } from '../src/main/replayScreen'
 import { clearSnapshots, portable, rotateSnapshot, saveSnapshot, snapshots, type Workspace } from '../src/renderer/src/workspaceData'
+import { readLine, terminalRows } from '../src/renderer/src/searchRows'
 import { selection } from '../src/renderer/src/WorkspacePreview'
 
 import { singleDeviceReplies } from '../src/main/testSuites/deviceReplies'
@@ -59,6 +62,24 @@ q.reset()
 q.flush()
 assert.equal(events.length, 5)
 
+// 窄分屏超过 32 行也应查到前 4096 个字符，回滚区顶部可能只剩半行。
+const wrapped = Array.from({ length: 70 }, (_, i) => i === 40 ? 'needle' : 'x'.repeat(64))
+const narrow = { length: wrapped.length, type: 'normal', getLine: (i: number) => i < wrapped.length
+  ? { isWrapped: i !== 0, translateToString: () => wrapped[i] } : undefined }
+assert.equal(readLine(narrow, 0).text, wrapped.join('').slice(0, 4096))
+assert.equal(readLine(narrow, 0).end, 64)
+const clipped = { ...narrow, getLine: (i: number) => narrow.getLine(i + 1) }
+assert.equal([...terminalRows({ buffer: { normal: clipped, active: clipped } })].at(-1)?.text, wrapped.slice(1).join('').slice(0, 4096))
+let inspected = 0
+const huge = { length: 1_000_000, type: 'normal', getLine: (i: number) => {
+  inspected++
+  return { isWrapped: false, translateToString: () => 'cmd ' + i }
+} }
+const term = { buffer: { normal: huge, active: huge } }
+assert.deepEqual(Array.from(terminalRows(term, [4, 90, 4, -1, huge.length]), (r) => r.text), ['cmd 90', 'cmd 4'])
+assert.ok(inspected <= 4)
+assert.deepEqual([...terminalRows(term, [])], [])
+
 const memory = new Map<string, string>()
 Object.assign(globalThis, { localStorage: {
   getItem: (k: string) => memory.get(k), setItem: (k: string, v: string) => memory.set(k, v),
@@ -84,4 +105,53 @@ rotateSnapshot(2)
 assert.deepEqual(snapshots().map((w) => w.width), [906, 905])
 clearSnapshots()
 assert.equal(memory.size, 0)
-console.log('CORE_OK replay ssh output workspaces snapshots')
+console.log('CORE_OK replay ssh output workspaces snapshots search')
+
+test('跨终端命令按执行顺序去重，迟到的目录查询不能覆盖退出码或恢复已清空记录', async () => {
+  enableHistory(true, 0, 'skip')
+  const run = (text: string, dir: string | Promise<string>, code: string) => {
+    const t = {
+      cols: 80, registerMarker: () => ({ line: 0 }),
+      buffer: { active: { cursorX: 0, cursorY: 0, baseY: 0, getLine: () => ({ translateToString: () => text }) } }
+    }
+    const command = beginCommand(t, () => dir)!
+    const result = command.finish()
+    command.complete(code)
+    return result
+  }
+  let resolve!: (dir: string) => void
+  const delayed = new Promise<string>((r) => { resolve = r })
+  const first = run('pwd', delayed, '11')
+  const second = run('ls', delayed, '12')
+  await run('pwd', '/tmp', '0')
+  await run('skip-me', '/tmp', '1')
+  resolve('/tmp')
+  await Promise.all([first, second])
+  assert.deepEqual(getRecent().map((e) => [e.text, e.code]), [['pwd', 0], ['ls', 12]])
+  const active = beginCommand({ cols: 80, registerMarker: () => ({ line: 0 }),
+    buffer: { active: { cursorX: 0, cursorY: 0, baseY: 0, getLine: () => ({ translateToString: () => 'date' }) } }
+  }, () => '/tmp')!
+  await active.finish()
+  const pending = getRecent()
+  active.complete('7')
+  assert.notEqual(getRecent(), pending)
+  assert.equal(getRecent()[0].code, 7)
+  enableHistory(true, 0, 'date, ls')
+  assert.deepEqual(getRecent().map((e) => e.text), ['pwd'])
+  const late = run('pwd', Promise.resolve('/tmp'), '13')
+  clearHistory()
+  await late
+  assert.deepEqual(getRecent(), [])
+  enableHistory(false, 0, '')
+})
+
+test('工作区拒绝重复分组、损坏的配置列表和被替换为远程配置的导入记录', () => {
+  const g = {id:'team',name:'work',color:'#114477',collapsed:false}
+  assert.throws(() => portable({ ...workspace, groups:[g,g] }))
+  assert.throws(() => portable({ ...workspace, tabs:[{ ...workspace.tabs[0], profiles:{0:'bash'} }] }))
+  memory.set('term-manager.autosave.v1',JSON.stringify([{...workspace,localOnly:true,
+    tabs:[{ ...workspace.tabs[0],profiles:[ssh.id,'bash'] }] },workspace]))
+  assert.equal(snapshots().length,1)
+  assert.equal(snapshots()[0].tabs[0].profiles?.[0],'bash')
+  clearSnapshots()
+})

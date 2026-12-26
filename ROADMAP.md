@@ -7,6 +7,7 @@
 | RC1 | Session reliability / 会话可靠性 | Replay, reconnect, SSH, snapshots and X11 input / 回放、重连、SSH、快照及 X11 输入 |
 | RC2 | Distribution and onboarding / 分发与新用户指引 | Ubuntu CI, checksums and extracted deb, rpm and AppImage tests / Ubuntu 持续集成、校验和及三种格式解包验证 |
 | RC3 | Maintainability / 可维护性 | Focused modules, unit tests, static checks and dependency review / 模块拆分、单元测试、静态检查与依赖审查 |
+| RC4 | Bug fixes and performance / 缺陷修复与性能 | Fragmented I/O, raw PTY input, workspace retries, scrollback search and load tests / 分片收发、原始终端输入、工作区重试、回滚搜索与压力测试 |
 
 ## Before 1.0 / 正式版前
 

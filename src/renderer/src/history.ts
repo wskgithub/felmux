@@ -1,5 +1,4 @@
 import type { Terminal } from '@xterm/xterm'
-import { api } from './api'
 
 export interface Entry {
   text: string
@@ -14,6 +13,9 @@ let enabled = false
 let generation = 0
 let cleared = 0
 let recent: Entry[] = []
+// 目录查询可能乱序返回；同一毫秒内也按 OSC 133 C 到达顺序排列，不写入持久化格式。
+let sequence = 0
+const order = new WeakMap<Entry, number>()
 const listeners = new Set<() => void>()
 export const getRecent = () => recent
 export function subscribeHistory(fn: () => void) {
@@ -25,14 +27,16 @@ let retention = 0
 let exclusions: string[] = []
 let expiry: ReturnType<typeof setTimeout> | undefined
 function allowed(e: Entry) {
-  return validEntry(e) && !/(?:password|passwd|secret|token|api[_-]?key|authorization|private[_-]?key)\s*['"]?\s*[:=\s]|(?:^|\s)-p\S+|:\/\/[^/\s]+:[^/\s]+@|(?:^|\s)(?:sshpass|mysqladmin)\s/i.test(e.text) &&
-    !exclusions.some((s) => e.text.toLowerCase().includes(s))
+  if (!validEntry(e)) return false
+  const text = exclusions.length ? e.text.toLowerCase() : ''
+  return !/(?:password|passwd|secret|token|api[_-]?key|authorization|private[_-]?key)\s*['"]?\s*[:=\s]|(?:^|\s)-p\S+|:\/\/[^/\s]+:[^/\s]+@|(?:^|\s)(?:sshpass|mysqladmin)\s/i.test(e.text) &&
+    !exclusions.some((s) => text.includes(s))
 }
 function publish() {
   clearTimeout(expiry)
   const now = Date.now()
-  recent = recent.filter((e) => allowed(e) && (!retention || (typeof e.time === 'number' &&
-    e.time <= now && e.time > now - retention)))
+  if (retention) recent = recent.filter((e) => typeof e.time === 'number' &&
+    e.time <= now && e.time > now - retention)
   try {
     if (retention && recent.length) localStorage.setItem(storage, JSON.stringify(recent))
     else localStorage.removeItem(storage)
@@ -60,7 +64,11 @@ export function enableHistory(value: boolean, days: number, skip: string) {
   }
   enabled = value
   if (!value) clearHistory()
-  else publish()
+  else {
+    // 加载和设置变更时检查已有记录。退出码更新不需要重扫所有命令文本。
+    recent = recent.filter(allowed)
+    publish()
+  }
 }
 
 export function validEntry(entry: Entry) {
@@ -74,7 +82,7 @@ export function validEntry(entry: Entry) {
 export const entryKey = (e: Entry) => JSON.stringify([e.text, e.cwd])
 
 // 只在 OSC 133 B 到 C 之间读取普通屏幕的回显，不监听按键。目录以提示符出现时为准。
-export function beginCommand(id: string, t: Terminal, promptCwd?: string) {
+export function beginCommand(t: Terminal, getCwd: () => string | Promise<string | undefined>) {
   if (!enabled) return
   const marker = t.registerMarker()
   if (!marker) return
@@ -82,14 +90,18 @@ export function beginCommand(id: string, t: Terminal, promptCwd?: string) {
   const width = t.cols
   const epoch = generation
   let entry: Entry | undefined
-  const directory = promptCwd ?? api.termCwd(id).catch(() => undefined)
+  const directory = getCwd()
   return {
     dispose: () => marker.dispose(),
     complete: (code: string) => {
       if (!entry || !entry.time || !/^\d{1,5}$/.test(code)) return
       entry.seconds = Math.floor((Date.now() - entry.time) / 1000)
       entry.code = Number(code)
-      if (recent.includes(entry)) publish()
+      if (recent.includes(entry)) {
+        // useSyncExternalStore 通过引用判断变化，内存模式也要发布新数组。
+        recent = [...recent]
+        publish()
+      }
     },
     finish: async () => {
       if (!enabled || epoch !== generation || marker.isDisposed || width !== t.cols) return
@@ -111,11 +123,20 @@ export function beginCommand(id: string, t: Terminal, promptCwd?: string) {
         text += line.translateToString(!wrapped, i === start ? column : 0)
         if (text.length > 4096) return
       }
+      const ordinal = ++sequence
       entry = { text, time: Date.now(), cwd: '' }
       const cwd = await directory ?? ''
       entry.cwd = cwd
-      if (!enabled || epoch !== generation || before !== cleared || !validEntry(entry)) return
-      recent = [entry, ...recent.filter((e) => e.text !== text || e.cwd !== cwd)].slice(0, 500)
+      if (!enabled || epoch !== generation || before !== cleared || !allowed(entry)) return
+      let index = 0
+      while (index < recent.length && (order.get(recent[index]) ?? 0) > ordinal) {
+        if (recent[index].text === text && recent[index].cwd === cwd) return
+        index++
+      }
+      order.set(entry, ordinal)
+      recent = recent.filter((e) => e.text !== text || e.cwd !== cwd)
+      recent.splice(index, 0, entry)
+      if (recent.length > 500) recent.pop()
       publish()
     }
   }

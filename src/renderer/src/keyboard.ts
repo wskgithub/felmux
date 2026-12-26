@@ -25,9 +25,12 @@ function encode(e: KeyboardEvent, flags: number) {
   const text = printable && !e.ctrlKey && !e.altKey && !e.metaKey
   const modifier = e.key === 'Shift' || e.key === 'Alt' || e.key === 'Control' || e.key === 'Meta'
   const mods = Number(e.shiftKey) + 2 * Number(e.altKey) + 4 * Number(e.ctrlKey) + 8 * Number(e.metaKey)
-  if (!all && (modifier || text || (!mods && ['Backspace', 'Enter', 'Tab'].includes(e.key)))) return
-  if (!all && !(flags & 1) && !functional.has(e.key)) return
-  if (!all && !mods && !(flags & 2) && functional.has(e.key)) return
+  // 释放时修饰键可能已经松开。是否送出由对应的按下事件决定，编码用当前修饰键。
+  if (!all && e.type !== 'keyup') {
+    if (modifier || text || (!mods && ['Backspace', 'Enter', 'Tab'].includes(e.key))) return
+    if (!(flags & 1) && !functional.has(e.key)) return
+    if (!mods && !(flags & 2) && functional.has(e.key)) return
+  }
   const event = flags & 2 ? (e.type === 'keyup' ? ':3' : e.repeat ? ':2' : '') : ''
   const param = mods || event ? ';' + (mods + 1) + event : ''
   const fn = functional.get(e.key)
@@ -51,13 +54,14 @@ export function keyboard(t: Terminal, reply: (data: string) => void) {
   const stacks = { normal: [0], alternate: [0] }
   const current = () => stacks[t.buffer.active.type]
   const flags = () => current().at(-1) ?? 0
-  const pressed = new Set<string>()
+  const pressed = new Map<string, number[]>()
   negotiated.set(t, flags)
   for (const prefix of ['?', '>', '<', '=']) {
     t.parser.registerCsiHandler({ prefix, final: 'u' }, ([bits, mode]) => {
       const stack = current()
       const value = typeof bits === 'number' ? bits : 0
       if (prefix === '?') reply('\x1b[?' + flags() + 'u')
+      if (prefix !== '?') pressed.clear()
       setKeyMode(stack, prefix, value, typeof mode === 'number' ? mode : 1)
       return true
     })
@@ -71,11 +75,13 @@ export function keyboard(t: Terminal, reply: (data: string) => void) {
   t.textarea?.addEventListener('blur', () => pressed.clear())
   return (e: KeyboardEvent) => {
     if (e.type !== 'keydown' && e.type !== 'keyup') return false
+    const down = pressed.get(e.code)
+    pressed.delete(e.code)
     if (!flags() || e.isComposing || e.keyCode === 229 || e.getModifierState('AltGraph')) return false
-    if (e.type === 'keyup' && (!pressed.delete(e.code) || !(flags() & 2))) return false
+    if (e.type === 'keyup' && (down !== current() || !(flags() & 2))) return false
     const data = encode(e, flags())
     if (!data) return false
-    if (e.type === 'keydown') pressed.add(e.code)
+    if (e.type === 'keydown' && (flags() & 2)) pressed.set(e.code, current())
     e.preventDefault()
     e.stopPropagation()
     t.input(data, true)

@@ -5,9 +5,15 @@
 ## Local checks
 
 Run `npm run check` without a display. The standalone `npm run test:unit`
-suite exercises fragmented CSI and OSC sequences, keyboard modes and pane
-isolation. The core tests also cover tmux device responses. `npm run audit:deps`
-includes development and packaging dependencies.
+suite covers fragmented CSI, OSC, UTF-8 and tmux frames, pane isolation, replay and pending input.
+`npm run test:core` covers device responses, workspaces, command history, wrapped lines and command markers in a simulated million-line buffer.
+`npm run audit:deps` includes development and packaging dependencies.
+
+`npm run bench:transport` measures frame assembly and 512 KiB paste encoding in the main process.
+Each case reports the median of 11 measurements after three warmups. Compare builds on the same machine and Node.js version.
+The benchmark excludes tmux, PTY and rendering time. See `E2E_STRESS` for echo latency.
+`ci/regressions.sh` checks read-only transitions and modifier release order through a raw PTY.
+It also verifies that workspace retries preserve tab groups after a missing directory is repaired.
 
 ## E2E tests
 

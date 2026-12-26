@@ -27,6 +27,8 @@ export function Workspaces(props: Props) {
   const [command, setCommand] = useState('')
   const [selected, select] = useState<Workspace | undefined>(props.initial)
   const [excluded, exclude] = useState(new Set<string>())
+  // 同一次恢复中，先跳过、后重试的标签仍应加入第一次创建的分组。
+  const restoredGroups = useRef(new Map<string, string>())
   const partial = useRef(new Map<string, { id: string; panes: string[] }>())
   const toggle = (key: string) => {
     if (busy || !selected || summary || retry) return
@@ -55,6 +57,7 @@ export function Workspaces(props: Props) {
   const choose = (entry?: Workspace) => {
     exclude(new Set())
     partial.current.clear()
+    restoredGroups.current.clear()
     setRetries([])
     setRetry(undefined)
     setInfo('')
@@ -115,7 +118,11 @@ export function Workspaces(props: Props) {
         (unavailable.length ? ' 不可用的终端配置 ' + unavailable.join('、') : ''))
     }
     setInvalid([])
-    const mapped = new Map(w.groups.map((g) => [g.id, { ...g, id: crypto.randomUUID() }]))
+    const mapped = new Map(w.groups.map((g) => {
+      const id = restoredGroups.current.get(g.id) ?? crypto.randomUUID()
+      restoredGroups.current.set(g.id, id)
+      return [g.id, { ...g, id }]
+    }))
     const items: UnparkedTab[] = []
     const errors: string[] = []
     const failed = retry ? retries.filter((t) => t !== retry) : skip ? [...invalid] : []

@@ -4,8 +4,13 @@
 
 ## 本地检查
 
-无需显示环境即可运行 `npm run check`。`npm run test:unit` 可单独验证 CSI、OSC 分片、键盘模式和窗格隔离。
-核心测试还覆盖 tmux 设备响应。`npm run audit:deps` 同时检查开发依赖和打包工具。
+无需显示环境即可运行 `npm run check`。`npm run test:unit` 验证 CSI、OSC、UTF-8 和 tmux 分片、窗格隔离、回放和待发送输入。
+`npm run test:core` 覆盖设备响应、工作区、命令历史、窄窗格折行和百万行回滚区的命令定位。
+`npm run audit:deps` 同时检查开发依赖和打包工具。
+
+`npm run bench:transport` 在主进程代码中测量分片重组和 512 KiB 输入编码。每项预热 3 次，取 11 次测量的中位数。
+比较版本时请使用相同设备和 Node.js 版本。该基准不计 tmux、PTY 和界面绘制耗时。实际回显延迟请看压力测试的 `E2E_STRESS`。
+`ci/regressions.sh` 还通过原始 PTY 核对只读切换和修饰键释放顺序，检查工作区跳过失效目录后重试时的标签分组。
 
 ## E2E 测试
 

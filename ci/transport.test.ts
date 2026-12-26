@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { TmuxBackend } from '../src/main/tmux'
+import { PASTE } from '../src/main/terminalModes'
+
+// 仅替换与子进程交互的边界，逐字节检查协议、回放与定时器，不依赖操作系统的实际分包。
+function fixture() {
+  const sent: string[] = []
+  const received: string[] = []
+  const backend = new TmuxBackend(
+    (channel, id, data) => {
+      if (channel === 'term:data') received.push(id + ':' + data)
+    },
+    () => 100,
+    () => ({ shellIntegration: false, commandHistory: false }),
+    () => false
+  )
+  const driver = backend as unknown as {
+    proc: object
+    tabs: Map<string, unknown>
+    modes: Map<string, number>
+    registerPane(id: string, tab: string, pane: string): void
+    onData(chunk: Buffer): void
+    resetProtocol(): void
+    emitOutput(pane: string, chunk: Buffer): void
+    fire(line: string): void
+    syncPanes(): Promise<void>
+    send(line: string, check?: boolean, timeout?: number, end?: () => void): Promise<string[]>
+    inputTimers: Map<string, NodeJS.Timeout>
+    flushInput(id: string): void
+  }
+  driver.proc = {}
+  driver.tabs.set('a', { alive: true, window: '@1', info: { id: 'a' } })
+  driver.registerPane('a', 'a', '%1')
+  driver.registerPane('b', 'a', '%2')
+  driver.fire = (line) => sent.push(line)
+  driver.syncPanes = async () => {}
+  driver.send = async (line, _check, _timeout, end) => {
+    end?.()
+    return line.startsWith('capture') ? ['snapshot'] : ['0 0 0 bash']
+  }
+  function flush(id: string) {
+    clearTimeout(driver.inputTimers.get(id))
+    driver.flushInput(id)
+  }
+  return { backend, driver, sent, received, flush }
+}
+
+test('标题、中文与普通转义在任意 %output 分界处均不漏字', () => {
+  const input = Buffer.from('前\x1bk中文\x1b\\\x1b[31m后\x1b[0m\x1bk二\x1b\\')
+  for (let i = 0; i <= input.length; i++) {
+    const { driver, received } = fixture()
+    driver.emitOutput('%1', input.subarray(0, i))
+    driver.emitOutput('%1', input.subarray(i))
+    assert.equal(
+      received.map((s) => s.slice(2)).join(''),
+      '前\x1b]2;中文\x1b\\\x1b[31m后\x1b[0m\x1b]2;二\x1b\\',
+      'byte ' + i
+    )
+  }
+})
+
+test('未结束的标题不会吞掉换行后的提示符或下一段 CSI', () => {
+  const { driver, received } = fixture()
+  driver.emitOutput('%1', Buffer.from('\x1bkbroken\r\nnext\x1bkbad\x1b[32mprompt'))
+  assert.ok(received.join('').includes('\r\nnext'))
+  assert.ok(received.join('').endsWith('\x1b[32mprompt'))
+})
+
+test('逐字节输入和同批多帧均保持窗格顺序、八进制转义与 UTF-8', () => {
+  const frame = '%output %1 \\344\\270\n%output %2 other\\015\\012\n%output %1 \\255文\\134\n'
+  for (const size of [1, 7, frame.length * 2]) {
+    const { driver, received } = fixture()
+    const wire = Buffer.from(frame)
+    for (let i = 0; i < wire.length; i += size) driver.onData(wire.subarray(i, i + size))
+    assert.deepEqual(received, ['b:other\r\n', 'a:中文\\'])
+  }
+})
+
+for (const transition of ['sleep', 'park', 'restart']) {
+  test(transition + ' 恢复时不拼接旧屏残留的 UTF-8 与标题', async () => {
+    const { driver, backend, received } = fixture()
+    driver.emitOutput('%1', Buffer.from([0xe4]))
+    driver.emitOutput('%2', Buffer.from('\x1bkold'))
+    if (transition === 'sleep') {
+      backend.snooze('a')
+      backend.snooze('b')
+    } else if (transition === 'restart') backend.restartView()
+    else assert.ok(backend.park('a', { renamed: false }))
+    driver.emitOutput('%1', Buffer.from([0xb8, 0xad]))
+    driver.emitOutput('%2', Buffer.from('\x1b\\'))
+    if (transition === 'park') await backend.unpark('a')
+    await backend.takeReplay('a')
+    await backend.takeReplay('b')
+    driver.emitOutput('%1', Buffer.from('first'))
+    driver.emitOutput('%2', Buffer.from('second'))
+    assert.deepEqual(
+      received.filter((s) => s.length > 2),
+      ['a:first', 'b:second']
+    )
+  })
+}
+
+test('只读及停泊会撤销待发送输入，且不误删其他分屏的输入', async () => {
+  const { backend, sent, flush } = fixture()
+  backend.write('a', 'old')
+  backend.write('b', 'x')
+  await backend.protectPane('a', true)
+  await backend.protectPane('a', false)
+  backend.write('a', 'z')
+  flush('a')
+  flush('b')
+  backend.write('b', 'old')
+  backend.park('a', { renamed: false })
+  await backend.unpark('a')
+  flush('b')
+  assert.deepEqual(sent, ['send-keys -t %1 -H 7a', 'send-keys -t %2 -H 78'])
+})
+
+test('等待 shell 状态时进入只读或后台会取消插入', async () => {
+  for (const park of [false, true]) {
+    const { backend, driver } = fixture()
+    driver.modes.set('a', PASTE)
+    assert.ok(await backend.canInsert('a'))
+    const checking = backend.canInsert('a')
+    if (park) backend.park('a', { renamed: false })
+    else await backend.protectPane('a', true)
+    assert.equal(await checking, false)
+  }
+})
+
+test('暂存窗格到达上限时，已有窗格的追加输出不得淘汰其他窗格', () => {
+  const { driver, received } = fixture()
+  for (let i = 10; i < 42; i++) driver.emitOutput('%' + i, Buffer.from('hello'))
+  driver.emitOutput('%41', Buffer.from('again'))
+  driver.registerPane('first', 'a', '%10')
+  driver.registerPane('last', 'a', '%41')
+  assert.deepEqual(received, ['first:hello', 'last:hello', 'last:again'])
+})
+
+test('断线清除未完成的帧，重连的第一帧从头解析', () => {
+  const { driver, received } = fixture()
+  driver.onData(Buffer.from('%output %1 abandoned'))
+  driver.resetProtocol()
+  driver.onData(Buffer.from('%output %2 recovered\n'))
+  assert.deepEqual(received, ['b:recovered'])
+})
+
+test('多窗格交替输出，混合 UTF-8、八进制、标题和控制帧按不同宽度拆包', () => {
+  const frame = Buffer.from(
+    '%output %1 \\033\n%output %2 \\360\\237\n%output %1 k甲\\033\\134\n%output %2 \\231\\202\n%noop\n%output %1 行\\015\\012\n'
+  )
+  const bytes = Buffer.concat(Array(25).fill(frame))
+  for (let width = 1; width <= 64; width++) {
+    const { driver, received } = fixture()
+    const data = Buffer.from(bytes)
+    for (let i = 0; i < data.length; i += width) driver.onData(data.subarray(i, i + width))
+    assert.equal(received.join(''), 'a:\x1b]2;甲\x1b\\b:🙂a:行\r\n'.repeat(25), 'width ' + width)
+  }
+})
+
+test('跨块粘贴按字节保留 NUL、CR/LF、高位坐标与非 ASCII 字符', () => {
+  const { backend, sent, flush } = fixture()
+  const bytes = Uint8Array.from({ length: 4097 }, (_, i) => i % 256)
+  backend.write('a', bytes)
+  backend.write('a', '文🙂\r\n')
+  flush('a')
+  assert.equal(sent.length, 3)
+  const expected = Buffer.concat([bytes, Buffer.from('文🙂\r\n')])
+  for (const [i, line] of sent.entries()) {
+    assert.equal(
+      line,
+      'send-keys -t %1 -H ' +
+        expected
+          .subarray(i * 2048, (i + 1) * 2048)
+          .toString('hex')
+          .match(/../g)!
+          .join(' ')
+    )
+  }
+})
+
+// 只测主进程协议处理和写入前的编码。保留字节数断言，不把机器速度当作 CI 门槛。
+if (process.env.TM_BENCH_TRANSPORT === '1') {
+  test('tmux 控制帧与输入编码基准', () => {
+    function measure(name: string, run: () => void) {
+      const samples: number[] = []
+      for (let i = 0; i < 14; i++) {
+        const start = performance.now()
+        run()
+        if (i >= 3) samples.push(performance.now() - start)
+      }
+      console.log('BENCH_TRANSPORT', name, 'median', samples.sort((a, b) => a - b)[5].toFixed(3), 'ms')
+    }
+    const { driver, backend, flush, received } = fixture()
+    for (const [size, width] of [
+      [1048576, 4096],
+      [1048576, 65536],
+      [8192, 1024]
+    ]) {
+      const frame = Buffer.from('%output %1 ' + 'x'.repeat(size) + '\n')
+      measure('frame-' + size + '-chunk-' + width, () => {
+        received.length = 0
+        for (let i = 0; i < frame.length; i += width) driver.onData(frame.subarray(i, i + width))
+        assert.equal(received.length, 1)
+        assert.equal(received[0].length, size + 2)
+      })
+    }
+    let sent = 0
+    driver.fire = (line) => {
+      sent += Buffer.from(line + '\n').length
+    }
+    const input = Buffer.from('abc中\r\n'.repeat(65536))
+    measure('paste-' + input.length, () => {
+      sent = 0
+      backend.write('a', input)
+      flush('a')
+      assert.equal(sent, input.length * 3 + Math.ceil(input.length / 2048) * 'send-keys -t %1 -H\n'.length)
+    })
+  })
+}

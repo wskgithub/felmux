@@ -34,6 +34,8 @@ export async function runCliSequence(win: BrowserWindow, ctx: InteractionTest): 
   const has = (s: string) => js<boolean>(`window.__e2ePaneHas(1, ${JSON.stringify(s)})`)
   backend.write(id, 'echo COLORS_$(tput colors)_${COLORTERM}\r')
   check('colors', await waitUntil(() => has('COLORS_256_truecolor'), 2000, 50))
+  backend.write(id, "printf '\\033'; sleep .12; printf 'kCHUNK_%s\\033' TITLE; sleep .12; printf '\\\\AFTER_%s\\r\\n' TITLE\r")
+  check('fragmented-title', await waitUntil(() => has('AFTER_TITLE'), 3000, 50) && !(await has('CHUNK_TITLE')))
 
   let output = ''
   const collect = (pane: string, data: string) => { if (pane === id) output += data }
@@ -60,6 +62,16 @@ export async function runCliSequence(win: BrowserWindow, ctx: InteractionTest): 
   const reports = await readBytes()
   const inputs = ctx.inputCount() - before
   check('single-device-replies', singleDeviceReplies(reports, inputs), JSON.stringify({ reports, inputs }))
+
+  // 同一轮事件内锁定再解锁，绝不能在 5 ms 后把排队内容送给 PTY。
+  backend.write(id, 'old')
+  await backend.protectPane(id, true)
+  backend.write(id, 'blocked')
+  check('readonly-visible', await waitUntil(() => js<boolean>("!!document.querySelector('.pane-caption')"), 1500, 30))
+  await backend.protectPane(id, false)
+  check('readonly-cleared', await waitUntil(() => js<boolean>("!document.querySelector('.pane-caption')"), 1500, 30))
+  const unlocked = await readBytes()
+  check('readonly-cancels-input', unlocked === 'z', JSON.stringify(unlocked))
 
   const dbg = win.webContents.debugger
   dbg.attach('1.3')
@@ -336,9 +348,16 @@ export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
   backend.write(noisy.id, "printf 'LOUD TAG_%03d\\n' {1..210}\r")
   backend.write(quiet.id, "printf 'QUIET TAG_%s\\n' RARE\r")
   check('logs', await until("[0,1].some(i=>window.__e2ePaneHas(i,'LOUD TAG_210')) && [0,1].some(i=>window.__e2ePaneHas(i,'QUIET TAG_RARE'))"))
+  // 空格恰好在右边界。拆开生成关键字，防止命中命令本身。
+  backend.write(quiet.id, "printf '%*sWrap%s Right\\n' $(( $(tput cols) - 9 )) '' Left\r")
+  check('wrapped-output', await until("[0,1].some(i=>window.__e2ePaneHas(i,'WrapLeft'))"))
   const input = '.utility-card [type=search]'
   await key('H')
   check('global-open', await until("!!document.querySelector('.utility-card input[type=search]')"))
+  await enterValue(input, 'WrapLeft Right')
+  check('wrapped-space', await until("document.querySelector('.utility-results').textContent.includes('WrapLeft Right')"))
+  await enterValue(input, 'WrapLeftRight')
+  check('wrapped-no-false-hit', await until("document.querySelector('.utility-card small').textContent.includes('没有找到')"))
   await enterValue(input, 'tag')
   check('per-pane-results', await until("document.querySelectorAll('.search-group').length===2 && document.querySelector('.utility-results').textContent.includes('QUIET TAG_RARE')"))
   await click('.show-more')
@@ -377,6 +396,14 @@ export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
   check('repair-cwd', await until("!document.querySelector('.utility-card')") &&
     (await backend.paneIndex()).filter((p) => p.cwd === moved).length === 2 &&
     await js<boolean>("!window.__e2ePaneHas(2,'SHOULD_NOT_RUN')"))
+  // 已保存的两个标签属于同一组。模拟缺失目录，分两次恢复。
+  await js(`(() => {
+    const key = 'term-manager.workspaces.v1'
+    const entries = JSON.parse(localStorage.getItem(key))
+    entries[0].groups = [{id:'shared',name:'Retry group',color:'#89b4fa',collapsed:false}]
+    for (const saved of entries[0].tabs) saved.tab.groupId = 'shared'
+    localStorage.setItem(key,JSON.stringify(entries))
+  })()`)
   await key('O')
   check('template-intact', await until("!!document.querySelector('.utility-results button')"))
   await click('.utility-results button')
@@ -392,6 +419,7 @@ export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
   await enterValue('.workspace-repair input', moved)
   await click('[data-restore]')
   check('retry-only-one', await until("!!document.querySelector('.utility-card [role=status]')") && backend.windowIds().size === 6)
+  check('retry-keeps-group', await until("document.querySelectorAll('.tabgroup-head').length===1 && document.querySelectorAll('.tabgroup .tab').length===2"))
   await pressKey(win, 'Escape')
   check('workspace-dismissed', await until("!document.querySelector('.utility-card')"))
 
@@ -658,6 +686,17 @@ export async function runProtocol(win: BrowserWindow, ctx: InteractionTest) {
   check('stacks', await waitUntil(() => bytes().endsWith('\x1b[?0u\x1b[?1u\x1b[?0u'), 3000, 60), JSON.stringify(bytes()))
   await pressKey(win, 'J', ['ctrl'])
   check('legacy-return', await waitUntil(() => bytes().endsWith('\n'), 2000, 50))
+  writeFileSync(tty, '\x1b[>3u\x1b[?u')
+  check('event-mode', await waitUntil(() => bytes().endsWith('\x1b[?3u'), 2000, 50))
+  const dbg = win.webContents.debugger
+  dbg.attach('1.3')
+  try {
+    // 先松开 Ctrl，再松开 J。应用仍需收到 J 的释放事件，修饰键状态应为 0。
+    const j = { key: 'j', code: 'KeyJ', windowsVirtualKeyCode: 74 }
+    await dbg.sendCommand('Input.dispatchKeyEvent', { ...j, type: 'rawKeyDown', modifiers: 2 })
+    await dbg.sendCommand('Input.dispatchKeyEvent', { ...j, type: 'keyUp', modifiers: 0 })
+  } finally { dbg.detach() }
+  check('modifier-released-first', await waitUntil(() => bytes().endsWith('\x1b[106;5u\x1b[106;1:3u'), 2000, 50), JSON.stringify(bytes()))
   hub.off('term:data', collect)
   console.log('E2E_PROTOCOL_RESULT ok')
   if (ctx.argvHas('--e2e-quit')) { await backend.dispose(); app.exit(0) }
