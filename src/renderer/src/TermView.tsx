@@ -11,6 +11,7 @@ import { api, type ThemeDef } from './api'
 import { quotePaths, resolveDropPaths } from './dropPaths'
 import { resolveFontStack } from './fonts'
 import { keyboard } from './keyboard'
+import { decodeOsc52 } from './osc52'
 
 interface Props {
   termId: string
@@ -51,10 +52,6 @@ interface Thumb {
   top: number
   height: number
 }
-
-// OSC 52 写剪贴板的解码字节上限（1MB）：覆盖正常复制场景，挡住恶意 pane
-// 程序的超大 payload
-const OSC52_MAX_BYTES = 1 << 20
 
 // xterm 5.5 将 Alt+方向映射成 Ctrl+方向，TUI 无法区分两者。保留修饰符，
 // 其余补齐 Linux 下 Ctrl 的控制字符别名和标点，按实际字符而非美式物理键位匹配。
@@ -385,21 +382,10 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     // pane 原始字节流的解析前抽头，序列原样到达这里的 xterm parser——tmux
     // 控制模式客户端从不转发 OSC 52，也不需要它转发。xterm 5.5 内核对 52 无
     // 内置 handler，这里注册即唯一持有者；payload 为 "Pc;Pd"（选择符;base64）。
-    // 读方向（Pd='?'）不响应——剪贴板内容不外流；1MB 解码上限防滥用（先查
-    // base64 长度再解码，远低于 xterm parser 的 10MB payload 上限）
     term.parser.registerOscHandler(52, (data) => {
-      const semi = data.indexOf(';')
-      if (semi < 0) return true // 已消费：畸形序列也不落 buffer
-      const b64 = data.slice(semi + 1)
-      // 解码字节数 ≈ b64 长度 × 3/4；超限丢弃（先查长度再解码）
-      if (b64 === '?' || b64.length * 3 > OSC52_MAX_BYTES * 4) return true
       if (!osc52Ref.current) return true
-      try {
-        const text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
-        if (text) api.writeClipboard(text)
-      } catch {
-        // 非法 base64：静默丢弃
-      }
+      const text = decodeOsc52(data)
+      if (text) api.writeClipboard(text)
       return true
     })
 

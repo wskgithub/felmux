@@ -118,6 +118,28 @@ export function setupE2E(ctx: E2ECtx): void {
     })()
   }
 
+  // 压测输出可能超过回滚区。直接核对送到渲染层的每一行，只保留末尾半行。
+  w.__e2eWatchLoad = (ids: string[]) => {
+    const streams = ids.map(() => ({ rows: 0, errors: 0, tail: '' }))
+    const off = api.onData((id, data) => {
+      const index = ids.indexOf(id)
+      const stream = streams[index]
+      if (!stream) return
+      const lines = (stream.tail + data).split('\n')
+      stream.tail = lines.pop()!
+      for (const line of lines) {
+        const match = /^LOAD_([01])_(\d{6})_{36}\r?$/.exec(line)
+        if (!match) continue
+        stream.rows++
+        if (Number(match[1]) !== index || Number(match[2]) !== stream.rows) stream.errors++
+      }
+    })
+    w.__e2eFinishLoad = () => {
+      off()
+      return streams.map(({ rows, errors }) => ({ rows, errors }))
+    }
+  }
+
   // 持续输出期间，从 xterm 输入到同一 xterm 解析出回显后的往返延迟。
   w.__e2eLatency = async (id: string, count: number) => {
     const term = ctx.terms.current.get(id)!

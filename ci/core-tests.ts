@@ -9,7 +9,24 @@ import { clearSnapshots, portable, rotateSnapshot, saveSnapshot, snapshots, type
 import { readLine, terminalRows } from '../src/renderer/src/searchRows'
 import { selection } from '../src/renderer/src/WorkspacePreview'
 
+import { decodeOsc52 } from '../src/renderer/src/osc52'
 import { singleDeviceReplies } from '../src/main/testSuites/deviceReplies'
+
+test('OSC 52 按 UTF-8 字节数限制剪贴板，忽略查询、非法编码和超限载荷', () => {
+  for (const data of ['?', 'c;?', 'c;', 'c;%%%', 'c;AAAA===', 'no-separator']) {
+    assert.equal(decodeOsc52(data), undefined)
+  }
+  const exact = '终'.repeat(349525) + '!'
+  assert.equal(Buffer.byteLength(exact), 1 << 20)
+  for (const suffix of ['', 'a', 'ab', 'abc']) {
+    const b64 = Buffer.from(exact + suffix).toString('base64')
+    for (const text of [b64, b64.replace(/=+$/, '')]) {
+      const decoded = decodeOsc52('c;' + text)
+      // 不把大段剪贴板内容打印到失败日志。
+      assert.ok(suffix ? decoded === undefined : decoded === exact)
+    }
+  }
+})
 
 const reply = '\x1b[1;1R\x1b[0n\x1b[?1;2'
 assert.ok(singleDeviceReplies(reply + 'cz', 1))

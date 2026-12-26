@@ -630,7 +630,7 @@ export function SettingsPage({
                   desc="允许终端内程序（含 ssh 远端经转发到达的序列）把文本写入系统剪贴板——ssh 远程复制的主通路；即时生效"
                   input={toggleInput('osc52Copy', settings.osc52Copy, (v) => onChange({ osc52Copy: v }))}
                 />
-                <Note>单次上限 1MB；读取剪贴板（OSC 52 查询）一律不响应，剪贴板内容不外流</Note>
+                <Note>单次上限 1 MiB；读取剪贴板（OSC 52 查询）一律不响应，剪贴板内容不外流</Note>
               </Group>
               <Group title="版本与诊断">
                 <Row name="版本 · 源码版本 · 构建时间"><small>{buildLabel}</small></Row>

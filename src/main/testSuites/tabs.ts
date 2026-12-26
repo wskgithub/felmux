@@ -62,10 +62,14 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
     const ids = (await win.webContents.executeJavaScript('window.__e2eTabIds()')) as string[]
     if (ids.length !== n + 1) throw Error('压力测试标签数不符')
     // 两个隐藏终端各 10 万行，输出期间向最后一个终端注入真实按键。
-    for (const id of ids.slice(0, 2)) {
+    const targets = ids.slice(0, 2)
+    await win.webContents.executeJavaScript('window.__e2eWatchLoad(' + JSON.stringify(targets) + ')')
+    for (const [index, id] of targets.entries()) {
       backend.write(
         id,
-        "for i in {1..100}; do seq -f 'LOAD_ROW_%06g____________________________________' 1 1000; sleep 0.025; done; printf 'LOAD_DONE_%d\\n' 100000\r"
+        // 独立起行，避免 shell 的 bracketed paste 结束序列与第一条数据共享一行。
+        `printf '\\n'; for i in {0..99}; do seq -f 'LOAD_${index}_%06.0f____________________________________' ` +
+          "$((i*1000+1)) $((i*1000+1000)); sleep 0.025; done; printf 'LOAD_DONE_%d\\n' 100000\r"
       )
     }
   }
@@ -118,13 +122,27 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
       60000,
       100
     )
+    const streams: { rows: number; errors: number }[] =
+      await win.webContents.executeJavaScript('window.__e2eFinishLoad()')
+    const lines = streams.reduce((sum, stream) => sum + stream.rows, 0)
     const after = await diagnostics()
     const chunks = after.dataChunks - before.dataChunks
     const messages = after.dataMessages - before.dataMessages
     console.log(
       'E2E_STRESS',
-      JSON.stringify({ tabs: n + 1, lines: 200000, echo, chunks, messages, ms: Date.now() - began, finished })
+      JSON.stringify({
+        tabs: n + 1,
+        lines,
+        streams,
+        echo,
+        chunks,
+        messages,
+        ms: Date.now() - began,
+        finished
+      })
     )
+    if (streams.length !== 2 || streams.some((s) => s.rows !== 100000 || s.errors !== 0))
+      throw Error('后台输出数量、顺序或目标窗格异常')
     if (!finished || messages >= chunks || guiMethod !== 'xtest')
       throw Error('压力测试未完成或 X11 输入未到达')
     const seconds = Number(argvFlag('--soak-seconds') ?? 0)

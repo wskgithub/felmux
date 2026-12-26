@@ -5,6 +5,13 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.0.0-rc.6 — 2026-12-26
+
+- Fix OSC 52 clipboard writes at exactly 1 MiB and reduce the time spent decoding large copies. Keep the byte limit and ignore clipboard read requests.
+- Verify each background terminal's output count and row order under load. Stream the clipboard test data and wait for the terminal to process it.
+- 修复 OSC 52 恰好复制 1 MiB 时被误拒的问题，加快大段文本解码。超出上限的写入和读取请求仍会被忽略。
+- 压力测试逐窗格核对后台输出的行数与顺序。剪贴板回归改用管道生成载荷，等终端处理完成后再检查结果。
+
 ## 1.0.0-rc.5 — 2026-12-26
 
 - Give the launcher, app window and settings a shared cat-shaped terminal mark. Add a rooftop night scene and a small surprise under Settings → About Term Manager.

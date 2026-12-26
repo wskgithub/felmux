@@ -9,6 +9,7 @@
 | RC3 | Maintainability / 可维护性 | Focused modules, unit tests, static checks and dependency review / 模块拆分、单元测试、静态检查与依赖审查 |
 | RC4 | Bug fixes and performance / 缺陷修复与性能 | Fragmented I/O, raw PTY input, workspace retries, scrollback search and load tests / 分片收发、原始终端输入、工作区重试、回滚搜索与压力测试 |
 | RC5 | Visual identity / 品牌设计 | Launcher icons, About screen, keyboard access and reduced motion / 桌面图标、关于页、键盘操作与减少动态效果 |
+| RC6 | Final regression and performance / 发布前回归与性能 | Clipboard limits, output integrity under load and active session upgrades / 剪贴板边界、负载下的输出完整性与跨版本会话恢复 |
 
 ## Before 1.0 / 正式版前
 

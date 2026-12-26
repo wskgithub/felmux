@@ -15,6 +15,10 @@ The benchmark excludes tmux, PTY and rendering time. See `E2E_STRESS` for echo l
 `ci/regressions.sh` checks large pastes byte for byte, read-only transitions and modifier release order through a raw PTY.
 It also verifies that workspace retries preserve tab groups after a missing directory is repaired.
 
+Run `xvfb-run -a bash ci/stress.sh` after building to exercise 20, 50 and 100 tabs.
+In each run the renderer checks the pane and sequence number of every load row.
+Each entry in `E2E_STRESS.streams` must report 100,000 rows and zero errors.
+
 ## E2E tests
 
 After building, run `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`
@@ -154,7 +158,7 @@ npx electron out/main/index.js --e2e-zoom --e2e-quit --no-sandbox
 ```bash
 # Links & OSC 52 regression: real full-path OSC 52 writes (printf → pane output →
 # %output → xterm parser → clipboard IPC, asserted by reading the clipboard in the
-# main process), UTF-8 payloads, sequence not landing in the buffer, the 1 MB cap,
+# main process), UTF-8 payloads, sequence not landing in the buffer, writes at the 1 MiB limit and one byte over it,
 # the '?' read query never answered, the settings toggle via a real settings-page
 # click, and real mouse-driven link clicks (URL detection + OSC 8, non-http refused
 # both ways; the openExternal handler is swapped in-main so no browser launches)

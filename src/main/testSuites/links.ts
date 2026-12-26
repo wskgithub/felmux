@@ -9,7 +9,7 @@ import { delay, argvFlag, waitUntil, argvHas } from './helpers'
 // 超链接点击经主进程白名单出口（api.openExternal 换记录桩断言，真实打开会拉
 // 起浏览器）；OSC 52 走真实全链路——printf 产出序列 → pane 原始输出 → %output
 // 透传 → xterm parser → 渲染层 handler → clipboard IPC → 主进程 clipboard 读取
-// 断言。覆盖 UTF-8 解码、序列不落 buffer、1MB 上限、'?' 读查询不响应、设置页
+// 断言。覆盖 UTF-8 解码、序列不落 buffer、1 MiB 上限、'?' 读查询不响应、设置页
 // 开关真实点击。URL/链接文本独占一行（printf 换行输出），列偏移不受提示符宽
 // 字符影响 ──
 export async function runLinksSequence(win: BrowserWindow, ctx: SuiteContext): Promise<void> {
@@ -89,15 +89,28 @@ export async function runLinksSequence(win: BrowserWindow, ctx: SuiteContext): P
   check(
     'osc52-query-ignored',
     (await clipboard.readText()) === mk2 && (await paneHas(mk4)),
-    (await clipboard.readText()).slice(0, 24)
+    `len=${(await clipboard.readText()).length}`
   )
 
-  // 5) 1MB 上限：1.5MB 载荷（base64 约 2MB，单行 -w0 不折行）被丢弃，剪贴板不变
-  backend.write(tid, `printf -v big 'x%.0s' $(seq 1 1500000)\r`)
-  await delay(1500)
-  backend.write(tid, `printf '\\033]52;c;%s\\007' "$(printf %s \"$big\" | base64 -w0)"\r`)
-  await delay(2500)
-  check('osc52-cap', (await clipboard.readText()) === mk2, `len=${(await clipboard.readText()).length}`)
+  // 5) 刚好 1 MiB 和多一个字节时，带填充的 base64 长度相等。
+  // 用管道生成载荷，避免 shell 展开百万个参数。只在 xterm 解析完终止符后检查；
+  // 将标记拆成两段，避免命令自身的回显提前满足等待条件。
+  const sendLarge = async (size: number) => {
+    const token = randomUUID().slice(0, 8)
+    backend.write(
+      tid,
+      `printf '\\033]52;c;'; head -c ${size} /dev/zero | tr '\\000' x | base64 -w0; ` +
+        `printf '\\007\\nL52END_%s\\n' ${token}\r`
+    )
+    return waitUntil(() => paneHas('L52END_' + token), 12000, 100)
+  }
+  const limit = 1 << 20
+  const exact = await sendLarge(limit)
+  const copied = await clipboard.readText()
+  check('osc52-limit', exact && copied === 'x'.repeat(limit), 'len=' + copied.length)
+  await clipboard.writeText(mk2)
+  check('osc52-over-one', (await sendLarge(limit + 1)) && (await clipboard.readText()) === mk2)
+  check('osc52-cap', (await sendLarge(1500000)) && (await clipboard.readText()) === mk2)
 
   // 6) 设置页开关：真实点击关掉后新序列不再写剪贴板，恢复后设置回原值
   const prevOsc52 = (await js<{ osc52Copy: boolean }>('window.api.getSettings()')).osc52Copy

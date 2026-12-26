@@ -384,9 +384,8 @@ from SSH remotes: run `vim`/`tmux copy-mode`/`wl-copy`-style tools on the remote
 and the text lands in your local clipboard, no X forwarding needed. It works with zero
 tmux configuration: the tmux control-mode `%output` stream is a pre-parser tap of the
 pane's raw bytes, so the escape sequence reaches this app's xterm parser no matter what
-the remote or the tmux server does with it. Limits: payloads decode-capped at 1 MB per
-write, and the read direction (the `?` query) is never answered — your clipboard never
-flows out to a program. A settings toggle (Terminal page, on by default) disables the
+the remote or the tmux server does with it. Each write accepts up to 1 MiB of decoded
+text. Term Manager ignores clipboard read queries (`?`). A settings toggle (Terminal page, on by default) disables the
 whole pathway.
 
 ## Files panel (bundled official plugin)

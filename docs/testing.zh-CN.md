@@ -36,7 +36,7 @@ npx electron out/main/index.js --e2e-tabs=20 --e2e-out="$(mktemp -d)" --e2e-quit
 
 构建测试版后可在独立显示环境执行以下检查。压力测试需要 xdotool，会创建 20、50 和 100 个标签，
 每档向两个隐藏终端各写 10 万行，同时向当前终端注入 X11 按键。`E2E_STRESS` 记录数据块和 IPC 消息数，
-并独立采样 32 次从 xterm 输入到回显解析的耗时。
+并独立采样 32 次从 xterm 输入到回显解析的耗时。渲染层按窗格核对行号，`streams` 中每个窗格应收到 100,000 行且 `errors` 为 0。
 `E2E_RESULT` 记录新建标签阶段的回显延迟与输出结束后 Electron 进程的内存采样。
 
 ```bash
@@ -156,7 +156,7 @@ npx electron out/main/index.js --e2e-zoom --e2e-quit --no-sandbox
 ```bash
 # 链接与 OSC 52 回归：OSC 52 真实全链路写入（printf → pane 输出 → %output →
 # xterm 解析器 → 剪贴板 IPC，主进程侧读剪贴板断言）、UTF-8 载荷、序列不落
-# buffer、1MB 上限、'?' 读查询不响应、设置页开关真实点击；链接为真实鼠标点击
+# buffer、恰好 1 MiB 和多一个字节时的行为、'?' 读查询不响应、设置页开关真实点击；链接为真实鼠标点击
 # （URL 检测 + OSC 8，非 http 双向拒绝；openExternal 处理器在主进程换桩，
 # 不会真拉起浏览器）
 npx electron out/main/index.js --e2e-links --e2e-quit --no-sandbox
