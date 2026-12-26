@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useShortcutHints } from './useShortcuts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
@@ -401,12 +402,12 @@ export function PaneLayout({
                   onInput={(d) => onInput(p.id, d)}
                   onPasteText={onPasteText}
                 />
-                {(names[p.id] || p.readOnly) && <button className="pane-caption" title="双击放大或还原"
+                {(names[p.id] || p.readOnly) && <button className="pane-caption" title={tr('双击放大或还原')}
                   onDoubleClick={() => { if (panes.length > 1) api.zoomPane(p.id) }}>
-                  {p.readOnly ? '只读 · ' : ''}{names[p.id] || '当前窗格'}</button>}
+                  {p.readOnly ? tr('只读 · ') : ''}{names[p.id] || tr('当前窗格')}</button>}
                 {!layout.zoomedId && layout.boxes.length > 1 && (
-                  <button className="pane-swap" tabIndex={-1} title="拖到另一个窗格交换位置，拖到标签栏拆出，Esc 取消"
-                    aria-label="拖动交换窗格" data-moving={moving === p.id || undefined}
+                  <button className="pane-swap" tabIndex={-1} title={tr('拖到另一个窗格交换位置，拖到标签栏拆出，Esc 取消')}
+                    aria-label={tr('拖动交换窗格')} data-moving={moving === p.id || undefined}
                     onMouseDown={(e) => e.stopPropagation()}
                     onPointerDown={(e) => {
                       if (e.button !== 0 || !e.isPrimary) return
@@ -422,7 +423,7 @@ export function PaneLayout({
                     「在放大中」提示与退出方式 */}
                 {p.zoomed && (
                   <button className="pane-zoom-badge" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation() }}
-                    onClick={() => api.zoomPane(p.id)}>退出放大{hint('zoom') && ' · ' + hint('zoom')}</button>
+                    onClick={() => api.zoomPane(p.id)}>{tr('退出放大')}{hint('zoom') && ' · ' + hint('zoom')}</button>
                 )}
               </div>
             )
@@ -434,7 +435,7 @@ export function PaneLayout({
           style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
           data-grip={g.vertical ? 'v' : 'h'}
           data-target={g.paneId}
-          title="双击均分相邻窗格"
+          title={tr('双击均分相邻窗格')}
           onDoubleClick={() => equalize(g)}
           onPointerDown={startDrag(g)}
         />

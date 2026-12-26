@@ -19,6 +19,13 @@
 
 /* global termManager */
 
+import english from './en.js'
+
+function tr(source, ...args) {
+  const text = document.documentElement.lang === 'en' ? english[source] ?? source : source
+  return text.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]))
+}
+
 const tm = termManager.init('files')
 
 // ── 常量 ──
@@ -86,17 +93,17 @@ document.head.appendChild(cssLink)
 
 document.body.innerHTML = `
   <div id="pathbar">
-    <button id="up" title="上一级 (h)">↑</button>
+    <button id="up">↑</button>
     <span id="path" title=""></span>
-    <button id="follow" title="跟随活动终端的工作目录">跟随</button>
-    <button id="refresh" title="刷新 (r)">↻</button>
+    <button id="follow"></button>
+    <button id="refresh">↻</button>
   </div>
-  <div id="list" tabindex="-1"><div id="spacer"></div><div id="empty" hidden>空目录</div></div>
+  <div id="list" tabindex="-1"><div id="spacer"></div><div id="empty" hidden></div></div>
   <div id="preview"></div>
   <div id="inputline">
     <span class="il-label"></span><input spellcheck="false" autocomplete="off" />
   </div>
-  <div id="status"><span class="msg"></span><span class="hint">c cd 终端 · t 新标签 · y 贴路径 · / 过滤 · Space 选中 · Y/X 复制/剪切 · p 粘贴 · , 排序 · s 查找 · : 路径 · a 新建 · F2 改名 · x 删除</span></div>
+  <div id="status"><span class="msg"></span><span class="hint"></span></div>
 `
 
 const $ = (id) => document.getElementById(id)
@@ -230,7 +237,7 @@ function renderList() {
   // 有 #empty[hidden]{display:none} 兜底，否则 #empty 的 display:flex 会压过
   // hidden 属性的 UA 样式，遮罩永远显示（首个真实使用反馈的堆叠/误显缺陷之一）
   elEmpty.hidden = n !== 0
-  elEmpty.textContent = S.filter ? '无匹配' : '空目录'
+  elEmpty.textContent = S.filter ? tr('无匹配') : tr('空目录')
   elSpacer.style.height = (n * ROW_H) + 'px'
   renderVisible()
 }
@@ -371,12 +378,12 @@ async function runPreview() {
     } else if (e.kind === 'symlink') {
       const st = await tm.fs.stat(path)
       if (seq !== S.previewSeq) return
-      S.preview = { kind: 'meta', name: e.name, lines: ['符号链接 → ' + (st.target ?? '?'), fmtSize(e.size) + ' · ' + new Date(e.mtime).toLocaleString()] }
+      S.preview = { kind: 'meta', name: e.name, lines: [tr('符号链接 → {0}', (st.target ?? '?')), fmtSize(e.size) + ' · ' + new Date(e.mtime).toLocaleString(document.documentElement.lang)] }
     } else if (IMAGE_EXTS.has(extOf(e.name)) && e.size > 0) {
       const r = await tm.fs.readBase64(path)
       if (seq !== S.previewSeq) return
       if (r.truncated) {
-        S.preview = { kind: 'meta', name: e.name, lines: [fmtSize(e.size) + ' · 超出预览上限，仅展示前 8MB'] }
+        S.preview = { kind: 'meta', name: e.name, lines: [tr('{0} · 超出预览上限，仅展示前 8MB', fmtSize(e.size))] }
       } else {
         S.preview = { kind: 'image', name: e.name, data: r.data, ext: extOf(e.name) }
       }
@@ -393,7 +400,7 @@ async function runPreview() {
         S.preview = { kind: 'binary', name: e.name, size: e.size }
       }
     } else {
-      S.preview = { kind: 'meta', name: e.name, lines: ['空文件'] }
+      S.preview = { kind: 'meta', name: e.name, lines: [tr('空文件')] }
     }
   } catch (err) {
     if (seq !== S.previewSeq) return
@@ -416,13 +423,13 @@ function renderPreview() {
   elPreview.innerHTML = ''
   const title = document.createElement('div')
   title.className = 'pv-title'
-  title.title = S.pvFold ? '展开预览' : '折叠预览'
+  title.title = S.pvFold ? tr('展开预览') : tr('折叠预览')
   const fold = document.createElement('span')
   fold.className = 'pv-fold'
   fold.textContent = S.pvFold ? '▸' : '▾'
   const tag = document.createElement('span')
   tag.className = 'pv-tag'
-  tag.textContent = '预览'
+  tag.textContent = tr('预览')
   const nm = document.createElement('span')
   nm.className = 'pv-name'
   nm.textContent = p.name
@@ -438,7 +445,7 @@ function renderPreview() {
   } else if (p.kind === 'dir') {
     const meta = document.createElement('div')
     meta.className = 'pv-meta'
-    meta.textContent = '目录 · ' + p.count + ' 项' + (p.truncated ? '（超出单目录上限，已截断）' : '')
+    meta.textContent = tr('目录 · {0} 项{1}', p.count, (p.truncated ? tr('（超出单目录上限，已截断）') : ''))
     elPreview.appendChild(meta)
     for (const nm of p.names) {
       const d = document.createElement('div')
@@ -449,7 +456,7 @@ function renderPreview() {
     if (p.count > p.names.length) {
       const d = document.createElement('div')
       d.className = 'pv-dim'
-      d.textContent = '… 共 ' + p.count + ' 项'
+      d.textContent = tr('… 共 {0} 项', p.count)
       elPreview.appendChild(d)
     }
   } else if (p.kind === 'image') {
@@ -463,13 +470,13 @@ function renderPreview() {
     if (p.truncated) {
       const d = document.createElement('div')
       d.className = 'pv-trunc'
-      d.textContent = '（内容已截断 · ' + fmtSize(p.size) + '）'
+      d.textContent = tr('（内容已截断 · {0}）', fmtSize(p.size))
       elPreview.appendChild(d)
     }
   } else if (p.kind === 'binary') {
     const d = document.createElement('div')
     d.className = 'pv-dim'
-    d.textContent = '二进制文件 · ' + fmtSize(p.size)
+    d.textContent = tr('二进制文件 · {0}', fmtSize(p.size))
     elPreview.appendChild(d)
   } else if (p.kind === 'meta') {
     for (const line of p.lines) {
@@ -481,7 +488,7 @@ function renderPreview() {
   } else if (p.kind === 'error') {
     const d = document.createElement('div')
     d.className = 'pv-dim'
-    d.textContent = '预览失败：' + p.error
+    d.textContent = tr('预览失败：{0}', p.error)
     elPreview.appendChild(d)
   }
 }
@@ -529,7 +536,7 @@ async function loadDir(path, opts) {
         S.histAt = S.hist.length - 1
       }
     }
-    if (r.truncated) setMsg('目录过大，仅显示前 ' + r.entries.length + ' 项')
+    if (r.truncated) setMsg(tr('目录过大，仅显示前 {0} 项', r.entries.length))
     else if (!(opts && opts.quiet)) setMsg('')
     if (opts && opts.select) {
       const i = S.filtered.findIndex((e) => e.name === opts.select)
@@ -542,7 +549,7 @@ async function loadDir(path, opts) {
     ensureVisible()
   } catch (err) {
     if (seq !== S.listSeq) return
-    setMsg('无法打开 ' + path + '：' + String((err && err.message) || err), true)
+    setMsg(tr('无法打开 {0}：{1}', path, String((err && err.message) || err)), true)
   }
 }
 
@@ -555,19 +562,23 @@ function showInput(mode, initial) {
   S.mode = mode
   S.confirmTrash = null
   elInputLine.classList.add('show')
-  elLabel.textContent =
-    mode === 'filter'
-      ? '过滤:'
-      : mode === 'newfile'
-        ? '新建:'
-        : mode === 'rename'
-          ? '改名:'
-          : mode === 'goto'
-            ? '路径:'
-            : '查找:'
+  renderInputLabel(mode)
   elInput.value = initial || ''
   elInput.focus()
   if (mode !== 'filter') elInput.select()
+}
+
+function renderInputLabel(mode) {
+  elLabel.textContent =
+    mode === 'filter'
+      ? tr('过滤:')
+      : mode === 'newfile'
+        ? tr('新建:')
+        : mode === 'rename'
+          ? tr('改名:')
+          : mode === 'goto'
+            ? tr('路径:')
+            : tr('查找:')
 }
 
 function hideInput() {
@@ -603,20 +614,20 @@ function submitInput() {
     const isDir = v.endsWith('/')
     const name = isDir ? v.slice(0, -1) : v
     if (!name || name.includes('/')) {
-      setMsg('名称不能为空或含 /', true)
+      setMsg(tr('名称不能为空或含 /'), true)
       return
     }
     const path = joinPath(S.cwd, name)
     const p = isDir ? tm.fs.mkdir(path) : tm.fs.create(path)
-    p.then(() => loadDir(S.cwd, { select: name, quiet: true }).then(() => setMsg('已创建 ' + name)))
+    p.then(() => loadDir(S.cwd, { select: name, quiet: true }).then(() => setMsg(tr('已创建 {0}', name))))
       .catch((err) => {
         const reason = String((err && err.message) || err)
-        setMsg(reason === 'EEXIST' ? '已存在同名文件或目录，未覆盖 ' + name : '创建失败：' + reason, true)
+        setMsg(reason === 'EEXIST' ? tr('已存在同名文件或目录，未覆盖 {0}', name) : tr('创建失败：{0}', reason), true)
       })
     hideInput()
   } else if (S.mode === 'rename' && v && S.renameFrom) {
     if (v.includes('/')) {
-      setMsg('名称不能含 /', true)
+      setMsg(tr('名称不能含 /'), true)
       return
     }
     // 搜索结果的父目录不一定是当前浏览目录，异步完成前也可能再次改名。
@@ -628,17 +639,17 @@ function submitInput() {
       () => {
         if (S.selected.delete(from)) S.selected.add(to)
         if (seq !== S.listSeq) return
-        setMsg('已改名 ' + baseName(from) + ' → ' + v)
+        setMsg(tr('已改名 {0} → {1}', baseName(from), v))
         void loadDir(parent, { select: v, quiet: true })
       },
-      (err) => setMsg('改名失败：' + String((err && err.message) || err), true)
+      (err) => setMsg(tr('改名失败：{0}', String((err && err.message) || err)), true)
     )
     S.renameFrom = null
     hideInput()
   } else if (S.mode === 'goto' && v) {
     hideInput()
     if (!v.startsWith('/')) {
-      setMsg('路径须以 / 开头（绝对路径）', true)
+      setMsg(tr('路径须以 / 开头（绝对路径）'), true)
       return
     }
     // 直达：目录即进入；文件跳父目录并选中
@@ -648,7 +659,7 @@ function submitInput() {
         if (st.kind === 'dir') return loadDir(st.path)
         return loadDir(parentOf(st.path), { select: baseName(st.path) })
       })
-      .catch((err) => setMsg('无法打开：' + String((err && err.message) || err), true))
+      .catch((err) => setMsg(tr('无法打开：{0}', String((err && err.message) || err)), true))
   } else if (S.mode === 'find') {
     hideInput()
     if (v) runFind(v)
@@ -660,7 +671,7 @@ function submitInput() {
 
 // ── 递归查找（结果视图）──
 function runFind(q) {
-  setMsg('查找「' + q + '」…')
+  setMsg(tr('查找「{0}」…', q))
   tm.fs
     .find(S.cwd, q)
     .then((r) => {
@@ -680,9 +691,9 @@ function runFind(q) {
       renderList()
       schedulePreview()
       renderStatus()
-      setMsg(r.truncated ? '结果过多已截断，请收窄关键词' : '')
+      setMsg(r.truncated ? tr('结果过多已截断，请收窄关键词') : '')
     })
-    .catch((err) => setMsg('查找失败：' + String((err && err.message) || err), true))
+    .catch((err) => setMsg(tr('查找失败：{0}', String((err && err.message) || err)), true))
 }
 
 function exitFind() {
@@ -705,11 +716,11 @@ async function yankPath() {
   if (!paths.length) return
   const id = await activeTerm()
   if (!id) {
-    setMsg('没有活动标签', true)
+    setMsg(tr('没有活动标签'), true)
     return
   }
   tm.terminals.write(id, paths.map(quotePath).join(' ') + ' ')
-  setMsg('已贴入 ' + paths.length + ' 个路径')
+  setMsg(tr('已贴入 {0} 个路径', paths.length))
 }
 
 async function cdHere() {
@@ -719,11 +730,11 @@ async function cdHere() {
   const dir = e && e.kind === 'dir' ? joinPath(S.cwd, e.name) : S.cwd
   const id = await activeTerm()
   if (!id) {
-    setMsg('没有活动标签', true)
+    setMsg(tr('没有活动标签'), true)
     return
   }
   tm.terminals.write(id, 'cd ' + quotePath(dir) + '\r')
-  setMsg('已发送 cd ' + baseName(dir))
+  setMsg(tr('已发送 cd {0}', baseName(dir)))
 }
 
 async function newTabHere() {
@@ -731,9 +742,9 @@ async function newTabHere() {
   const dir = e ? (e.kind === 'dir' ? joinPath(S.cwd, e.name) : S.cwd) : S.cwd
   try {
     await tm.tabs.create(undefined, dir)
-    setMsg('已在 ' + dir + ' 打开新标签')
+    setMsg(tr('已在 {0} 打开新标签', dir))
   } catch (err) {
-    setMsg('打开失败：' + String((err && err.message) || err), true)
+    setMsg(tr('打开失败：{0}', String((err && err.message) || err)), true)
   }
 }
 
@@ -792,12 +803,12 @@ function yankFiles(mode) {
   S.clip = { mode, paths }
   renderVisible()
   renderStatus()
-  setMsg((mode === 'copy' ? '已复制 ' : '已剪切 ') + paths.length + ' 项（p 粘贴 · P 覆盖粘贴）')
+  setMsg(tr('{0}{1} 项（p 粘贴 · P 覆盖粘贴）', (mode === 'copy' ? tr('已复制 ') : tr('已剪切 ')), paths.length))
 }
 
 async function paste(overwrite) {
   if (!S.clip || !S.clip.paths.length) {
-    setMsg('剪贴板为空（Y 复制 / X 剪切）', true)
+    setMsg(tr('剪贴板为空（Y 复制 / X 剪切）'), true)
     return
   }
   const clip = S.clip
@@ -826,9 +837,9 @@ async function paste(overwrite) {
   }
   if (clip.mode === 'cut') S.clip = null
   await loadDir(S.cwd, { quiet: true, keepFilter: true, noHistory: true })
-  const parts = ['已粘贴 ' + done + ' 项']
-  if (skipped) parts.push('跳过已存在 ' + skipped + ' 项（P 覆盖）')
-  if (failed.length) parts.push('失败 ' + failed.length + ' 项：' + failed[0])
+  const parts = [tr('已粘贴 {0} 项', done)]
+  if (skipped) parts.push(tr('跳过已存在 {0} 项（P 覆盖）', skipped))
+  if (failed.length) parts.push(tr('失败 {0} 项：{1}', failed.length, failed[0]))
   setMsg(parts.join(' · '), failed.length > 0)
 }
 
@@ -846,7 +857,7 @@ function setSort(patch) {
 function histGo(d) {
   const t = S.histAt + d
   if (t < 0 || t >= S.hist.length) {
-    setMsg(d < 0 ? '已到最早位置' : '已到最新位置')
+    setMsg(d < 0 ? tr('已到最早位置') : tr('已到最新位置'))
     return
   }
   S.histAt = t
@@ -880,8 +891,8 @@ async function doTrash() {
     }
   }
   await loadDir(S.cwd, { quiet: true, keepFilter: true, noHistory: true })
-  if (failed.length) setMsg('部分删除失败：' + failed.join(' · '), true)
-  else setMsg('已移入回收站 ' + done + ' 项')
+  if (failed.length) setMsg(tr('部分删除失败：{0}', failed.join(' · ')), true)
+  else setMsg(tr('已移入回收站 {0} 项', done))
 }
 
 // ── 状态条 ──
@@ -891,18 +902,18 @@ function renderStatus() {
   if (S.confirmTrash) {
     elMsg.textContent =
       S.confirmTrash.length === 1
-        ? '移入回收站：' + baseName(S.confirmTrash[0]) + ' ？（y 确认 / n 取消）'
-        : '移入回收站：' + S.confirmTrash.length + ' 项？（y 确认 / n 取消）'
+        ? tr('移入回收站：{0} ？（y 确认 / n 取消）', baseName(S.confirmTrash[0]))
+        : tr('移入回收站：{0} 项？（y 确认 / n 取消）', S.confirmTrash.length)
   } else {
     const parts = []
-    if (S.visual != null) parts.push('可视选择（V 完成 · Esc 取消）')
-    else if (S.selected.size) parts.push('已选 ' + S.selected.size + ' 项')
-    if (S.clip) parts.push((S.clip.mode === 'copy' ? '已复制 ' : '已剪切 ') + S.clip.paths.length + ' 项')
+    if (S.visual != null) parts.push(tr('可视选择（V 完成 · Esc 取消）'))
+    else if (S.selected.size) parts.push(tr('已选 {0} 项', S.selected.size))
+    if (S.clip) parts.push(tr('{0}{1} 项', (S.clip.mode === 'copy' ? tr('已复制 ') : tr('已剪切 ')), S.clip.paths.length))
     if (S.sort.by !== 'name' || !S.sort.dirsFirst) {
-      parts.push('排序:' + (S.sort.by === 'name' ? '名称' : S.sort.by === 'mtime' ? '时间' : '大小') + (S.sort.dirsFirst ? '·目录优先' : ''))
+      parts.push(tr('排序:{0}{1}', (S.sort.by === 'name' ? tr('名称') : S.sort.by === 'mtime' ? tr('时间') : tr('大小')), (S.sort.dirsFirst ? tr('·目录优先') : '')))
     }
-    if (S.findResults) parts.push('查到 ' + S.filtered.length + ' 项（Esc 退出）')
-    if (S.filter) parts.push('过滤「' + S.filter + '」· ' + S.filtered.length + '/' + S.entries.length + ' 项')
+    if (S.findResults) parts.push(tr('查到 {0} 项（Esc 退出）', S.filtered.length))
+    if (S.filter) parts.push(tr('过滤「{0}」· {1}/{2} 项', S.filter, S.filtered.length, S.entries.length))
     if (S.msg) parts.push(S.msg)
     elMsg.textContent = parts.join(' · ')
   }
@@ -980,21 +991,21 @@ document.addEventListener('keydown', (ev) => {
       else if (k === 'm') setSort({ by: 'mtime' })
       else if (k === 's') setSort({ by: 'size' })
       else setSort({ dirsFirst: !S.sort.dirsFirst })
-      setMsg('排序：' + (S.sort.by === 'name' ? '名称' : S.sort.by === 'mtime' ? '修改时间' : '大小') + (S.sort.dirsFirst ? ' · 目录优先' : ''))
+      setMsg(tr('排序：{0}{1}', (S.sort.by === 'name' ? tr('名称') : S.sort.by === 'mtime' ? tr('修改时间') : tr('大小')), (S.sort.dirsFirst ? tr(' · 目录优先') : '')))
       return
     }
     if (what === 'mark' && /^[a-zA-Z0-9]$/.test(k)) {
       ev.preventDefault()
       S.bookmarks[k] = S.cwd
       localStorage.setItem('files.bookmarks', JSON.stringify(S.bookmarks))
-      setMsg('书签 «' + k + '» → ' + S.cwd)
+      setMsg(tr('书签 «{0}» → {1}', k, S.cwd))
       return
     }
     if (what === 'jump' && /^[a-zA-Z0-9]$/.test(k)) {
       ev.preventDefault()
       const p = S.bookmarks[k]
       if (p) loadDir(p)
-      else setMsg('无书签 «' + k + '»', true)
+      else setMsg(tr('无书签 «{0}»', k), true)
       return
     }
   } else {
@@ -1038,7 +1049,7 @@ document.addEventListener('keydown', (ev) => {
     goUp()
   } else if (k === 'r') {
     ev.preventDefault()
-    reload().then(() => setMsg('已刷新'))
+    reload().then(() => setMsg(tr('已刷新')))
   } else if (k === '.') {
     ev.preventDefault()
     S.showHidden = !S.showHidden
@@ -1046,7 +1057,7 @@ document.addEventListener('keydown', (ev) => {
     applyFilter()
     renderList()
     schedulePreview()
-    setMsg(S.showHidden ? '显示隐藏文件' : '隐藏点文件')
+    setMsg(S.showHidden ? tr('显示隐藏文件') : tr('隐藏点文件'))
   } else if (k === 'y') {
     ev.preventDefault()
     void yankPath()
@@ -1144,7 +1155,7 @@ document.addEventListener('keydown', (ev) => {
 // ── 路径行按钮 ──
 $('up').addEventListener('click', goUp)
 $('refresh').addEventListener('click', () => {
-  reload().then(() => setMsg('已刷新'))
+  reload().then(() => setMsg(tr('已刷新')))
 })
 $('follow').addEventListener('click', () => {
   S.follow = !S.follow
@@ -1162,7 +1173,7 @@ async function followTermCwd(id) {
     if (cwd && S.follow && cwd !== S.cwd) {
       // 跟随是后台漂移不是用户导航：不进历史栈
       await loadDir(cwd, { quiet: true, noHistory: true })
-      setMsg('已跟随终端 → ' + cwd)
+      setMsg(tr('已跟随终端 → {0}', cwd))
     }
   } catch {
     // 静默
@@ -1190,9 +1201,31 @@ tm.on('scheme-changed', () => {
   void applyColors()
 })
 
+function localize(language) {
+  if (document.documentElement.lang === language) return
+  document.documentElement.lang = language
+  $('up').title = tr('上一级 (h)')
+  $('follow').title = tr('跟随活动终端的工作目录')
+  $('follow').textContent = tr('跟随')
+  $('refresh').title = tr('刷新 (r)')
+  const hint = elStatus.querySelector('.hint')
+  hint.title = hint.textContent = tr('c cd 终端 · t 新标签 · y 贴路径 · / 过滤 · Space 选中 · Y/X 复制/剪切 · p 粘贴 · , 排序 · s 查找 · : 路径 · a 新建 · F2 改名 · x 删除')
+  if (S.mode) renderInputLabel(S.mode)
+  renderList()
+  renderStatus()
+  const scroll = elPreview.scrollTop
+  if (S.preview.kind === 'meta') schedulePreview()
+  else renderPreview()
+  elPreview.scrollTop = scroll
+}
+
+tm.on('language-changed', ({ language }) => localize(language))
+
 // ── 启动 ──
 void applyColors()
 ;(async () => {
+  const initial = await tm.ui.language().catch(() => 'zh-CN')
+  if (!document.documentElement.lang) localize(initial)
   // 初始目录：活动终端的工作目录（面板语境下最相关的位置），拿不到回退根
   let start = '/'
   try {

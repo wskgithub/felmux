@@ -27,6 +27,7 @@ import { runSidebarSequence, runPaletteSequence } from './testSuites/navigation'
 import { runProfileRefreshSequence, runThemesSequence, runAgentsSequence } from './testSuites/profiles'
 import { runPluginsSequence, runCodePluginsSequence } from './testSuites/plugins'
 import { runFilesSequence } from './testSuites/files'
+import { runLanguage } from './testSuites/language'
 import { runBrand } from './testSuites/brand'
 import { runWebglSequence } from './testSuites/webgl'
 import {
@@ -71,6 +72,7 @@ export function prepareTests(ctx: TestContext) {
     'profile-refresh': runProfileRefreshSequence,
     themes: runThemesSequence,
     brand: runBrand,
+    language: runLanguage,
     plugins: runPluginsSequence,
     'code-plugins': runCodePluginsSequence,
     agents: runAgentsSequence,
@@ -186,6 +188,7 @@ export function prepareTests(ctx: TestContext) {
   const fixtures = prepareFixtures(root, suite)
   const context = { ...ctx, fixtures, root, waitUntil, typeChars, pressKey, delay, argvHas }
   return {
+    systemLanguage: suite === 'language' ? ('en' as const) : ('zh-CN' as const),
     multi,
     attach: multi && ['phase2', 'open', 'yes', 'no', 'again', 'stay'].includes(phase),
     testClose: suite === 'park' && phase === 'ui',

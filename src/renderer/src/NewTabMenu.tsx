@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useShortcutHints } from './useShortcuts'
 import { useEffect, useRef, useState } from 'react'
 import { GearIcon } from './ContextMenu'
@@ -57,7 +58,7 @@ export function NewTabMenu({
       <button
         className="newtab"
         onMouseDown={(e) => e.preventDefault()}
-        title={defaultProfile ? `新建 ${defaultProfile.name} 终端` : '新建终端'}
+        title={defaultProfile ? tr('新建 {0} 终端', defaultProfile.name) : tr('新建终端')}
         onClick={() => {
           if (defaultProfile) {
             onNewTab(defaultProfile.id)
@@ -73,7 +74,7 @@ export function NewTabMenu({
         <button
           className="newtab-caret"
           onMouseDown={(e) => e.preventDefault()}
-          title="选择其他 shell"
+          title={tr('选择其他 shell')}
           onClick={() => setMenuOpen(!menuOpen)}
         >
           <svg
@@ -96,7 +97,7 @@ export function NewTabMenu({
             <div
               key={p.id}
               className={'menu-item' + (p.available === false ? ' disabled' : '')}
-              title={p.available === false ? '本机未安装该 shell' : undefined}
+              title={p.available === false ? tr('本机未安装该 shell') : undefined}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 if (p.available === false) return
@@ -106,10 +107,10 @@ export function NewTabMenu({
             >
               <span className="dot" style={{ background: p.color ?? '#888' }} />
               {p.name}
-              {p.id === defaultProfileId && <span className="menu-badge">默认</span>}
+              {p.id === defaultProfileId && <span className="menu-badge">{tr('默认')}</span>}
             </div>
           ))}
-          {profiles.length === 0 && <div className="menu-item muted">加载中…</div>}
+          {profiles.length === 0 && <div className="menu-item muted">{tr('加载中…')}</div>}
           <div className="menu-sep" />
           <div
             className="menu-item"
@@ -119,14 +120,12 @@ export function NewTabMenu({
               setMenuOpen(false)
               onOpenBackground()
             }}
-          >
-            后台终端
-          </div>
+          >{tr('后台终端')}</div>
           {(['global', 'history', 'workspaces'] as const).map((tool) => (
             <div className="menu-item" key={tool} data-key={tool}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { setMenuOpen(false); open(tool) }}>
-              {tool === 'global' ? '全局搜索' : tool === 'history' ? '命令历史' : '工作区'}
+              {tool === 'global' ? tr('全局搜索') : tool === 'history' ? tr('命令历史') : tr('工作区')}
               <span className="menu-kbd">{hint(tool)}</span>
             </div>
           ))}
@@ -141,9 +140,7 @@ export function NewTabMenu({
           >
             <span className="menu-icon">
               <GearIcon />
-            </span>
-            设置
-            <span className="menu-kbd">{hint('settings')}</span>
+            </span>{tr('设置')}<span className="menu-kbd">{hint('settings')}</span>
           </div>
         </div>
       )}

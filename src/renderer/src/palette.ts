@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { combo } from '../../shared/shortcuts'
 import type { AppSettings, Profile, TabGroup, TermInfo } from './api'
 
@@ -52,11 +53,11 @@ export interface PaletteCtx {
   handlers: PaletteHandlers
 }
 
-const THEME_NAMES: Record<AppSettings['theme'], string> = {
+const THEME_NAMES = {
   dark: '深色',
   light: '浅色',
   system: '跟随系统'
-}
+} as const
 
 /** 按当前状态构建全部命令：上下文相关项条件出现（在组才出移出/广播、
     广播命令随设置总开关门控、固定标签的关闭置灰、主题当前项置灰） */
@@ -67,28 +68,28 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
 
   return [
     // ── 标签操作 ──
-    { key: 'new-tab', label: '新建标签', hint: combo(settings.shortcuts, 'newTab'), keywords: 'new tab', action: () => h.newTab() },
+    { key: 'new-tab', label: tr('新建标签'), hint: combo(settings.shortcuts, 'newTab'), keywords: 'new tab', action: () => h.newTab() },
     ...profiles
       .filter((p) => p.available !== false)
       .map((p) => ({
         key: `new-tab:${p.id}`,
-        label: `新建标签：${p.name}`,
+        label: tr('新建标签：{0}', p.name),
         keywords: `new tab ${p.id}`,
         color: p.color,
         action: () => h.newTab(p.id)
       })),
     ...(active
       ? [
-          { key: 'rename', label: '重命名当前标签…', keywords: 'rename', mode: 'rename' as const },
+          { key: 'rename', label: tr('重命名当前标签…'), keywords: 'rename', mode: 'rename' as const },
           {
             key: 'pin',
-            label: active.pinned ? '取消固定当前标签' : '固定当前标签',
+            label: active.pinned ? tr('取消固定当前标签') : tr('固定当前标签'),
             keywords: 'pin unpin',
             action: () => h.togglePin(active.id)
           },
           {
             key: 'close',
-            label: '关闭当前标签',
+            label: tr('关闭当前标签'),
             hint: combo(settings.shortcuts, 'close'),
             keywords: 'close',
             // 固定标签防误关：快捷键与 × 都不关，面板同样置灰（关闭走菜单显式动作）
@@ -98,32 +99,32 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
           // ── 分屏（多 pane 时上下文标记窗格数）──
           {
             key: 'split-h',
-            label: '向右分屏',
+            label: tr('向右分屏'),
             hint: combo(settings.shortcuts, 'splitH'),
             keywords: 'split pane right horizontal',
             action: () => h.splitPane('h')
           },
           {
             key: 'split-v',
-            label: '向下分屏',
+            label: tr('向下分屏'),
             hint: combo(settings.shortcuts, 'splitV'),
             keywords: 'split pane down vertical',
             action: () => h.splitPane('v')
           },
           {
             key: 'zoom-pane',
-            label: paneZoomed ? '退出窗格放大' : '放大当前窗格',
+            label: paneZoomed ? tr('退出窗格放大') : tr('放大当前窗格'),
             hint: combo(settings.shortcuts, 'zoom'),
-            keywords: 'zoom maximize pane 放大窗格',
+            keywords: tr('zoom maximize pane 放大窗格'),
             // 单 pane 满铺与放大无差别，不提供动作
             disabled: activePaneCount < 2,
             action: () => h.toggleZoomPane()
           },
           {
             key: 'close-pane',
-            label: '关闭当前窗格',
+            label: tr('关闭当前窗格'),
             hint: combo(settings.shortcuts, 'close'),
-            keywords: 'close pane 窗格',
+            keywords: tr('close pane 窗格'),
             // 单 pane 时关闭=关标签，已有更明确的入口（关闭当前标签）
             disabled: activePaneCount < 2,
             action: () => h.closePane()
@@ -135,12 +136,12 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
       .filter((t) => t.id !== activeId)
       .map((t) => {
         const g = groups.find((x) => x.id === t.groupId)
-        const marks = [t.pinned ? '已固定' : undefined, g ? `组「${g.name}」` : undefined]
+        const marks = [t.pinned ? tr('已固定') : undefined, g ? tr('组「{0}」', g.name) : undefined]
           .filter(Boolean)
           .join(' · ')
         return {
           key: `switch:${t.id}`,
-          label: `切换到标签：${t.title}`,
+          label: tr('切换到标签：{0}', t.title),
           hint: marks || undefined,
           keywords: `switch tab ${g?.name ?? ''}`,
           color: t.color,
@@ -152,7 +153,7 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
       ? [
           {
             key: 'group-new',
-            label: '将当前标签添加到新组',
+            label: tr('将当前标签添加到新组'),
             keywords: 'group new',
             disabled: !!active.pinned,
             action: () => h.addToNewGroup(active.id)
@@ -161,8 +162,8 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
             ? [
                 {
                   key: 'group-leave',
-                  label: `将当前标签移出组「${activeGroup.name}」`,
-                  keywords: 'leave group remove 移出',
+                  label: tr('将当前标签移出组「{0}」', activeGroup.name),
+                  keywords: tr('leave group remove 移出'),
                   action: () => h.removeFromGroup(active.id)
                 },
                 ...(settings.groupBroadcast
@@ -170,8 +171,8 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
                       {
                         key: 'group-broadcast',
                         label: broadcastGroups.has(activeGroup.id)
-                          ? `停止向组「${activeGroup.name}」广播输入`
-                          : `广播输入到组「${activeGroup.name}」`,
+                          ? tr('停止向组「{0}」广播输入', activeGroup.name)
+                          : tr('广播输入到组「{0}」', activeGroup.name),
                         // 误广播代价高（密码/rm 同进多机）：开启动作以警示色强调
                         danger: !broadcastGroups.has(activeGroup.id),
                         keywords: 'broadcast',
@@ -186,29 +187,29 @@ export function buildCommands(ctx: PaletteCtx): PaletteCommand[] {
     // ── 应用层 ──
     {
       key: 'sidebar',
-      label: settings.sidebarVisible ? '隐藏分组侧栏' : '显示分组侧栏',
+      label: settings.sidebarVisible ? tr('隐藏分组侧栏') : tr('显示分组侧栏'),
       hint: combo(settings.shortcuts, 'sidebar'),
       keywords: 'sidebar',
       action: h.toggleSidebar
     },
     {
       key: 'files-panel',
-      label: '文件面板（官方插件）',
+      label: tr('文件面板（官方插件）'),
       hint: combo(settings.shortcuts, 'plugins'),
       keywords: 'files explorer yazi panel',
       action: h.togglePluginPanel
     },
-    { key: 'settings', label: '打开设置', hint: combo(settings.shortcuts, 'settings'), keywords: 'settings', action: h.openSettings },
+    { key: 'settings', label: tr('打开设置'), hint: combo(settings.shortcuts, 'settings'), keywords: 'settings', action: h.openSettings },
     ...(['dark', 'light', 'system'] as const).map((th) => ({
       key: `theme:${th}`,
-      label: `主题：${THEME_NAMES[th]}${settings.theme === th ? '（当前）' : ''}`,
+      label: tr('主题：{0}{1}', tr(THEME_NAMES[th]), settings.theme === th ? tr('（当前）') : ''),
       keywords: `theme ${th}`,
       disabled: settings.theme === th,
       action: () => h.setTheme(th)
     })),
     {
       key: 'quit',
-      label: '关闭全部前台终端并退出',
+      label: tr('关闭全部前台终端并退出'),
       hint: combo(settings.shortcuts, 'quit'),
       keywords: 'quit exit',
       danger: true,

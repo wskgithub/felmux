@@ -10,6 +10,8 @@ Term Manager 是面向 Linux 桌面的终端管理器。你可以把项目 Shell
 
 ![多标签与不同 Shell 配置](docs/screenshots/main-dark.png)
 
+按 `Ctrl+,` 打开**设置 → 外观 → 界面语言**，可以选择简体中文、English 或跟随系统。切换时终端和任务继续运行。
+
 ## 在 Linux x86-64 上安装
 
 从 [Releases](https://github.com/wskgithub/term-manager/releases) 选择一种格式，下载到空目录。本文介绍当前分支的功能，已发布安装包的功能以对应版本说明为准。

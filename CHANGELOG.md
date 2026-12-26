@@ -5,6 +5,16 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.0.0-rc.7 — 2026-12-26
+
+- Switch between English, Simplified Chinese and the system language in Settings → Appearance. Terminal jobs, shell locales and the Files panel stay intact.
+- Localize menus, task notifications, permission prompts, shortcuts, recovery and the About screen. Adapt settings to narrow windows.
+- Plugins can use `tm.ui.language()` and subscribe to `language-changed`.
+
+- 在设置 → 外观中选择简体中文、英文或跟随系统。切换时保留终端任务、Shell 语言环境和文件面板状态。
+- 补齐菜单、任务通知、权限提示、快捷键、恢复中心和关于页翻译，优化窄窗口下的设置布局。
+- 插件可以调用 `tm.ui.language()` 获取界面语言并订阅 `language-changed`。
+
 ## 1.0.0-rc.6 — 2026-12-26
 
 - Show the main window on the first Wayland launch even when the compositor waits for the window to appear before drawing its first frame.

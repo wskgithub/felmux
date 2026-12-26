@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { api } from './api'
 import { useRef, useState } from 'react'
 import { actions, bindings, combo, sanitizeKeys, type Overrides, type Action } from '../../shared/shortcuts'
@@ -18,16 +19,16 @@ export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (key
           /^Shift\+.$/.test(value) || ['Ctrl+0', 'Ctrl+-'].includes(value))) throw Error()
       update(parsed)
       warn('')
-    } catch { warn('快捷键方案无效、过大或存在冲突，未修改设置。') }
+    } catch { warn(tr('快捷键方案无效、过大或存在冲突，未修改设置。')) }
   }
   const change = (a: Action, key: string) => {
     const other = actions.find((b) => b !== a && key && combo(keys, b) === key)
     if (['Ctrl+0', 'Ctrl+-', 'Ctrl+='].includes(key)) {
-      return warn('该快捷键已用于窗口缩放')
+      return warn(tr('该快捷键已用于窗口缩放'))
     }
-    if (other) return warn('该快捷键已用于「' + bindings[other][0] + '」')
+    if (other) return warn(tr('该快捷键已用于「{0}」', tr(bindings[other][0])))
     if (key && (!sanitizeKeys({ ...keys, [a]: key })[a] || /^Shift\+.$/.test(key))) {
-      return warn('请使用包含 Ctrl 或 Alt 的组合键，或 Shift 加功能键')
+      return warn(tr('请使用包含 Ctrl 或 Alt 的组合键，或 Shift 加功能键'))
     }
     const next = { ...keys, [a]: key }
     if (key === bindings[a][1]) delete next[a]
@@ -43,7 +44,7 @@ export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (key
       const key = 'Ctrl+' + a.slice(3)
       if (!numbered && (combo(keys, a) && combo(keys, a) !== key ||
         actions.some((b) => a !== b && combo(keys, b) === key))) {
-        return warn('数字切换与已有快捷键冲突，请先调整「' + bindings[a][0] + '」或 ' + key)
+        return warn(tr('数字切换与已有快捷键冲突，请先调整「{0}」或 {1}', tr(bindings[a][0]), key))
       }
       if (numbered) delete next[a]
       else next[a] = key
@@ -52,23 +53,21 @@ export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (key
     update(next)
   }
   return <div className="shortcut-editor">
-    <p>点击快捷键后按下新组合。Esc 取消录入，禁用后按键交给终端处理。</p>
+    <p>{tr('点击快捷键后按下新组合。Esc 取消录入，禁用后按键交给终端处理。')}</p>
     <div>
       <input ref={file} hidden type="file" accept=".json" onChange={(e) => {
         const f = e.currentTarget.files?.[0]
         e.currentTarget.value = ''
         if (f) void read(f)
       }} />
-      <button className="perm-btn" onClick={() => file.current?.click()}>导入并替换当前方案</button>
+      <button className="perm-btn" onClick={() => file.current?.click()}>{tr('导入并替换当前方案')}</button>
       <button className="perm-btn" onClick={() => void api.saveText('keys', JSON.stringify({ version: 1, keys }, null, 2))
-        .catch((e) => warn(String(e)))}>导出当前方案</button>
+        .catch((e) => warn(String(e)))}>{tr('导出当前方案')}</button>
     </div>
-    <label title="开启后终端将收不到 Ctrl+2 等控制键">
-      <input type="checkbox" data-numbered checked={numbered} onChange={toggleNumbers} />
-      Ctrl+1 至 Ctrl+9 切换标签（默认透传给终端）
-    </label>
+    <label title={tr('开启后终端将收不到 Ctrl+2 等控制键')}>
+      <input type="checkbox" data-numbered checked={numbered} onChange={toggleNumbers} />{tr('Ctrl+1 至 Ctrl+9 切换标签（默认透传给终端）')}</label>
     {actions.map((a) => <div key={a}>
-      <span>{bindings[a][0]}</span>
+      <span>{tr(bindings[a][0])}</span>
       <button className="perm-btn chord" data-record={editing === a || undefined}
         onClick={(e) => { e.currentTarget.focus(); edit(a); warn('') }}
         onBlur={() => edit(undefined)}
@@ -80,12 +79,12 @@ export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (key
           if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return
           const key = keyChord(e.nativeEvent)
           if (key) change(a, key)
-          else warn('请按组合键')
-        }}>{editing === a ? '请按组合键…' : combo(keys, a) || '已禁用'}</button>
-      <button className="perm-btn" onClick={() => change(a, '')}>禁用</button>
-      <button className="perm-btn" onClick={() => change(a, bindings[a][1])}>默认</button>
+          else warn(tr('请按组合键'))
+        }}>{editing === a ? tr('请按组合键…') : combo(keys, a) || tr('已禁用')}</button>
+      <button className="perm-btn" onClick={() => change(a, '')}>{tr('禁用')}</button>
+      <button className="perm-btn" onClick={() => change(a, bindings[a][1])}>{tr('默认')}</button>
     </div>)}
     {error && <p role="alert">{error}</p>}
-    <button className="perm-btn" onClick={() => { update({}); warn('') }}>全部恢复默认</button>
+    <button className="perm-btn" onClick={() => { update({}); warn('') }}>{tr('全部恢复默认')}</button>
   </div>
 }

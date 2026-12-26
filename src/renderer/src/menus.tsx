@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import {
   BroadcastIcon,
   FolderPlusIcon,
@@ -26,14 +27,14 @@ export function buildTabMenuItems(t: TermInfo, groups: TabGroup[], h: TabMenuHan
   return [
     {
       key: 'pin',
-      label: t.pinned ? '取消固定标签页' : '固定标签页',
+      label: t.pinned ? tr('取消固定标签页') : tr('固定标签页'),
       icon: PinIcon,
       action: () => h.onTogglePin(t.id),
     },
     { key: 'sep-pin', sep: true },
     {
       key: 'new-group',
-      label: '将标签页添加到新组',
+      label: tr('将标签页添加到新组'),
       icon: FolderPlusIcon,
       // 固定与分组互斥：固定标签上置灰，取消固定后可用
       disabled: !!t.pinned,
@@ -41,7 +42,7 @@ export function buildTabMenuItems(t: TermInfo, groups: TabGroup[], h: TabMenuHan
     },
     ...others.map<MenuEntry>((g) => ({
       key: `move-${g.id}`,
-      label: `移入「${g.name}」`,
+      label: tr('移入「{0}」', g.name),
       icon: <span className="dot" style={{ background: g.color }} />,
       disabled: !!t.pinned,
       action: () => h.onGroupMove(t.id, g.id),
@@ -50,14 +51,14 @@ export function buildTabMenuItems(t: TermInfo, groups: TabGroup[], h: TabMenuHan
       ? [
           {
             key: 'leave-group',
-            label: '从组中移除',
+            label: tr('从组中移除'),
             icon: XIcon,
             action: () => h.onGroupLeave(t.id),
           } as MenuEntry,
         ]
       : []),
     { key: 'sep-close', sep: true },
-    { key: 'close', label: '关闭标签页', action: () => h.onClose(t.id) },
+    { key: 'close', label: tr('关闭标签页'), action: () => h.onClose(t.id) },
   ]
 }
 
@@ -76,7 +77,7 @@ export function buildGroupMenuItems(g: TabGroup, h: GroupMenuHandlers): MenuEntr
   return [
     {
       key: 'rename',
-      label: '重命名组',
+      label: tr('重命名组'),
       icon: PencilIcon,
       action: () => h.onMenuRename(g),
     },
@@ -84,7 +85,7 @@ export function buildGroupMenuItems(g: TabGroup, h: GroupMenuHandlers): MenuEntr
       ? [
           {
             key: 'broadcast',
-            label: h.broadcastGroups.has(g.id) ? '停止广播输入' : '广播输入到全组',
+            label: h.broadcastGroups.has(g.id) ? tr('停止广播输入') : tr('广播输入到全组'),
             icon: BroadcastIcon,
             shortcut: h.broadcastGroups.has(g.id) ? '✓' : undefined,
             action: () => h.onGroupBroadcast(g.id),
@@ -94,12 +95,12 @@ export function buildGroupMenuItems(g: TabGroup, h: GroupMenuHandlers): MenuEntr
     { key: 'sep-rename', sep: true },
     ...GROUP_COLORS.map<MenuEntry>((c, i) => ({
       key: `color-${i}`,
-      label: GROUP_COLOR_NAMES[i],
+      label: tr(GROUP_COLOR_NAMES[i]),
       icon: <span className="dot" style={{ background: c }} />,
       shortcut: c === g.color ? '✓' : undefined,
       action: () => h.onGroupColor(g.id, c),
     })),
     { key: 'sep-dissolve', sep: true },
-    { key: 'dissolve', label: '解散组', icon: XIcon, action: () => h.onGroupDissolve(g.id) },
+    { key: 'dissolve', label: tr('解散组'), icon: XIcon, action: () => h.onGroupDissolve(g.id) },
   ]
 }

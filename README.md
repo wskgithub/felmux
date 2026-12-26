@@ -12,6 +12,9 @@ Leave the build running in tmux and reconnect when you reopen the window.
 
 ![Term Manager with multiple shell profiles](docs/screenshots/main-dark.png)
 
+Press `Ctrl+,` and open **Appearance → Language** to switch between English,
+简体中文 and System. Your terminals and tasks keep running.
+
 ## Install on Linux x86-64
 
 Download **one** package from [Releases](https://github.com/wskgithub/term-manager/releases)

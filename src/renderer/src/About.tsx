@@ -1,10 +1,11 @@
+import { tr, language } from '../../shared/i18n'
 import { useState } from 'react'
 import { api } from './api'
 import mark from '../../../build/mark.svg'
 
 const project = 'https://github.com/wskgithub/term-manager'
-const buildTime = new Date(__BUILD_INFO__.utc).toLocaleString()
-export const buildLabel = [__APP_VERSION__, __BUILD_INFO__.revision, buildTime].join(' · ')
+const buildTime = () => new Date(__BUILD_INFO__.utc).toLocaleString(language())
+export const buildLabel = () => [__APP_VERSION__, __BUILD_INFO__.revision, buildTime()].join(' · ')
 const links = [
   [
     '项目主页',
@@ -14,14 +15,14 @@ const links = [
   ],
   ['报告问题', 'Issues', '/issues', 'M21 11a9 9 0 0 1-9 9H3l1.5-4A9 9 0 1 1 21 11ZM12 7v4m0 4h.01'],
   ['开源许可', 'MIT', '/blob/master/LICENSE', 'M6 2h9l5 5v15H4V2zM14 2v6h6M8 12h8M8 16h6']
-]
+] as const
 
 const greetings = [
   '喵，今晚我值班。',
   '你的光标，借我玩一下？',
   '还没睡呀？去喝口水吧。',
   '我喜欢晒太阳，也喜欢晒月亮。'
-]
+] as const
 
 // 彩蛋只在「关于」页存活。所有操作使用普通按钮，不监听全局按键，也不连接终端。
 function NightShift() {
@@ -29,10 +30,10 @@ function NightShift() {
   const [pets, setPets] = useState(0)
   const awake = stars === 5
   const hint = awake
-    ? '让夜班猫回去睡觉'
+    ? tr('让夜班猫回去睡觉')
     : stars
-      ? '再点 ' + (5 - stars) + ' 次，叫醒夜班猫'
-      : 'Term Manager · 点亮星星'
+      ? tr('再点 {0} 次，叫醒夜班猫', (5 - stars))
+      : tr('Term Manager · 点亮星星')
 
   return (
     <div className="night-banner">
@@ -53,11 +54,11 @@ function NightShift() {
         </button>
         <div>
           <h1>Term Manager</h1>
-          <div className="brand-subtitle">Linux 终端工作区</div>
+          <div className="brand-subtitle">{tr('Linux 终端工作区')}</div>
         </div>
       </div>
       <div className="night-message" role="status">
-        {awake && <span key={pets}>{greetings[pets % greetings.length]}</span>}
+        {awake && <span key={pets}>{tr(greetings[pets % greetings.length])}</span>}
         {stars > 0 && !awake && (
           <span className="night-stars" aria-label={hint}>
             {Array.from({ length: 5 }, (_, i) => (
@@ -73,8 +74,8 @@ function NightShift() {
           <button
             type="button"
             className="night-cat"
-            title="摸摸夜班猫"
-            aria-label="摸摸夜班猫"
+            title={tr('摸摸夜班猫')}
+            aria-label={tr('摸摸夜班猫')}
             onClick={() => setPets((n) => n + 1)}
           >
             <svg viewBox="0 0 48 38" shapeRendering="crispEdges" aria-hidden="true">
@@ -115,13 +116,12 @@ function NightShift() {
 export function About() {
   return (
     <div className="settings-panel">
-      <section className="about" aria-label="关于 Term Manager">
+      <section className="about" aria-label={tr('关于 Term Manager')}>
         <NightShift />
         <div className="about-info">
-          <h2>
-            当前版本 <span>v{__APP_VERSION__}</span>
+          <h2>{tr('当前版本 ')}<span>v{__APP_VERSION__}</span>
           </h2>
-          <p>在同一窗口管理 Shell 和 SSH。把任务留在后台，回来时接着做。</p>
+          <p>{tr('在同一窗口管理 Shell 和 SSH。把任务留在后台，回来时接着做。')}</p>
         </div>
         <div className="about-links">
           {links.map(([name, label, suffix, path]) => (
@@ -139,7 +139,7 @@ export function About() {
               >
                 <path d={path} />
               </svg>
-              {name}
+              {tr(name)}
               <span>{label}</span>
               <svg
                 width="14"
@@ -157,8 +157,7 @@ export function About() {
         </div>
         <footer>
           © 2026 wskgithub{' '}
-          <span>
-            构建 {__BUILD_INFO__.revision} · {buildTime}
+          <span>{tr('构建 ')}{__BUILD_INFO__.revision} · {buildTime()}
           </span>
         </footer>
       </section>

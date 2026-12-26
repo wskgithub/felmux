@@ -418,6 +418,7 @@ off()   // unsubscribe (optional — everything is torn down on plugin removal a
 | `tab-closed` | `{ id }` | a tab was closed |
 | `tab-activated` | `{ id }` | active tab switched (incl. Ctrl+Tab) |
 | `tab-renamed` | `{ id, title }` | tab renamed (incl. double-click rename) |
+| `language-changed` | `{ language }` with the resolved `en` or `zh-CN` | UI language changed. Update labels in place to preserve panel state. |
 | `theme-changed` | `{ theme }` where `theme` is `dark`/`light`/`system` | theme tri-state switched |
 | `scheme-changed` | `{ schemeId }` | active color scheme changed (either side) |
 
@@ -444,6 +445,7 @@ tm.ui.setTheme('dark')      // 'dark' | 'light' | 'system'
 tm.ui.setScheme('my-tools/midnight')  // only ids present in the current theme list (builtin/global/packs/dynamic)
 tm.ui.toggleSidebar()
 tm.ui.openSettings()
+const language = await tm.ui.language() // 'en' or 'zh-CN', including in System mode
 const colors = await tm.ui.colors()   // current scheme's ui color tokens (see below)
 ```
 

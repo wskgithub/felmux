@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 // 领域类型（Profile/AppSettings/TermInfo/TabGroup）与主进程同源自 src/shared/types，
 // 此处 re-export 供渲染层各组件统一从 './api' 导入
 import type { Api, TabGroup } from '../../shared/types'
@@ -34,13 +35,13 @@ export const GROUP_COLORS = [
   '#f5c2e7', // 粉
 ]
 
-export const GROUP_COLOR_NAMES = ['红色', '橙色', '黄色', '绿色', '青色', '蓝色', '紫色', '粉色']
+export const GROUP_COLOR_NAMES = ['红色', '橙色', '黄色', '绿色', '青色', '蓝色', '紫色', '粉色'] as const
 
 // 新组默认名「组 N」：跳过与现有组重名的序号，避免出现两个「组 1」
 export function nextGroupName(groups: TabGroup[]): string {
   const names = new Set(groups.map((g) => g.name))
   for (let i = groups.length + 1; ; i++) {
-    const name = `组 ${i}`
+    const name = tr('组 {0}', i)
     if (!names.has(name)) return name
   }
 }

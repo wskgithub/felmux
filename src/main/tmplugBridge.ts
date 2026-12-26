@@ -141,6 +141,7 @@ export const BRIDGE_BODY = `
       setScheme: function (id) { notify('ui.setScheme', [id]) },
       toggleSidebar: function () { notify('ui.toggleSidebar', []) },
       openSettings: function () { notify('ui.openSettings', []) },
+      language: function () { return call('ui.language', []) },
       colors: function () { return call('ui.colors', []) }
     },
     terminals: {

@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 // 后台终端列表：从新建终端菜单打开。每一项现查命令和工作目录，可单独恢复、
 // 单独结束，或一次把全部拉回前台。
 
@@ -89,18 +90,16 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
     >
       <div className="perm-card session-card bg-card">
         <div className="bg-head">
-          <div className="perm-title">后台终端</div>
+          <div className="perm-title">{tr('后台终端')}</div>
           <button
             className="perm-btn primary"
             data-choice="restore-all"
             disabled={!rows?.length || busy}
             onClick={restoreAll}
-          >
-            全部恢复
-          </button>
+          >{tr('全部恢复')}</button>
         </div>
-        {rows === null && <p className="perm-text">正在读取…</p>}
-        {rows !== null && rows.length === 0 && <p className="perm-text">没有在后台运行的终端。</p>}
+        {rows === null && <p className="perm-text">{tr('正在读取…')}</p>}
+        {rows !== null && rows.length === 0 && <p className="perm-text">{tr('没有在后台运行的终端。')}</p>}
         {rows !== null && rows.length > 0 && (
           <ul className="bg-list">
             {rows.map((row) => (
@@ -109,33 +108,25 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
                   <div className="bg-title">{row.title} <span className="task-status"
                     data-failed={taskLabel(row.tasks).includes('✗') || undefined}>{taskLabel(row.tasks)}</span></div>
                   <div className="bg-command">{row.command}</div>
-                  {row.resources && <div className="bg-cwd bg-resources" title="该标签所有进程的累计 RSS 与各进程生命周期平均 CPU 之和">
-                    已运行 {Math.floor(row.resources.seconds / 3600)} 时 {Math.floor(row.resources.seconds / 60) % 60} 分 {row.resources.seconds % 60} 秒
-                    · RSS {(row.resources.kib / 1024).toFixed(1)} MiB · CPU {row.resources.percent.toFixed(1)}%
+                  {row.resources && <div className="bg-cwd bg-resources" title={tr('该标签所有进程的累计 RSS 与各进程生命周期平均 CPU 之和')}>{tr('已运行 ')}{Math.floor(row.resources.seconds / 3600)}{tr(' 时 ')}{Math.floor(row.resources.seconds / 60) % 60}{tr(' 分 ')}{row.resources.seconds % 60}{tr(' 秒 · RSS ')}{(row.resources.kib / 1024).toFixed(1)} MiB · CPU {row.resources.percent.toFixed(1)}%
                   </div>}
                   {row.cwd && <div className="bg-cwd">{row.cwd}</div>}
                 </div>
                 <div className="bg-actions">
-                  <button className="perm-btn" data-choice="end" disabled={busy} onClick={() => endOne(row.id)}>
-                    结束
-                  </button>
+                  <button className="perm-btn" data-choice="end" disabled={busy} onClick={() => endOne(row.id)}>{tr('结束')}</button>
                   <button
                     className="perm-btn primary"
                     data-choice="restore"
                     disabled={busy}
                     onClick={() => restoreOne(row.id)}
-                  >
-                    恢复
-                  </button>
+                  >{tr('恢复')}</button>
                 </div>
               </li>
             ))}
           </ul>
         )}
         <div className="perm-actions">
-          <button className="perm-btn" data-choice="close-list" onClick={onClose}>
-            关闭
-          </button>
+          <button className="perm-btn" data-choice="close-list" onClick={onClose}>{tr('关闭')}</button>
         </div>
       </div>
     </div>

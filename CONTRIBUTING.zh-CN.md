@@ -84,6 +84,15 @@ X 属性热生效……
 - 提交前检查截图、日志和示例，移除密钥、私有主机名、真实会话及个人信息。
 - 保持中英文文档同步，安全问题按 [SECURITY.md](SECURITY.md) 私下报告。
 
+## 界面翻译
+
+应用文案使用 `tr('移入「{0}」', group.name)`，英文译文写入
+[en.json](src/shared/locales/en.json)。保持占位符一致，在渲染或处理操作时调用
+`tr`，以便即时切换语言。不要把标识符、命令内容或用户数据用作翻译键。
+沙箱内的文件面板有独立的[词表](plugins-builtin/files/en.js)。
+依次运行 `npm run check`、`npm run build` 和
+`xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-language --e2e-quit`。
+
 ## 提交 PR
 
 1. Fork 后从 `master` 创建特性分支开发；

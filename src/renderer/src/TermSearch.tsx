@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { SearchAddon, type ISearchOptions } from '@xterm/addon-search'
 
@@ -177,7 +178,7 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
       ? `${counter.index + 1}/${counter.count}`
       : `${counter.count}+`
     : query
-      ? '无匹配'
+      ? tr('无匹配')
       : ''
 
   return (
@@ -186,7 +187,7 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
         ref={inputRef}
         className="term-search-input"
         spellCheck={false}
-        placeholder="查找终端缓冲区…"
+        placeholder={tr('查找终端缓冲区…')}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={onInputKey}
@@ -196,7 +197,7 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
         type="button"
         className={'term-search-toggle' + (caseSensitive ? ' on' : '')}
         data-key="search-case"
-        title="区分大小写"
+        title={tr('区分大小写')}
         onClick={() => setCaseSensitive((v) => !v)}
       >
         Aa
@@ -205,17 +206,15 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
         type="button"
         className={'term-search-toggle' + (wholeWord ? ' on' : '')}
         data-key="search-word"
-        title={regex ? '正则模式下全字不参与' : '全字匹配'}
+        title={regex ? tr('正则模式下全字不参与') : tr('全字匹配')}
         disabled={regex}
         onClick={() => setWholeWord((v) => !v)}
-      >
-        全字
-      </button>
+      >{tr('全字')}</button>
       <button
         type="button"
         className={'term-search-toggle' + (regex ? ' on' : '')}
         data-key="search-regex"
-        title="正则表达式"
+        title={tr('正则表达式')}
         onClick={() => setRegex((v) => !v)}
       >
         .*
@@ -224,7 +223,7 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
         type="button"
         className="term-search-nav"
         data-key="search-prev"
-        title="上一个 (Shift+Enter)"
+        title={tr('上一个 (Shift+Enter)')}
         onClick={() => run('prev')}
       >
         ↑
@@ -233,7 +232,7 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
         type="button"
         className="term-search-nav"
         data-key="search-next"
-        title="下一个 (Enter)"
+        title={tr('下一个 (Enter)')}
         onClick={() => run('next')}
       >
         ↓
@@ -242,7 +241,7 @@ export function TermSearch({ activeId, getAddon, dark, queryMem, initialQuery, o
         type="button"
         className="term-search-close"
         data-key="search-close"
-        title="关闭 (Esc)"
+        title={tr('关闭 (Esc)')}
         onClick={() => latest.current.onClose()}
       >
         ×

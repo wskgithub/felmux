@@ -376,6 +376,7 @@ off()   // 取消订阅（也可以不存，插件卸载时统一摘除）
 | `tab-closed` | `{ id }` | 标签关闭 |
 | `tab-activated` | `{ id }` | 活跃标签切换（含 Ctrl+Tab） |
 | `tab-renamed` | `{ id, title }` | 标签改名（含双击重命名） |
+| `language-changed` | `{ language }`，实际语言为 `en` 或 `zh-CN` | 界面语言变化。原地更新文案可保留面板状态。 |
 | `theme-changed` | `{ theme }`，`theme` 为 `dark`/`light`/`system` | 界面主题三态切换 |
 | `scheme-changed` | `{ schemeId }` | 生效配色方案变化（深/浅任一端） |
 
@@ -402,6 +403,7 @@ tm.ui.setTheme('dark')      // 'dark' | 'light' | 'system'
 tm.ui.setScheme('my-tools/midnight')  // 只接受当前主题列表里存在的 id（内建/全局/插件包/动态注册）
 tm.ui.toggleSidebar()
 tm.ui.openSettings()
+const language = await tm.ui.language() // 'en' 或 'zh-CN'，跟随系统时也返回实际语言
 const colors = await tm.ui.colors()   // 当前方案的 ui 配色令牌（见下）
 ```
 

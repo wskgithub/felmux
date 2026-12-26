@@ -24,12 +24,9 @@ except ValueError:
 
 from gi.repository import Gio, GObject, Nautilus  # noqa: E402
 
-MENU_LABEL_OPEN = "在 Term Manager 中打开"
 MENU_NAME_OPEN = "TermManagerNautilusExtension::open_in_term_manager"
 MENU_NAME_SUB_TERMINAL = "TermManagerNautilusExtension::open_terminal"
-MENU_LABEL_AGENTS_NONE = "未检测到已安装的 AI Agent"
 MENU_NAME_AGENTS_NONE = "TermManagerNautilusExtension::agents_none"
-MENU_LABEL_COPY = "复制当前路径"
 MENU_NAME_COPY = "TermManagerNautilusExtension::copy_current_path"
 FALLBACK_BIN = "/opt/term-manager/term-manager"
 
@@ -38,7 +35,8 @@ FALLBACK_BIN = "/opt/term-manager/term-manager"
 # 本扩展只随安装版分发生效）
 _HERE = os.path.dirname(os.path.abspath(__file__))
 AGENTS_JSON = os.path.join(_HERE, "term-manager-agents.json")
-SETTINGS_JSON = os.path.join(os.path.expanduser("~"), ".config", "term-manager", "settings.json")
+_CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+SETTINGS_JSON = os.path.join(_CONFIG, "term-manager", "settings.json")
 
 # 自定义 agent 命令 token 白名单：与主进程 settings.ts 的 AGENT_ARG_RE 同口径
 _ARG_RE = re.compile(r"^[A-Za-z0-9_./=,:@%+-]+$")
@@ -63,6 +61,7 @@ def _load_registry():
     extra_dirs = []
     hidden = set()
     custom = []
+    language = "system"
     try:
         with open(AGENTS_JSON, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -88,6 +87,7 @@ def _load_registry():
         with open(SETTINGS_JSON, "r", encoding="utf-8") as f:
             s = json.load(f)
         if isinstance(s, dict):
+            language = s.get("language")
             for h in s.get("hiddenAgents") or []:
                 if isinstance(h, str):
                     hidden.add(h)
@@ -110,7 +110,11 @@ def _load_registry():
     known = {a["id"] for a in defs}
     # 自定义 id 撞内置时内置优先（与应用内菜单同一语义）
     defs += [c for c in custom if c["id"] not in hidden and c["id"] not in known]
-    return defs, extra_dirs
+    if language not in ("zh-CN", "en"):
+        locale = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
+                  or os.environ.get("LANGUAGE") or os.environ.get("LANG") or "")
+        language = "zh-CN" if re.match(r"^zh($|[-_.@:])", locale, re.I) else "en"
+    return defs, extra_dirs, language
 
 
 def _extra_bin_dirs(extra_dirs):
@@ -209,18 +213,19 @@ class TermManagerMenuProvider(GObject.GObject, Nautilus.MenuProvider):
     def _make_items(self, path):
         # 父项挂 submenu 后 GNOME 不再对父项本身发 activate：原打开动作下移为
         # 首子项「打开终端标签页」（常见路径仍两次点击可达），其后为 agent 子项
+        defs, extra_dirs, language = _load_registry()
+        zh = language == "zh-CN"
         submenu = Nautilus.Menu()
         terminal_item = Nautilus.MenuItem(
-            name=MENU_NAME_SUB_TERMINAL, label="打开终端标签页", tip="", icon=""
+            name=MENU_NAME_SUB_TERMINAL, label="打开终端标签页" if zh else "Open terminal tab", tip="", icon=""
         )
         terminal_item.connect("activate", lambda *_a, p=path: _launch(p))
         submenu.append_item(terminal_item)
 
-        defs, extra_dirs = _load_registry()
         avail = [d for d in defs if _agent_available(d["argv"][0], extra_dirs)]
         if not avail:
             none_item = Nautilus.MenuItem(
-                name=MENU_NAME_AGENTS_NONE, label=MENU_LABEL_AGENTS_NONE, tip="", icon=""
+                name=MENU_NAME_AGENTS_NONE, label="未检测到已安装的 AI Agent" if zh else "No AI agents found", tip="", icon=""
             )
             # 禁用走 props（typelib 无 set_sensitive 方法，sensitive 是合法属性；
             # submenu 属性在 3.0 typelib 里叫 menu，故挂子菜单只用 set_submenu）
@@ -230,20 +235,20 @@ class TermManagerMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             item = Nautilus.MenuItem(
                 name="TermManagerNautilusExtension::agent::" + d["id"],
                 label=d["name"],
-                tip="在此目录启动",
+                tip="在此目录启动" if zh else "Launch in this folder",
                 icon="",
             )
             item.connect("activate", lambda *_a, p=path, a=d["id"]: _launch(p, a))
             submenu.append_item(item)
 
-        open_item = Nautilus.MenuItem(name=MENU_NAME_OPEN, label=MENU_LABEL_OPEN, tip="", icon="")
+        open_item = Nautilus.MenuItem(name=MENU_NAME_OPEN, label="在 Term Manager 中打开" if zh else "Open in Term Manager", tip="", icon="")
         # 挂子菜单必须用 set_submenu()：Nautilus 42（3.0 API）的 PyGObject GProps
         # 上没有 submenu 属性（props.submenu 会 AttributeError，且异常会被
         # get_file_items 的兜底 try/except 吞掉 → 整组菜单静默消失）
         open_item.set_submenu(submenu)
 
         copy_item = Nautilus.MenuItem(
-            name=MENU_NAME_COPY, label=MENU_LABEL_COPY, tip="", icon=""
+            name=MENU_NAME_COPY, label="复制当前路径" if zh else "Copy path", tip="", icon=""
         )
         copy_item.connect("activate", lambda *_a, p=path: _copy_to_clipboard(p))
         return [open_item, copy_item]

@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useEffect, useState } from 'react'
 import { api, type PluginInfo } from './api'
 
@@ -38,7 +39,7 @@ export function PluginManager({ infos, onChanged }: Props) {
       await api.setPluginEnabled(id, enabled)
       await onChanged()
     } catch {
-      setError('无法更新插件状态，请检查配置目录是否可写后重试。')
+      setError(tr('无法更新插件状态，请检查配置目录是否可写后重试。'))
     } finally {
       setSaving('')
     }
@@ -57,13 +58,11 @@ export function PluginManager({ infos, onChanged }: Props) {
   return (
     <>
       <section className="settings-group">
-        <div className="settings-group-title">已安装插件</div>
+        <div className="settings-group-title">{tr('已安装插件')}</div>
         {error && <div role="alert" className="settings-note">{error}</div>}
         {infos.length === 0 && (
           <div className="settings-note">
-            <span>
-              未安装插件——把插件文件夹放进 {dirPath || '插件目录'}（下方可打开），打开命令面板或 + 菜单时自动加载
-            </span>
+            <span>{tr('未安装插件——把插件文件夹放进 ')}{dirPath || tr('插件目录')}{tr('（下方可打开），打开命令面板或 + 菜单时自动加载')}</span>
           </div>
         )}
         {infos.map((p) => {
@@ -74,13 +73,13 @@ export function PluginManager({ infos, onChanged }: Props) {
           return (
             <div key={p.id} className="plugin-card" data-plugin={p.id}>
               <div className="plugin-card-head">
-                <span className="plugin-name">{p.name}</span>
+                <span className="plugin-name">{p.builtin && p.id === 'files' ? tr('文件面板') : p.name}</span>
                 {p.version && <span className="plugin-version">v{p.version}</span>}
-                <span className="plugin-badge">{p.entry ? '代码级' : '声明式'}</span>
-                {p.panel && <span className="plugin-badge">面板</span>}
-                {p.builtin && <span className="plugin-badge builtin">官方</span>}
-                {p.disabled && <span className="plugin-badge off">已禁用</span>}
-                <label className="settings-checkbox plugin-enable" title={p.disabled ? '启用' : '禁用'}>
+                <span className="plugin-badge">{p.entry ? tr('代码级') : tr('声明式')}</span>
+                {p.panel && <span className="plugin-badge">{tr('面板')}</span>}
+                {p.builtin && <span className="plugin-badge builtin">{tr('官方')}</span>}
+                {p.disabled && <span className="plugin-badge off">{tr('已禁用')}</span>}
+                <label className="settings-checkbox plugin-enable" title={p.disabled ? tr('启用') : tr('禁用')}>
                   <input
                     type="checkbox"
                     data-plugin-enable={p.id}
@@ -95,15 +94,13 @@ export function PluginManager({ infos, onChanged }: Props) {
               <div className="plugin-meta">
                 id: {p.id}
                 {p.disabled
-                  ? ' · 贡献已全部移除（代码帧与声明式 profile/命令/主题）'
-                  : ` · ${p.profiles.length} 个 profile · ${p.commands.length} 条命令 · ${p.themes.length} 个主题`}
-                {p.builtin ? ' · 来自安装包，可在用户插件目录放同 id 插件覆盖' : ''}
+                  ? tr(' · 贡献已全部移除（代码帧与声明式 profile/命令/主题）')
+                  : tr(' · {0} 个 profile · {1} 条命令 · {2} 个主题', p.profiles.length, p.commands.length, p.themes.length)}
+                {p.builtin ? tr(' · 来自安装包，可在用户插件目录放同 id 插件覆盖') : ''}
               </div>
               {perm && (
                 <div className="plugin-perm">
-                  <div className="plugin-perm-title">
-                    权限（{perm.hosts.length + perm.fs.length} 项声明）
-                    {perm.denied ? ' · 已拒绝' : !perm.decided ? ' · 未决策' : ''}
+                  <div className="plugin-perm-title">{tr('权限（')}{perm.hosts.length + perm.fs.length}{tr(' 项声明）')}{perm.denied ? tr(' · 已拒绝') : !perm.decided ? tr(' · 未决策') : ''}
                   </div>
                   <div className="plugin-perm-list">
                     {hasFs &&
@@ -116,7 +113,7 @@ export function PluginManager({ infos, onChanged }: Props) {
                           </span>
                           <code>fs:{s}</code>
                           <span className="plugin-perm-label">
-                            {perm.fsGranted.includes(s) ? '已授权' : '未授权'}
+                            {perm.fsGranted.includes(s) ? tr('已授权') : tr('未授权')}
                           </span>
                         </div>
                       ))}
@@ -128,18 +125,14 @@ export function PluginManager({ infos, onChanged }: Props) {
                           </span>
                           <code>{h}</code>
                           <span className="plugin-perm-label">
-                            {perm.granted.includes(h) ? '已授权' : '未授权'}
+                            {perm.granted.includes(h) ? tr('已授权') : tr('未授权')}
                           </span>
                         </div>
                       ))}
                   </div>
                   <div className="plugin-actions">
-                    <button className="plugin-btn" data-key="plugin-reset-perm" onClick={() => resetPerm(p.id)}>
-                      重新询问权限
-                    </button>
-                    <span className="settings-hint">
-                      清除当前决策并重新弹批准框；拒绝后插件保持零网络、零文件访问
-                    </span>
+                    <button className="plugin-btn" data-key="plugin-reset-perm" onClick={() => resetPerm(p.id)}>{tr('重新询问权限')}</button>
+                    <span className="settings-hint">{tr('清除当前决策并重新弹批准框；拒绝后插件保持零网络、零文件访问')}</span>
                   </div>
                 </div>
               )}
@@ -148,20 +141,15 @@ export function PluginManager({ infos, onChanged }: Props) {
         })}
       </section>
       <section className="settings-group">
-        <div className="settings-group-title">插件目录</div>
+        <div className="settings-group-title">{tr('插件目录')}</div>
         <div className="settings-row">
           <div className="settings-ctrl">
             <span className="plugin-dir-path">{dirPath || '…'}</span>
-            <button className="plugin-btn" data-key="plugin-open-dir" onClick={openDir}>
-              打开目录
-            </button>
+            <button className="plugin-btn" data-key="plugin-open-dir" onClick={openDir}>{tr('打开目录')}</button>
           </div>
         </div>
         <div className="settings-note">
-          <span>
-            文件夹放进去即安装（打开命令面板 / + 菜单 / 设置页时自动重扫）；删除文件夹即卸载；改 manifest
-            版本号会让代码插件重新加载
-          </span>
+          <span>{tr('文件夹放进去即安装（打开命令面板 / + 菜单 / 设置页时自动重扫）；删除文件夹即卸载；改 manifest 版本号会让代码插件重新加载')}</span>
         </div>
       </section>
     </>

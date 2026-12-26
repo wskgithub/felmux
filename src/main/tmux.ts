@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n'
 import { replayScreen } from './replayScreen'
 import { KeyModes } from '../shared/keyModes'
 import { readModes, PERSISTED, ALTERNATE, PASTE } from './terminalModes'
@@ -471,7 +472,7 @@ export class TmuxBackend {
         // 仅接管身份核验通过的原会话内的新窗口，保持在后台，不改变当前焦点。
         for (const [win, w] of live) {
           if (this.windowToTerm.has(win) || this.earlyWindowCloses.has(win)) continue
-          this.adoptParked({ id: randomUUID(), windowId: win, title: w.name || '恢复的终端',
+          this.adoptParked({ id: randomUUID(), windowId: win, title: w.name || tr('恢复的终端'),
             profileId: 'restored' }, w.pane, win, [])
           await this.syncPanes(win, true)
         }
@@ -592,7 +593,7 @@ export class TmuxBackend {
     }
     for (const [win, w] of live) {
       if (hit.has(win)) continue
-      const info: TermInfo = { id: randomUUID(), profileId: 'restored', title: w.name || '会话' }
+      const info: TermInfo = { id: randomUUID(), profileId: 'restored', title: w.name || tr('会话') }
       this.adopt(info, w.pane, win)
       restored.push(info)
     }
@@ -1057,13 +1058,13 @@ export class TmuxBackend {
   }
 
   async create(profile: Profile, cwdOverride?: string): Promise<TermInfo> {
-    if (this.disposed || this.resumeRetry) throw new Error('连接中断，请先恢复原会话')
+    if (this.disposed || this.resumeRetry) throw new Error(tr('连接中断，请先恢复原会话'))
     // 启动/附着和窗格对账完成后，才允许在目标会话上新建窗口。
     if (this.starting) await this.starting
-    if (this.disposed || this.disconnected) throw new Error('正在重连，请稍后新建')
+    if (this.disposed || this.disconnected) throw new Error(tr('正在重连，请稍后新建'))
     if (!this.proc && this.parked.size) {
       // 旧后台无法确认已退出，不能把其 @N 编号带入全新服务器。
-      throw new Error('后台会话连接中断，请重新启动以恢复')
+      throw new Error(tr('后台会话连接中断，请重新启动以恢复'))
     }
     if (!this.proc) await this.start()
 
@@ -1134,7 +1135,7 @@ export class TmuxBackend {
    * pane_current_path，可能为空 → 回退 ~）。返回新 pane 的 termId。
    */
   async splitPane(tabId: string, fromId: string, dir: SplitDir, profile: Profile, override?: string): Promise<string> {
-    if (this.disconnected) throw new Error('连接中断，请先恢复原会话')
+    if (this.disconnected) throw new Error(tr('连接中断，请先恢复原会话'))
     const tab = this.tabs.get(tabId)
     const from = this.paneRecords.get(fromId)
     if (!tab?.alive || !from || from.tabId !== tabId) throw new Error('split: source pane not alive')
@@ -1411,7 +1412,7 @@ export class TmuxBackend {
   private layoutTarget(id: string) {
     const rec = this.paneRecords.get(id)
     const tab = rec && this.tabs.get(rec.tabId)
-    if (!rec || !tab?.alive || this.disconnected || !this.proc) throw Error('无法操作已关闭或断线的分屏')
+    if (!rec || !tab?.alive || this.disconnected || !this.proc) throw Error(tr('无法操作已关闭或断线的分屏'))
     return { rec, tab }
   }
 
@@ -1421,9 +1422,9 @@ export class TmuxBackend {
     const target = to ? this.layoutTarget(to) : undefined
     const source = tab.window
     const single = ![...this.paneRecords.values()].some((p) => p.tabId === rec.tabId && p !== rec)
-    if (target?.tab === tab || (single && !target)) throw Error('请选择不同的目标标签或拆出一个分屏')
+    if (target?.tab === tab || (single && !target)) throw Error(tr('请选择不同的目标标签或拆出一个分屏'))
     const windows = target ? [source, target.tab.window] : [source]
-    if (windows.some((w) => this.moving.has(w))) throw Error('正在移动分屏，请稍后重试')
+    if (windows.some((w) => this.moving.has(w))) throw Error(tr('正在移动分屏，请稍后重试'))
     windows.forEach((w) => this.moving.add(w))
     // 合并最后一个 pane 时 %window-close 可能先于命令回执到达。
     if (single) this.windowToTerm.delete(source)
@@ -1433,7 +1434,7 @@ export class TmuxBackend {
         ? 'join-pane -d -h -s ' + rec.pane + ' -t ' + target.rec.pane
         : "break-pane -d -P -F '#{window_id}' -s " + rec.pane)
       const window = target?.tab.window ?? reply.at(-1)?.trim() ?? ''
-      if (!/^@\d+$/.test(window) || (target && !target.tab.alive)) throw Error('目标窗口已关闭')
+      if (!/^@\d+$/.test(window) || (target && !target.tab.alive)) throw Error(tr('目标窗口已关闭'))
       const id = randomUUID()
       const dest = target?.rec.tabId ?? id
       const created = target ? undefined : { ...tab.info, id, pinned: false, groupId: undefined,
@@ -1475,7 +1476,7 @@ export class TmuxBackend {
   async swapPanes(from: string, to: string): Promise<void> {
     const { rec, tab } = this.layoutTarget(from)
     const target = this.layoutTarget(to)
-    if (from === to || tab !== target.tab) throw Error('只能交换同一标签内的两个分屏')
+    if (from === to || tab !== target.tab) throw Error(tr('只能交换同一标签内的两个分屏'))
     await this.send(`swap-pane -d -s ${rec.pane} -t ${target.rec.pane}`)
     await this.send(`select-pane -t ${rec.pane}`)
     await this.syncPanes(tab.window)
@@ -1494,12 +1495,12 @@ export class TmuxBackend {
     }
     if (layout === 'undo') {
       const last = this.undoLayouts.get(tab.window)
-      if (!last) throw Error('尚无可撤销的布局调整')
+      if (!last) throw Error(tr('尚无可撤销的布局调整'))
       await this.restoreLayout(tab.info.id, last)
       this.undoLayouts.delete(tab.window)
       return
     }
-    if (!['tiled', 'even-horizontal', 'even-vertical', 'main-vertical', 'main-horizontal'].includes(layout)) throw Error('未知分屏布局')
+    if (!['tiled', 'even-horizontal', 'even-vertical', 'main-vertical', 'main-horizontal'].includes(layout)) throw Error(tr('未知分屏布局'))
     await this.rememberLayout(tab)
     await this.send(`select-layout -t ${tab.window} ${layout}`)
     await this.syncPanes(tab.window)
@@ -1665,7 +1666,7 @@ export class TmuxBackend {
       const item = info.get(window) ?? { command: '…', cwd: '', roots: [] }
       item.roots.push(Number(pid))
       if (active === '1') {
-        item.command = IDLE_SHELL_CMDS.has(cmd) && shellHasLiveChildren(pid) ? cmd + '（有后台任务）' : cmd || '…'
+        item.command = IDLE_SHELL_CMDS.has(cmd) && shellHasLiveChildren(pid) ? tr('{0}（有后台任务）', cmd) : cmd || '…'
         item.cwd = path
       }
       info.set(window, item)
@@ -1676,7 +1677,7 @@ export class TmuxBackend {
       for (const [id, task] of this.tasks) {
         if (this.paneRecords.get(id)?.tabId === p.info.id) tasks.push(task)
       }
-      out.push({ id: p.info.id, title: p.info.title || '会话', command, cwd, tasks, resources: sample?.(roots) })
+      out.push({ id: p.info.id, title: p.info.title || tr('会话'), command, cwd, tasks, resources: sample?.(roots) })
     }
     return out
   }
@@ -1733,7 +1734,7 @@ export class TmuxBackend {
   async restoreLayout(id: string, layout: string): Promise<void> {
     const tab = this.tabs.get(id)
     if (!tab || typeof layout !== 'string' || layout.length > 8192 ||
-      !/^[0-9a-f]{4},[\d,x{}\[\]]+$/.test(layout)) throw new Error('工作区布局无效')
+      !/^[0-9a-f]{4},[\d,x{}\[\]]+$/.test(layout)) throw new Error(tr('工作区布局无效'))
     await this.send(`select-layout -t ${tab.window} ${tmuxToken(layout)}`)
     await this.syncPanes(tab.window)
   }

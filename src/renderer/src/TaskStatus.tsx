@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useCallback, useSyncExternalStore } from 'react'
 import { trackOutput } from './transcript'
 import { beginCommand } from './history'
@@ -138,7 +139,7 @@ export function observeProcesses() {
 export function taskLabel(states: Status[]): string {
   const running = states.find((s) => s.started || s.process)
   const finished = states.find((s) => s.code) ?? states.find((s) => s.code === 0)
-  return running ? '▶ ' + (running.process || '运行中')
+  return running ? '▶ ' + (running.process || tr('运行中'))
     : finished ? (finished.code ? '✗ ' + finished.code : '✓') + ' ' + finished.seconds + 's'
     : ''
 }
@@ -151,5 +152,5 @@ function summary(tab: string): string {
 export function TaskStatus({ tab }: { tab: string }) {
   const label = useSyncExternalStore(useSubscription(tab), () => summary(tab))
   return label ? <span className="task-status" data-failed={label.includes('✗') || undefined}
-    title={(label.includes('●') ? '有未读输出 ' : '') + label}>{label}</span> : null
+    title={(label.includes('●') ? tr('有未读输出 ') : '') + label}>{label}</span> : null
 }

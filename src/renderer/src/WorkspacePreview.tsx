@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import type { SavedTab } from './workspaceData'
 
 // 按 tmux 布局的叶子坐标绘图。旧布局没有几何信息时回退到目录列表。
@@ -14,7 +15,7 @@ export function WorkspacePreview({ tabs, excluded, toggle }: {
           top: y * 100 / height + '%', left: x * 100 / width + '%',
           width: w * 100 / width + '%', height: h * 100 / height + '%'
         }}>{i+1}</i>)}</div>
-      <div><button type="button" className="layout-title" onClick={() => toggle(t.tab.id)}>{t.tab.title} · 整个标签</button>
+      <div><button type="button" className="layout-title" onClick={() => toggle(t.tab.id)}>{t.tab.title}{tr(' · 整个标签')}</button>
         {t.directories.map((dir, i) => {
           const key = t.tab.id + ':' + i
           return <button key={key} type="button" data-select-pane aria-pressed={!excluded.has(key)}

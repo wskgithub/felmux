@@ -1,3 +1,5 @@
+import type { Language, LanguagePreference } from './i18n'
+
 // 主进程与渲染层共用的领域类型：此前 Profile/AppSettings/TermInfo 在
 // main/profiles.ts、main/settings.ts、renderer/api.ts 三处各有一份，靠人肉同步，
 // 任何一侧漂移 typecheck 都发现不了。此文件被两侧直接 import，加字段即全链路生效。
@@ -181,6 +183,7 @@ export type TmPluginEventName =
   | 'tab-closed'
   | 'tab-activated'
   | 'tab-renamed'
+  | 'language-changed'
   | 'theme-changed'
   | 'scheme-changed'
 
@@ -189,6 +192,7 @@ export interface TmPluginEvents {
   'tab-closed': { id: string }
   'tab-activated': { id: string }
   'tab-renamed': { id: string; title: string }
+  'language-changed': { language: Language }
   'theme-changed': { theme: ThemeOption }
   'scheme-changed': { schemeId: string }
 }
@@ -286,6 +290,7 @@ export type FsCallShape<T = unknown> = { ok: true; value: T } | { ok: false; err
 
 /** HostSnapshot.panels 条目：面板 header 切换器的展示数据 */
 export interface TmPanelEntry {
+  builtin?: boolean
   pluginId: string
   /** 插件名（fallback 展示） */
   name: string
@@ -321,6 +326,7 @@ export interface TmScopedApi {
     openSettings(): void
     /** 当前配色方案的关键 CSS 变量色值（17 个 ui 键 → 颜色串）：面板类插件
      *  自绘 UI 的主题适配数据源，scheme-changed 事件后重拉 */
+    language(): Promise<Language>
     colors(): Promise<Partial<Record<string, string>>>
   }
   terminals: {
@@ -407,6 +413,7 @@ export interface OpenDirRequest {
 }
 
 export interface AppSettings {
+  language: LanguagePreference
   // 空串 = 自动（渲染层解析为 Nerd Font 优先栈，见 renderer/fonts.ts）
   fontFamily: string
   fontSize: number
@@ -484,6 +491,7 @@ export const SCROLLBACK_MAX = 1000000
 // 主进程 settings.ts 的兜底值，渲染层 App 也用它做异步加载前的初值
 //（避免终端闪一下默认字体）——两边必须同源
 export const DEFAULT_SETTINGS: AppSettings = {
+  language: 'system',
   fontFamily: '',
   fontSize: 14,
   scrollbackLines: 2000,
@@ -665,6 +673,8 @@ export interface PersistedSession {
 // contextBridge 公开接口。两端共用同一份签名。
 export interface Api {
   listProfiles(): Promise<Profile[]>
+  getLanguage(): Promise<Language>
+  onLanguage(callback: (language: Language) => void): () => void
   getSettings(): Promise<AppSettings>
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>
   listFonts(): Promise<string[]>

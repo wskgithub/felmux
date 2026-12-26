@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { api, type AppSettings, type UnparkedTab } from './api'
 
@@ -80,7 +81,7 @@ export function Workspaces(props: Props) {
     finally { setBusy(false) }
   }
   const save = async () => {
-    if (!name.trim() || list.some((w) => w.name === name.trim())) throw Error('请输入未被使用的名称')
+    if (!name.trim() || list.some((w) => w.name === name.trim())) throw Error(tr('请输入未被使用的名称'))
     const entry = await capture(props, name.trim(), command)
     persist([entry, ...list])
     choose(entry)
@@ -96,12 +97,12 @@ export function Workspaces(props: Props) {
     }
     persist([entry, ...list])
     choose(entry)
-    setInfo('已导入本地 Shell 布局，启动命令已移除。请核对目录后再恢复。')
+    setInfo(tr('已导入本地 Shell 布局，启动命令已移除。请核对目录后再恢复。'))
   }
   const restore = async (w: Workspace, skip = false) => {
     const picked = selection(w.tabs, excluded)
     const candidates = retry ? [retry] : picked.filter((t) => !skip || !invalid.some((bad) => bad.tab.id === t.tab.id))
-    if (!candidates.length) throw Error('没有可恢复的标签')
+    if (!candidates.length) throw Error(tr('没有可恢复的标签'))
     const dirs = [...new Set(candidates.flatMap((t) => t.directories))]
     const { paths, unavailable } = await api.checkWorkspace(
       [...new Set(candidates.flatMap((t) => t.profiles ?? [t.tab.profileId]))], dirs.map((d) => replacements.get(d) ?? d), w.localOnly)
@@ -113,9 +114,7 @@ export function Workspaces(props: Props) {
       setInvalid(blocked)
       setReplacements(new Map([...replacements, ...missing.map((d) => [d, replacements.get(d) ?? d] as const)]))
       setRun(false)
-      throw Error('未创建标签。' +
-        (missing.length ? ' 请为无法进入的目录指定替代路径。' : '') +
-        (unavailable.length ? ' 不可用的终端配置 ' + unavailable.join('、') : ''))
+      throw Error(tr('未创建标签。{0}{1}', (missing.length ? tr(' 请为无法进入的目录指定替代路径。') : ''), (unavailable.length ? tr(' 不可用的终端配置 {0}', unavailable.join(tr('、'))) : '')))
     }
     setInvalid([])
     const mapped = new Map(w.groups.map((g) => {
@@ -139,7 +138,7 @@ export function Workspaces(props: Props) {
           if (!current.length) progress = undefined
           else if (current.length !== progress.panes.length || progress.panes.some((id, i) =>
             !current.some((p) => p.id === id && !p.parked && p.cwd === directories[i]))) {
-            throw Error('部分恢复的窗格已变化，请先核对或关闭后重试')
+            throw Error(tr('部分恢复的窗格已变化，请先核对或关闭后重试'))
           }
         }
         if (!progress) {
@@ -165,8 +164,8 @@ export function Workspaces(props: Props) {
         const mismatch = actual.findIndex((dir, i) => dir !== directories[i])
         if (mismatch >= 0) {
           const item = items.find((item) => item.tab.id === id)
-          if (item) item.tab.title = '请核对目录 · ' + item.tab.title
-          throw Error(`分屏 ${mismatch + 1} 预期目录 ${directories[mismatch]}，实际目录 ${actual[mismatch] || '未知'}`)
+          if (item) item.tab.title = tr('请核对目录 · {0}', item.tab.title)
+          throw Error(tr('分屏 {0} 预期目录 {1}，实际目录 {2}', mismatch + 1, directories[mismatch], actual[mismatch] || tr('未知')))
         }
         partial.current.delete(tab.id)
       } catch (e) { failed.push(saved); errors.push(tab.title + ' · ' + String(e)) }
@@ -182,12 +181,12 @@ export function Workspaces(props: Props) {
       setRun(false)
       setRetry(undefined)
       setRetries(failed)
-      setSummary(`完整恢复 ${candidates.length - errors.length} 个标签，跳过 ${skip ? picked.length - candidates.length : 0} 个，失败或部分恢复 ${errors.length} 个。未执行启动命令。`)
+      setSummary(tr('完整恢复 {0} 个标签，跳过 {1} 个，失败或部分恢复 {2} 个。未执行启动命令。', candidates.length - errors.length, skip ? picked.length - candidates.length : 0, errors.length))
       setError(errors.join('，'))
       return
     }
     if (!excluded.size && run && w.command && shell(items[0].tab.profileId) && !/[\x00-\x1f\x7f]/.test(w.command)) {
-      if (await api.termCwd(items[0].tab.id) !== w.tabs[0].directories[0]) throw Error('目录已变化，未执行启动命令')
+      if (await api.termCwd(items[0].tab.id) !== w.tabs[0].directories[0]) throw Error(tr('目录已变化，未执行启动命令'))
       api.write(items[0].tab.id, w.command + '\r')
     }
     close()
@@ -196,12 +195,11 @@ export function Workspaces(props: Props) {
     onMouseDown={(e) => { if (!busy && e.target === e.currentTarget) close() }}
     onKeyDown={(e) => { if (!busy && e.key === 'Escape') close() }}>
     <div className="perm-card utility-card">
-      <div className="perm-title">工作区与恢复中心</div>
-      {interrupted && <p>上次会话中断，已重新连接 {interrupted.attached} 个前台标签。
-        {interrupted.missing.length > 0 && '未找到原进程的标签有 ' + interrupted.missing.join('、')}</p>}
+      <div className="perm-title">{tr('工作区与恢复中心')}</div>
+      {interrupted && <p>{tr('上次会话中断，已重新连接 ')}{interrupted.attached}{tr(' 个前台标签。')}{interrupted.missing.length > 0 && tr('未找到原进程的标签有 {0}', interrupted.missing.join(tr('、')))}</p>}
       <form onSubmit={(e) => { e.preventDefault(); void action(save) }}>
         <div className="utility-row">
-          <input autoFocus aria-label="工作区名称" placeholder="工作区名称" value={name} maxLength={60}
+          <input autoFocus aria-label={tr('工作区名称')} placeholder={tr('工作区名称')} value={name} maxLength={60}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && !busy) {
                 e.preventDefault()
@@ -209,62 +207,60 @@ export function Workspaces(props: Props) {
               }
             }}
             onChange={(e) => setName(e.target.value)} />
-          <button className="perm-btn primary" disabled={busy || !name.trim()}>保存当前窗口</button>
+          <button className="perm-btn primary" disabled={busy || !name.trim()}>{tr('保存当前窗口')}</button>
         </div>
-        <input aria-label="启动命令" placeholder="可选启动命令 · 首个本地 Shell · 明文保存，请勿填写密钥"
+        <input aria-label={tr('启动命令')} placeholder={tr('可选启动命令 · 首个本地 Shell · 明文保存，请勿填写密钥')}
           maxLength={500} value={command} onChange={(e) => setCommand(e.target.value)} />
       </form>
       <div className="utility-row recovery-actions">
-        <button className="perm-btn" disabled={busy} onClick={showBackground}>连接后台进程</button>
-        <button className="perm-btn" disabled={busy} onClick={showClosed}>最近关闭的目录</button>
+        <button className="perm-btn" disabled={busy} onClick={showBackground}>{tr('连接后台进程')}</button>
+        <button className="perm-btn" disabled={busy} onClick={showClosed}>{tr('最近关闭的目录')}</button>
         <input hidden ref={file} type="file" accept=".json" onChange={(e) => {
           const f = e.currentTarget.files?.[0]
           e.currentTarget.value = ''
           if (f) void action(() => importFile(f))
         }} />
-        <button className="perm-btn" disabled={busy} onClick={() => file.current?.click()}>导入 JSON</button>
+        <button className="perm-btn" disabled={busy} onClick={() => file.current?.click()}>{tr('导入 JSON')}</button>
         {selected && <button className="perm-btn" disabled={busy} data-export
-          title="仅导出本地 Shell 布局和路径，不含启动命令"
+          title={tr('仅导出本地 Shell 布局和路径，不含启动命令')}
           onClick={() => void action(async () => {
-            if (await api.exportWorkspace(portable(selected))) setInfo('已导出布局和路径，未包含启动命令。')
-          })}>导出布局</button>}
+            if (await api.exportWorkspace(portable(selected))) setInfo(tr('已导出布局和路径，未包含启动命令。'))
+          })}>{tr('导出布局')}</button>}
       </div>
-      <p>以下布局将新建终端并应用字体和窗口大小。后台进程可在上方直接连接。</p>
+      <p>{tr('以下布局将新建终端并应用字体和窗口大小。后台进程可在上方直接连接。')}</p>
       {info && <p>{info}</p>}
       <div className="utility-results">{list.map((w) =>
         <button key={w.name} disabled={busy} className={selected === w ? 'current' : ''}
           onClick={() => choose(w)}>
-          <span>{w.name}</span><code>{w.tabs.length} 标签 · {w.tabs.reduce((n, t) => n + t.directories.length, 0)} 窗格</code>
+          <span>{w.name}</span><code>{w.tabs.length}{tr(' 标签 · ')}{w.tabs.reduce((n, t) => n + t.directories.length, 0)}{tr(' 窗格')}</code>
         </button>)}</div>
       {automatic.length > 0 && <div className="utility-results snapshots">
         {automatic.map((entry, i) => <button key={i} disabled={busy} className={selected === entry ? 'current' : ''}
           onClick={() => choose(entry)}>
-          <span>{entry.name}</span><code>{entry.tabs.length} 标签 · 自动快照</code>
+          <span>{entry.name}</span><code>{entry.tabs.length}{tr(' 标签 · 自动快照')}</code>
         </button>)}
       </div>}
       {selected && <>
         <WorkspacePreview tabs={retry ? [retry] : selected.tabs} excluded={excluded} toggle={toggle} />
-        {excluded.size > 0 && <p>仅恢复勾选的窗格，部分布局将平铺。不会执行启动命令。</p>}
-        {selected.command && !retry && <label><input type="checkbox" disabled={busy || !!excluded.size || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />
-          本次执行 <code>{selected.command}</code></label>}
+        {excluded.size > 0 && <p>{tr('仅恢复勾选的窗格，部分布局将平铺。不会执行启动命令。')}</p>}
+        {selected.command && !retry && <label><input type="checkbox" disabled={busy || !!excluded.size || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />{tr('本次执行 ')}<code>{selected.command}</code></label>}
       </>}
       {error && <p role="alert">{error}</p>}
       {invalid.length > 0 && <div className="workspace-repair">
-        <p>受影响的标签　{invalid.map((s) => s.tab.title).join('、')}</p>
+        <p>{tr('受影响的标签　')}{invalid.map((s) => s.tab.title).join(tr('、'))}</p>
         {[...replacements].map(([dir, value], i) => <label key={dir}>
-          {dir || '空目录'} → 本次替代路径
-          <input ref={!i ? firstPath : undefined} aria-label="替代目录" placeholder="绝对路径" value={value} disabled={busy}
+          {dir || tr('空目录')}{tr(' → 本次替代路径')}<input ref={!i ? firstPath : undefined} aria-label={tr('替代目录')} placeholder={tr('绝对路径')} value={value} disabled={busy}
             onFocus={(e) => e.currentTarget.select()}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && selected && !busy) void action(() => restore(selected))
             }}
             onChange={(e) => setReplacements(new Map(replacements).set(dir, e.target.value))} />
         </label>)}
-        <small>仅本次生效，原模板保持不变。此次不执行启动命令。</small>
+        <small>{tr('仅本次生效，原模板保持不变。此次不执行启动命令。')}</small>
       </div>}
       {summary && <p role="status">{summary}</p>}
       {!!retries.length && summary && <>
-        <p>重试会复用仍在原目录的已创建窗格，补齐缺失项。</p>
+        <p>{tr('重试会复用仍在原目录的已创建窗格，补齐缺失项。')}</p>
         <div className="utility-results">{retries.map((entry) =>
           <button key={entry.tab.id} data-retry disabled={busy} onClick={() => {
             setRetry(entry)
@@ -272,21 +268,21 @@ export function Workspaces(props: Props) {
             setSummary('')
             setError('')
             setReplacements(new Map())
-          }}>单独重试 · {entry.tab.title}</button>)}</div>
+          }}>{tr('单独重试 · ')}{entry.tab.title}</button>)}</div>
       </>}
-      {retry && <p>仅重试 {retry.tab.title} · {retry.directories.join(' · ')}</p>}
+      {retry && <p>{tr('仅重试 ')}{retry.tab.title} · {retry.directories.join(' · ')}</p>}
       <div className="perm-actions">
-        <button ref={closeButton} className="perm-btn" disabled={busy} onClick={close}>关闭</button>
+        <button ref={closeButton} className="perm-btn" disabled={busy} onClick={close}>{tr('关闭')}</button>
         {selected && !summary && <>
           {!retry && !invalid.length && list.includes(selected) && <button className="perm-btn danger" disabled={busy} onClick={() => void action(async () => {
             persist(list.filter((w) => w !== selected))
             choose()
-          })}>删除模板</button>}
+          })}>{tr('删除模板')}</button>}
           {!retry && invalid.length > 0 && invalid.length < selection(selected.tabs, excluded).length &&
             <button className="perm-btn" data-skip disabled={busy}
-              onClick={() => void action(() => restore(selected, true))}>跳过 {invalid.length} 个标签</button>}
+              onClick={() => void action(() => restore(selected, true))}>{tr('跳过 ')}{invalid.length}{tr(' 个标签')}</button>}
           <button className="perm-btn primary" data-restore disabled={busy}
-            onClick={() => void action(() => restore(selected))}>{busy ? '恢复中…' : retry ? '重试此标签' : '恢复工作区'}</button>
+            onClick={() => void action(() => restore(selected))}>{busy ? tr('恢复中…') : retry ? tr('重试此标签') : tr('恢复工作区')}</button>
         </>}
       </div>
     </div>

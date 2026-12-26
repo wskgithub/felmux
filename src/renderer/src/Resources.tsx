@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ResourceRow } from '../../shared/types'
 import { api, type TermInfo } from './api'
@@ -22,28 +23,28 @@ export function Resources({ tabs, asleep, open, close }: {
         previous = new Map(next.map((item) => [item.id, item.bytes]))
         last = now
         setError('')
-      } catch { if (!stopped) setError('暂时无法读取资源信息') }
+      } catch { if (!stopped) setError(tr('暂时无法读取资源信息')) }
       if (!stopped) timer = setTimeout(refresh, 2000)
     }
     void refresh()
     return () => { stopped = true; clearTimeout(timer) }
   }, [])
-  return <div className="perm-overlay utility-overlay" role="dialog" aria-modal="true" aria-label="资源监视器"
+  return <div className="perm-overlay utility-overlay" role="dialog" aria-modal="true" aria-label={tr('资源监视器')}
     onKeyDown={(e) => { if (e.key === 'Escape') close() }} onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
     <div className="perm-card utility-card">
-      <div className="perm-title">资源监视器 · {rows.length} 个窗格</div>
-      <p>按进程树统计。CPU 为存活期平均值，内存为 RSS 之和，可能包含共享页。每两秒刷新。</p>
+      <div className="perm-title">{tr('资源监视器 · ')}{rows.length}{tr(' 个窗格')}</div>
+      <p>{tr('按进程树统计。CPU 为存活期平均值，内存为 RSS 之和，可能包含共享页。每两秒刷新。')}</p>
       {error && <p role="alert">{error}</p>}
-      <div className="monitor-row"><span>终端与进程</span><span>CPU</span><span>内存 MiB</span><span>输出 KiB/s</span></div>
+      <div className="monitor-row"><span>{tr('终端与进程')}</span><span>CPU</span><span>{tr('内存 MiB')}</span><span>{tr('输出 KiB/s')}</span></div>
       <div className="utility-results">{rows.map((r) => <button className="monitor-row" key={r.id}
         disabled={r.parked} onClick={() => open(r.id)}>
-        <span>{r.parked ? '后台' : tabs.find((t) => t.id === r.tabId)?.title}
-          {asleep.has(r.tabId) ? ' · 休眠' : ''} · {r.title}</span>
+        <span>{r.parked ? tr('后台') : tabs.find((t) => t.id === r.tabId)?.title}
+          {asleep.has(r.tabId) ? tr(' · 休眠') : ''} · {r.title}</span>
         <span>{r.stats ? r.stats.percent.toFixed(1) + '%' : '—'}</span>
         <span>{r.stats ? (r.stats.kib / 1024).toFixed(1) : '—'}</span>
         <span>{r.rate === undefined ? '—' : (r.rate / 1024).toFixed(1)}</span>
       </button>)}</div>
-      <div className="perm-actions"><button autoFocus className="perm-btn" onClick={close}>关闭</button></div>
+      <div className="perm-actions"><button autoFocus className="perm-btn" onClick={close}>{tr('关闭')}</button></div>
     </div>
   </div>
 }

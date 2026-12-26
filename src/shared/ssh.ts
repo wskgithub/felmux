@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import type { Profile } from './types'
 
 export interface SshConnection {
@@ -12,11 +13,11 @@ export interface SshConnection {
 // Only store connection metadata. OpenSSH owns identity selection, prompts and host keys.
 export function connectionError(item: SshConnection): string {
   if (!/^[\w][\w.-]{0,252}$/.test(item.host) && !/^(?=[\da-f:]*:)[\da-f:.]{2,45}(?:%[\w.-]+)?$/i.test(item.host))
-    return '请输入主机名、IP 地址或 SSH 别名，不要附加参数'
-  if (item.user && !/^[\w][\w.@-]{0,127}$/.test(item.user)) return '用户名包含不支持的字符'
-  if (item.port && (!/^[1-9]\d{0,4}$/.test(item.port) || Number(item.port) > 65535)) return '端口应在 1 到 65535 之间'
+    return tr('请输入主机名、IP 地址或 SSH 别名，不要附加参数')
+  if (item.user && !/^[\w][\w.@-]{0,127}$/.test(item.user)) return tr('用户名包含不支持的字符')
+  if (item.port && (!/^[1-9]\d{0,4}$/.test(item.port) || Number(item.port) > 65535)) return tr('端口应在 1 到 65535 之间')
   if (!item.name.trim() || item.name.length > 64 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(item.name))
-    return '请输入 1 到 64 个字符的连接名称'
+    return tr('请输入 1 到 64 个字符的连接名称')
   return ''
 }
 

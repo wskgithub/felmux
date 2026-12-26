@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { About, buildLabel } from './About'
 import mark from '../../../build/mark.svg'
 import { SshManager } from './SshManager'
@@ -311,14 +312,14 @@ export function SettingsPage({
     const list = themes.filter((t) => t.type === type)
     return list.some((t) => t.id === selected)
       ? list
-      : [{ id: selected, name: `${selected}（未找到，已回退内建）`, type, builtin: false }, ...list]
+      : [{ id: selected, name: tr('{0}（未找到，已回退内建）', selected), type, builtin: false }, ...list]
   }
 
   return (
     <div className="settings" ref={rootRef} tabIndex={-1}>
       <div className="settings-header">
-        <span className="settings-title">设置</span>
-        <button className="settings-close" onClick={onClose} title="关闭 (Esc)">
+        <span className="settings-title">{tr('设置')}</span>
+        <button className="settings-close" onClick={onClose} title={tr('关闭 (Esc)')}>
           ×
         </button>
       </div>
@@ -336,7 +337,7 @@ export function SettingsPage({
               <span className="nav-icon" aria-hidden="true">
                 {item.icon}
               </span>
-              {item.label}
+              {item.key === 'agents' ? item.label : tr(item.label)}
             </button>
           ))}
         </nav>
@@ -344,8 +345,8 @@ export function SettingsPage({
         {section === 'appearance' && (
           <div className="settings-panel">
             <div className="settings-content">
-              <Group title="外观">
-                <Row name="主题" desc="跟随系统时随系统深色模式自动切换">
+              <Group title={tr('外观')}>
+                <Row name={tr('主题')} desc={tr('跟随系统时随系统深色模式自动切换')}>
                   {/* 两行配色选择必须排在「主题」select 之后：e2e 的 __e2eTheme 取
                       面板里第一个 .settings-select，DOM 顺序即契约 */}
                   <select
@@ -353,12 +354,25 @@ export function SettingsPage({
                     value={settings.theme}
                     onChange={(e) => onChange({ theme: e.target.value as AppSettings['theme'] })}
                   >
-                    <option value="dark">深色</option>
-                    <option value="light">浅色</option>
-                    <option value="system">跟随系统</option>
+                    <option value="dark">{tr('深色')}</option>
+                    <option value="light">{tr('浅色')}</option>
+                    <option value="system">{tr('跟随系统')}</option>
                   </select>
                 </Row>
-                <Row name="深色配色" desc="深色模式（含系统深）时生效，自定义主题放 ~/.config/term-manager/themes/">
+                <Row name={tr('界面语言')}>
+                  <select
+                    className="settings-select"
+                    data-setting="language"
+                    aria-label={tr('界面语言')}
+                    value={settings.language}
+                    onChange={(e) => onChange({ language: e.target.value as AppSettings['language'] })}
+                  >
+                    <option value="system">{tr('跟随系统')}</option>
+                    <option value="zh-CN" lang="zh-CN">简体中文</option>
+                    <option value="en" lang="en">English</option>
+                  </select>
+                </Row>
+                <Row name={tr('深色配色')} desc={tr('深色模式（含系统深）时生效，自定义主题放 ~/.config/term-manager/themes/')}>
                   <select
                     className="settings-select"
                     data-setting="darkTheme"
@@ -372,7 +386,7 @@ export function SettingsPage({
                     ))}
                   </select>
                 </Row>
-                <Row name="浅色配色" desc="浅色模式（含系统浅）时生效，方案未声明的字段继承内建">
+                <Row name={tr('浅色配色')} desc={tr('浅色模式（含系统浅）时生效，方案未声明的字段继承内建')}>
                   <select
                     className="settings-select"
                     data-setting="lightTheme"
@@ -386,13 +400,13 @@ export function SettingsPage({
                     ))}
                   </select>
                 </Row>
-                <Row name="字体">
+                <Row name={tr('字体')}>
                   <select
                     className="settings-select"
                     value={settings.fontFamily}
                     onChange={(e) => onChange({ fontFamily: e.target.value })}
                   >
-                    <option value="">自动（Nerd Font 优先）</option>
+                    <option value="">{tr('自动（Nerd Font 优先）')}</option>
                     {fontOptions.map((f) => (
                       <option key={f} value={f}>
                         {f}
@@ -400,12 +414,12 @@ export function SettingsPage({
                     ))}
                   </select>
                 </Row>
-                <Row name="字号" desc={`像素（${FONT_SIZE_MIN}–${FONT_SIZE_MAX}）`}>
+                <Row name={tr('字号')} desc={tr('像素（{0}–{1}）', FONT_SIZE_MIN, FONT_SIZE_MAX)}>
                   <div className="stepper">
                     <button
                       onClick={() => stepSize(-1)}
                       disabled={settings.fontSize <= FONT_SIZE_MIN}
-                      title="减小"
+                      title={tr('减小')}
                     >
                       −
                     </button>
@@ -429,13 +443,13 @@ export function SettingsPage({
                     <button
                       onClick={() => stepSize(1)}
                       disabled={settings.fontSize >= FONT_SIZE_MAX}
-                      title="增大"
+                      title={tr('增大')}
                     >
                       +
                     </button>
                   </div>
                 </Row>
-                <Row name="预览" className="preview-row">
+                <Row name={tr('预览')} className="preview-row">
                   <div
                     className="preview"
                     style={{
@@ -448,24 +462,24 @@ export function SettingsPage({
                   </div>
                 </Row>
               </Group>
-              <Group title="布局">
+              <Group title={tr('布局')}>
                 <ToggleRow
-                  name="分组侧栏"
-                  desc="左侧显示「组 → 标签」树形面板并隐藏顶部标签栏，适合大量标签时导航与管理"
+                  name={tr('分组侧栏')}
+                  desc={tr('左侧显示「组 → 标签」树形面板并隐藏顶部标签栏，适合大量标签时导航与管理')}
                   input={toggleInput('sidebarVisible', settings.sidebarVisible, (v) =>
                     onChange({ sidebarVisible: v })
                   )}
                 />
-                <Note>随时可用 Ctrl+Shift+B 或标签栏左缘按钮切换，开关状态跨重启保留</Note>
+                <Note>{tr('随时可用 Ctrl+Shift+B 或标签栏左缘按钮切换，开关状态跨重启保留')}</Note>
               </Group>
             </div>
           </div>
         )}
         {section === 'shortcuts' && (
-          <div className="settings-panel"><div className="settings-content"><Group title="快捷键">
-            <select className="settings-select" aria-label="快捷键适用范围" value={keyProfile}
+          <div className="settings-panel"><div className="settings-content"><Group title={tr('快捷键')}>
+            <select className="settings-select" aria-label={tr('快捷键适用范围')} value={keyProfile}
               onChange={(e) => setKeyProfile(e.target.value)}>
-              <option value="">全局快捷键</option>
+              <option value="">{tr('全局快捷键')}</option>
               {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             {keyProfile && <label><input type="checkbox" checked={personal} onChange={() => {
@@ -473,7 +487,7 @@ export function SettingsPage({
               if (personal) delete keys[keyProfile]
               else keys[keyProfile] = { ...settings.shortcuts }
               onChange({ profileShortcuts: keys })
-            }} />使用独立快捷键（开启时复制全局配置，关闭后恢复跟随）</label>}
+            }} />{tr('使用独立快捷键（开启时复制全局配置，关闭后恢复跟随）')}</label>}
             {(!keyProfile || personal) && <ShortcutEditor key={keyProfile}
               keys={personal ? settings.profileShortcuts[keyProfile] : settings.shortcuts}
               update={(shortcuts) => onChange(personal ? { profileShortcuts: { ...settings.profileShortcuts, [keyProfile]: shortcuts } } : { shortcuts })} />}
@@ -482,31 +496,31 @@ export function SettingsPage({
         {section === 'terminal' && (
           <div className="settings-panel">
             <div className="settings-content">
-              <Group title="默认终端">
-                <Row name="默认终端">
+              <Group title={tr('默认终端')}>
+                <Row name={tr('默认终端')}>
                   <select
                     className="settings-select"
                     value={settings.defaultProfileId}
                     onChange={(e) => onChange({ defaultProfileId: e.target.value })}
                   >
-                    <option value="">未设置</option>
+                    <option value="">{tr('未设置')}</option>
                     {profileOptions.map((p) => (
                       <option key={p.id} value={p.id} disabled={p.available === false}>
                         {p.name}
-                        {p.available === false ? '（未安装）' : ''}
+                        {p.available === false ? tr('（未安装）') : ''}
                       </option>
                     ))}
                   </select>
                 </Row>
-                <Note>设置后点击 + 直接以此新建标签页，+ 旁的箭头仍可选择其他 shell；未设置时 + 打开菜单</Note>
+                <Note>{tr('设置后点击 + 直接以此新建标签页，+ 旁的箭头仍可选择其他 shell；未设置时 + 打开菜单')}</Note>
               </Group>
-              <Group title="回滚历史">
-                <Row name="回滚行数" desc={`行（${SCROLLBACK_MIN}–${SCROLLBACK_MAX}，默认 2000）`}>
+              <Group title={tr('回滚历史')}>
+                <Row name={tr('回滚行数')} desc={tr('行（{0}–{1}，默认 2000）', SCROLLBACK_MIN, SCROLLBACK_MAX)}>
                   <div className="stepper">
                     <button
                       onClick={() => stepScrollback(-100)}
                       disabled={settings.scrollbackLines <= SCROLLBACK_MIN}
-                      title="减小"
+                      title={tr('减小')}
                     >
                       −
                     </button>
@@ -531,110 +545,103 @@ export function SettingsPage({
                     <button
                       onClick={() => stepScrollback(100)}
                       disabled={settings.scrollbackLines >= SCROLLBACK_MAX}
-                      title="增大"
+                      title={tr('增大')}
                     >
                       +
                     </button>
                   </div>
                 </Row>
-                <Note>
-                  单个终端可向上翻看的最大行数，默认 2000。修改对新标签完整生效；已开标签的
-                  tmux 侧历史容量在创建时即固定（tmux 语义），仅当前显示缓冲即时跟随新值。上限越大内存占用越高（历史驻留在
-                  tmux 服务端进程），100 万为刻意设防的上界
-                </Note>
-                <Row name="窗口回滚总行数" desc="仅限制前台所有 xterm 缓冲，按窗格均分。新增窗格可能裁掉旧行。tmux 仍使用单窗格上限。">
+                <Note>{tr('单个终端可向上翻看的最大行数，默认 2000。修改对新标签完整生效；已开标签的 tmux 侧历史容量在创建时即固定（tmux 语义），仅当前显示缓冲即时跟随新值。上限越大内存占用越高（历史驻留在 tmux 服务端进程），100 万为刻意设防的上界')}</Note>
+                <Row name={tr('窗口回滚总行数')} desc={tr('仅限制前台所有 xterm 缓冲，按窗格均分。新增窗格可能裁掉旧行。tmux 仍使用单窗格上限。')}>
                   <select data-setting="scrollbackBudget" value={settings.scrollbackBudget}
                     onChange={(e) => onChange({ scrollbackBudget: Number(e.target.value) })}>
-                    {[0, 20000, 50000, 100000, 200000].map((n) => <option key={n} value={n}>{n || '不限'}</option>)}
+                    {[0, 20000, 50000, 100000, 200000].map((n) => <option key={n} value={n}>{n || tr('不限')}</option>)}
                   </select>
                 </Row>
-                <ToggleRow name="优先保留当前标签的回滚" desc="设置总行数上限后，活跃窗格权重加倍。切换标签可能裁掉旧行。"
+                <ToggleRow name={tr('优先保留当前标签的回滚')} desc={tr('设置总行数上限后，活跃窗格权重加倍。切换标签可能裁掉旧行。')}
                   input={toggleInput('preferActive', settings.preferActive, (v) => onChange({ preferActive: v }))} />
-                <Row name="空闲标签休眠" desc="释放未选中标签的显示缓冲，保留进程。固定、分组和运行任务的标签不自动休眠。唤醒时从 tmux 重建，选择和命令标记不保留。">
+                <Row name={tr('空闲标签休眠')} desc={tr('释放未选中标签的显示缓冲，保留进程。固定、分组和运行任务的标签不自动休眠。唤醒时从 tmux 重建，选择和命令标记不保留。')}>
                   <select data-setting="idleMinutes" value={settings.idleMinutes}
                     onChange={(e) => onChange({ idleMinutes: Number(e.target.value) })}>
-                    {[0, 1, 5, 15, 30].map((m) => <option key={m} value={m}>{m ? m + ' 分钟' : '关闭'}</option>)}
+                    {[0, 1, 5, 15, 30].map((m) => <option key={m} value={m}>{m ? tr('{0} 分钟', m) : tr('关闭')}</option>)}
                   </select>
                 </Row>
               </Group>
-              <Group title="输入与任务">
-                <ToggleRow name="粘贴多行或长文本前预览" desc="包含换行或超过 4096 字符时确认。广播到多个终端时始终确认。"
+              <Group title={tr('输入与任务')}>
+                <ToggleRow name={tr('粘贴多行或长文本前预览')} desc={tr('包含换行或超过 4096 字符时确认。广播到多个终端时始终确认。')}
                   input={toggleInput('confirmMultiline', settings.confirmMultiline, (v) => onChange({ confirmMultiline: v }))} />
-                <ToggleRow name="Shift+Enter 发送 CSI u" desc="给支持该编码的命令行工具发送独立换行键。普通 Shell 建议关闭。"
+                <ToggleRow name={tr('Shift+Enter 发送 CSI u')} desc={tr('给支持该编码的命令行工具发送独立换行键。普通 Shell 建议关闭。')}
                   input={toggleInput('shiftEnterCsi', settings.shiftEnterCsi, (v) => onChange({ shiftEnterCsi: v }))} />
-                <ToggleRow name="Shell 命令标记" desc="为新建的 Bash、Zsh 和 Fish 提供耗时、退出码和命令跳转。已有 Shell 配置可能覆盖标记。"
+                <ToggleRow name={tr('Shell 命令标记')} desc={tr('为新建的 Bash、Zsh 和 Fish 提供耗时、退出码和命令跳转。已有 Shell 配置可能覆盖标记。')}
                   input={toggleInput('shellIntegration', settings.shellIntegration, (v) => onChange({ shellIntegration: v }))} />
-                <ToggleRow name="跨终端命令历史" desc="为新建 Bash、Zsh 和 Fish 启用标记。近期命令默认仅存内存，关闭即清空。手动收藏以明文保存在本机。"
+                <ToggleRow name={tr('跨终端命令历史')} desc={tr('为新建 Bash、Zsh 和 Fish 启用标记。近期命令默认仅存内存，关闭即清空。手动收藏以明文保存在本机。')}
                   input={toggleInput('commandHistory', settings.commandHistory, (v) => onChange({ commandHistory: v }))} />
-                <Row name="近期命令保留" desc="落盘为本机明文。清空或改回仅内存会删除本机保存的近期命令。">
+                <Row name={tr('近期命令保留')} desc={tr('落盘为本机明文。清空或改回仅内存会删除本机保存的近期命令。')}>
                   <select data-setting="historyDays" disabled={!settings.commandHistory} value={settings.historyDays}
                     onChange={(e) => onChange({ historyDays: Number(e.target.value) })}>
-                    {[0, 1, 7, 30].map((n) => <option key={n} value={n}>{n ? n + ' 天' : '仅内存'}</option>)}
+                    {[0, 1, 7, 30].map((n) => <option key={n} value={n}>{n ? tr('{0} 天', n) : tr('仅内存')}</option>)}
                   </select>
                 </Row>
-                <Row name="排除命令" desc="用逗号分隔关键词。也会跳过前导空格和常见密钥参数，仍请避免输入敏感信息。">
+                <Row name={tr('排除命令')} desc={tr('用逗号分隔关键词。也会跳过前导空格和常见密钥参数，仍请避免输入敏感信息。')}>
                   <input data-setting="historyExclusions" maxLength={512} value={settings.historyExclusions}
                     onChange={(e) => onChange({ historyExclusions: e.target.value })} />
                 </Row>
-                <ToggleRow name="定时保存工作区" desc="每分钟将路径和布局以明文保存在本机，仅在布局或路径变化时增加版本。关闭即删除自动快照。不会记录启动命令。"
+                <ToggleRow name={tr('定时保存工作区')} desc={tr('每分钟将路径和布局以明文保存在本机，仅在布局或路径变化时增加版本。关闭即删除自动快照。不会记录启动命令。')}
                   input={toggleInput('autoWorkspace', settings.autoWorkspace, (v) => onChange({ autoWorkspace: v }))} />
-                {settings.autoWorkspace && <Row name="自动快照数量" desc="达到上限时移除最早的版本。">
+                {settings.autoWorkspace && <Row name={tr('自动快照数量')} desc={tr('达到上限时移除最早的版本。')}>
                   <select data-setting="snapshotCount" value={settings.snapshotCount}
                     onChange={(e) => onChange({ snapshotCount: Number(e.target.value) })}>
-                    {[2, 5, 10].map((n) => <option key={n} value={n}>{n} 份</option>)}
+                    {[2, 5, 10].map((n) => <option key={n} value={n}>{n}{tr(' 份')}</option>)}
                   </select>
                 </Row>}
-                <ToggleRow name="标签悬停预览" desc="悬停后显示当前分屏末尾的文本，可能包含敏感内容。"
+                <ToggleRow name={tr('标签悬停预览')} desc={tr('悬停后显示当前分屏末尾的文本，可能包含敏感内容。')}
                   input={toggleInput('tabPreview', settings.tabPreview, (v) => onChange({ tabPreview: v }))} />
-                <ToggleRow name="任务完成通知" desc="窗口失焦、标签未激活或移入后台时，为运行至少 10 秒的 OSC 133 命令发送完成通知。"
+                <ToggleRow name={tr('任务完成通知')} desc={tr('窗口失焦、标签未激活或移入后台时，为运行至少 10 秒的 OSC 133 命令发送完成通知。')}
                   input={toggleInput('taskNotifications', settings.taskNotifications, (v) => onChange({ taskNotifications: v }))} />
               </Group>
-              <Group title="终端状态栏">
-                <ToggleRow name="显示终端状态栏" desc="显示当前窗格的信息。插件提供的状态项独立显示。"
+              <Group title={tr('终端状态栏')}>
+                <ToggleRow name={tr('显示终端状态栏')} desc={tr('显示当前窗格的信息。插件提供的状态项独立显示。')}
                   input={toggleInput('statusBar', settings.statusBar, (v) => onChange({ statusBar: v }))} />
-                <ToggleRow name="工作目录" desc="点击目录可复制完整路径。"
+                <ToggleRow name={tr('工作目录')} desc={tr('点击目录可复制完整路径。')}
                   input={toggleInput('statusDirectory', settings.statusDirectory, (v) => onChange({ statusDirectory: v }))} />
-                <ToggleRow name="Git 分支" desc="在本地仓库中显示当前分支或提交短哈希。"
+                <ToggleRow name={tr('Git 分支')} desc={tr('在本地仓库中显示当前分支或提交短哈希。')}
                   input={toggleInput('statusGit', settings.statusGit, (v) => onChange({ statusGit: v }))} />
-                <ToggleRow name="任务状态" desc="显示前台进程。开启 Shell 命令标记后可查看退出码和耗时。"
+                <ToggleRow name={tr('任务状态')} desc={tr('显示前台进程。开启 Shell 命令标记后可查看退出码和耗时。')}
                   input={toggleInput('statusTask', settings.statusTask, (v) => onChange({ statusTask: v }))} />
               </Group>
-              <Group title="组内广播">
+              <Group title={tr('组内广播')}>
                 <ToggleRow
-                  name="广播输入到全组"
-                  desc="开启后组头出现广播开关：广播中的组，任一标签的键盘输入会同时发往组内全部终端，粘贴需确认"
+                  name={tr('广播输入到全组')}
+                  desc={tr('开启后组头出现广播开关：广播中的组，任一标签的键盘输入会同时发往组内全部终端，粘贴需确认')}
                   input={toggleInput('groupBroadcast', settings.groupBroadcast, (v) =>
                     onChange({ groupBroadcast: v })
                   )}
                 />
-                <Note>广播态不跨退出保留（重启即复位）。多终端同步输入密码或删除类命令前请先确认键盘落点</Note>
+                <Note>{tr('广播态不跨退出保留（重启即复位）。多终端同步输入密码或删除类命令前请先确认键盘落点')}</Note>
               </Group>
-              <Group title="渲染">
-                <ToggleRow name="Unicode 15 组合字符（实验性）" desc="合并组合 Emoji。若远端程序光标错位，可切回 Unicode 11。切换仅影响新输出。"
+              <Group title={tr('渲染')}>
+                <ToggleRow name={tr('Unicode 15 组合字符（实验性）')} desc={tr('合并组合 Emoji。若远端程序光标错位，可切回 Unicode 11。切换仅影响新输出。')}
                   input={toggleInput('graphemes', settings.graphemes, (v) => onChange({ graphemes: v }))} />
                 <ToggleRow
-                  name="GPU 渲染（WebGL）"
-                  desc="终端用 WebGL 加速绘制，滚动与高频输出的流畅度更好；即时生效，无需重开标签"
+                  name={tr('GPU 渲染（WebGL）')}
+                  desc={tr('终端用 WebGL 加速绘制，滚动与高频输出的流畅度更好；即时生效，无需重开标签')}
                   input={toggleInput('gpuRendering', settings.gpuRendering, (v) =>
                     onChange({ gpuRendering: v })
                   )}
                 />
-                <Note>
-                  不可用（驱动不支持/被禁用）或运行中图形上下文丢失时自动回退常规 DOM 渲染，功能不受影响；关闭则一律
-                  DOM 渲染
-                </Note>
+                <Note>{tr('不可用（驱动不支持/被禁用）或运行中图形上下文丢失时自动回退常规 DOM 渲染，功能不受影响；关闭则一律 DOM 渲染')}</Note>
               </Group>
-              <Group title="剪贴板">
+              <Group title={tr('剪贴板')}>
                 <ToggleRow
-                  name="终端程序写剪贴板（OSC 52）"
-                  desc="允许终端内程序（含 ssh 远端经转发到达的序列）把文本写入系统剪贴板——ssh 远程复制的主通路；即时生效"
+                  name={tr('终端程序写剪贴板（OSC 52）')}
+                  desc={tr('允许终端内程序（含 ssh 远端经转发到达的序列）把文本写入系统剪贴板——ssh 远程复制的主通路；即时生效')}
                   input={toggleInput('osc52Copy', settings.osc52Copy, (v) => onChange({ osc52Copy: v }))}
                 />
-                <Note>单次上限 1 MiB；读取剪贴板（OSC 52 查询）一律不响应，剪贴板内容不外流</Note>
+                <Note>{tr('单次上限 1 MiB；读取剪贴板（OSC 52 查询）一律不响应，剪贴板内容不外流')}</Note>
               </Group>
-              <Group title="版本与诊断">
-                <Row name="版本 · 源码版本 · 构建时间"><small>{buildLabel}</small></Row>
-                <Row name="导出诊断信息" desc="含构建版本、运行环境与窗格统计，不包含命令、目录、终端内容或环境变量列表。">
+              <Group title={tr('版本与诊断')}>
+                <Row name={tr('版本 · 源码版本 · 构建时间')}><small>{buildLabel()}</small></Row>
+                <Row name={tr('导出诊断信息')} desc={tr('含构建版本、运行环境与窗格统计，不包含命令、目录、终端内容或环境变量列表。')}>
                   <button className="perm-btn" onClick={async () => {
                     const data = await api.diagnostics()
                     const a = document.createElement('a')
@@ -642,20 +649,18 @@ export function SettingsPage({
                     a.download = 'term-manager-diagnostics.json'
                     a.click()
                     setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-                  }}>导出 JSON</button>
+                  }}>{tr('导出 JSON')}</button>
                 </Row>
               </Group>
-              <Group title="会话">
+              <Group title={tr('会话')}>
                 <ToggleRow
-                  name="退出时保留会话"
-                  desc="关闭正在运行的终端前先询问：移到后台继续跑，或直接结束。空闲终端关闭时直接退出。从新建菜单的「后台终端」可以恢复或结束"
+                  name={tr('退出时保留会话')}
+                  desc={tr('关闭正在运行的终端前先询问：移到后台继续跑，或直接结束。空闲终端关闭时直接退出。从新建菜单的「后台终端」可以恢复或结束')}
                   input={toggleInput('keepSessionOnExit', settings.keepSessionOnExit, (v) =>
                     onChange({ keepSessionOnExit: v })
                   )}
                 />
-                <Note>
-                  关闭此选项后，关标签和关窗口不再询问。关闭分屏和使用退出快捷键时仍会检查运行中的任务。
-                </Note>
+                <Note>{tr('关闭此选项后，关标签和关窗口不再询问。关闭分屏和使用退出快捷键时仍会检查运行中的任务。')}</Note>
               </Group>
             </div>
           </div>
@@ -663,7 +668,7 @@ export function SettingsPage({
         {section === 'ssh' && (
           <div className="settings-panel">
             <div className="settings-content">
-              <Group title="SSH 连接管理">
+              <Group title={tr('SSH 连接管理')}>
                 <SshManager entries={settings.connections} save={saveConnections} connect={connect}
                   missing={profiles.some((p) => p.command === 'ssh' && p.available === false)} />
               </Group>
@@ -673,7 +678,7 @@ export function SettingsPage({
         {section === 'agents' && (
           <div className="settings-panel">
             <div className="settings-content">
-              <Group title="已识别的 AI Agent">
+              <Group title={tr('已识别的 AI Agent')}>
                 {agentsList
                   .filter((a) => a.builtIn)
                   .map((a) => (
@@ -692,22 +697,22 @@ export function SettingsPage({
                       trailing={
                         <span className="agent-status" title={a.resolvedPath ?? undefined}>
                           {a.available
-                            ? `已检测到${a.resolvedPath ? ' · ' + a.resolvedPath : ''}`
+                            ? tr('已检测到{0}', a.resolvedPath ? ' · ' + a.resolvedPath : '')
                             : a.usedHint
-                              ? '检测到使用痕迹但未找到命令'
-                              : '未检测到'}
+                              ? tr('检测到使用痕迹但未找到命令')
+                              : tr('未检测到')}
                         </span>
                       }
                     />
                   ))}
-                <Note>打开右键菜单时自动重新检测（无需重启）；关闭开关 = 从「启动 AI Agent」子菜单隐藏</Note>
+                <Note>{tr('打开右键菜单时自动重新检测（无需重启）；关闭开关 = 从「启动 AI Agent」子菜单隐藏')}</Note>
               </Group>
-              <Group title="自定义 Agent">
+              <Group title={tr('自定义 Agent')}>
                 {customDrafts.map((d, i) => (
                   <div className="agent-custom-row" data-id={d.id} key={d.id}>
                     <input
                       className="agent-name-input"
-                      placeholder="名称"
+                      placeholder={tr('名称')}
                       value={d.name}
                       onChange={(e) =>
                         setCustomDrafts((ds) => ds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
@@ -722,7 +727,7 @@ export function SettingsPage({
                     />
                     <input
                       className="agent-cmd-input"
-                      placeholder="命令及参数，空格分隔"
+                      placeholder={tr('命令及参数，空格分隔')}
                       value={d.cmd}
                       onChange={(e) =>
                         setCustomDrafts((ds) => ds.map((x, j) => (j === i ? { ...x, cmd: e.target.value } : x)))
@@ -735,23 +740,16 @@ export function SettingsPage({
                         }
                       }}
                     />
-                    <button className="agent-btn danger" title="删除" onClick={() => removeCustom(i)}>
-                      删除
-                    </button>
+                    <button className="agent-btn danger" title={tr('删除')} onClick={() => removeCustom(i)}>{tr('删除')}</button>
                   </div>
                 ))}
                 <div className="agent-add-row">
                   <button
                     className="agent-btn agent-add"
                     onClick={() => setCustomDrafts((ds) => [...ds, { id: newCustomId(), name: '', cmd: '' }])}
-                  >
-                    ＋ 添加自定义 Agent
-                  </button>
+                  >{tr('＋ 添加自定义 Agent')}</button>
                 </div>
-                <Note>
-                  名称与命令在失焦或 Enter 时保存；命令字符集限于字母数字与 _ . / = , : @ % + -
-                  （禁引号与元字符）。自定义条目同时出现在应用内右键子菜单与系统文件管理器右键的 AI Agent 子菜单
-                </Note>
+                <Note>{tr('名称与命令在失焦或 Enter 时保存；命令字符集限于字母数字与 _ . / = , : @ % + - （禁引号与元字符）。自定义条目同时出现在应用内右键子菜单与系统文件管理器右键的 AI Agent 子菜单')}</Note>
               </Group>
             </div>
           </div>

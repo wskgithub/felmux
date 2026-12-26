@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Language } from '../shared/i18n'
 import type {
   AgentEntry,
   Api,
@@ -23,6 +24,12 @@ export type { RestoredSession, SessionUiSync } from '../shared/types'
 
 const api = {
   listProfiles: (): Promise<Profile[]> => ipcRenderer.invoke('profiles:list'),
+  getLanguage: (): Promise<Language> => ipcRenderer.invoke('settings:language'),
+  onLanguage: (callback: (language: Language) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, language: Language) => callback(language)
+    ipcRenderer.on('language:changed', listener)
+    return () => { ipcRenderer.removeListener('language:changed', listener) }
+  },
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (patch: Partial<AppSettings>): Promise<AppSettings> =>
     ipcRenderer.invoke('settings:set', patch),

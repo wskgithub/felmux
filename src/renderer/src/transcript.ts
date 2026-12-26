@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import type { Terminal, IMarker } from '@xterm/xterm'
 
 // 只导出还在缓冲中的文本，不重播控制序列。保留硬换行，合并终端自动折行。
@@ -7,11 +8,11 @@ function range(t: Terminal, start: number, end: number, limit: number) {
   let length = 0
   for (let i = start; i < end; i++) {
     const row = b.getLine(i)
-    if (!row) throw Error('内容已滚出缓冲区')
+    if (!row) throw Error(tr('内容已滚出缓冲区'))
     const wrapped = i + 1 < end && b.getLine(i + 1)?.isWrapped
     const s = row.translateToString(!wrapped) + (wrapped ? '' : '\n')
     length += s.length
-    if (length > limit) throw Error('输出过长，请选择部分文本')
+    if (length > limit) throw Error(tr('输出过长，请选择部分文本'))
     lines.push(s)
   }
   return lines.join('').replace(/\n+$/, '')
@@ -42,7 +43,7 @@ export function trackOutput(t: Terminal, event: string) {
 export function lastOutput(t: Terminal) {
   const span = outputs.get(t)
   if (t.buffer.active.type !== 'normal' || !span?.end || span.start.isDisposed || span.end.isDisposed)
-    throw Error('需要启用 Shell 命令标记并在当前窗格完成一条命令，且输出未被裁剪。')
+    throw Error(tr('需要启用 Shell 命令标记并在当前窗格完成一条命令，且输出未被裁剪。'))
   const end = span.end.line
   const lines = range(t, span.start.line, end, 4 << 20)
   const tail = t.buffer.normal.getLine(end)?.translateToString(true, 0, span.column) ?? ''

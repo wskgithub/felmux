@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { api } from './api'
@@ -37,7 +38,7 @@ export function useTerminalReading({
     else if (t && t.buffer.active.type === 'normal') {
       holds.current.set(id, holdPosition(t))
       setPaused(new Set(holds.current.keys()))
-    } else setCreateError('仅普通屏幕可以暂停跟随')
+    } else setCreateError(tr('仅普通屏幕可以暂停跟随'))
     focusActiveTerm()
   }
   const protect = (id: string) => {
@@ -49,7 +50,7 @@ export function useTerminalReading({
     if (!t) return
     try {
       const text = save ? transcript(t) : lastOutput(t)
-      if (!text) throw Error('没有可用的输出')
+      if (!text) throw Error(tr('没有可用的输出'))
       if (save) await api.saveText('log', text + '\n')
       else api.writeClipboard(text)
       setCreateError('')
@@ -61,31 +62,31 @@ export function useTerminalReading({
   const readingActions = (id: string) => [
     {
       key: 'read-only',
-      label: locked(id) ? '关闭窗格只读' : '开启窗格只读',
+      label: locked(id) ? tr('关闭窗格只读') : tr('开启窗格只读'),
       keywords: 'readonly lock',
       action: () => protect(id)
     },
     {
       key: 'hold-output',
-      label: paused.has(id) ? '继续跟随输出' : '暂停跟随输出',
+      label: paused.has(id) ? tr('继续跟随输出') : tr('暂停跟随输出'),
       keywords: 'pause follow',
       action: () => toggleHold(id)
     },
     {
       key: 'copy-output',
-      label: '复制上一条命令输出',
+      label: tr('复制上一条命令输出'),
       keywords: 'copy output',
       action: () => void copyOrExport(id, false)
     },
     {
       key: 'save-log',
-      label: '导出当前缓冲区日志…',
+      label: tr('导出当前缓冲区日志…'),
       keywords: 'export log',
       action: () => void copyOrExport(id, true)
     },
     {
       key: 'undo-layout',
-      label: '撤销上次布局调整',
+      label: tr('撤销上次布局调整'),
       keywords: 'undo layout',
       action: () => void arrange('undo')
     }

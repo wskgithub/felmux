@@ -1,3 +1,4 @@
+import { isLanguagePreference } from '../shared/i18n'
 import { connections } from '../shared/ssh'
 import { sanitizeKeys } from '../shared/shortcuts'
 import { app } from 'electron'
@@ -55,6 +56,7 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
   const raw = input as Record<string, unknown>
   const out: AppSettings = { ...base }
 
+  if (isLanguagePreference(raw.language)) out.language = raw.language
   if (typeof raw.fontFamily === 'string') {
     out.fontFamily = raw.fontFamily
       .replace(/[\u0000-\u001f\u007f]/g, '')

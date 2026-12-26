@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n'
 import { app } from 'electron'
 import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
@@ -34,7 +35,7 @@ function normalizeSession(raw: unknown): PersistedSession | null {
   for (const g of Array.isArray(r.groups) ? r.groups : []) {
     if (!validId(g?.id) || !validId(g.color)) continue
     groups.set(g.id, {
-      id: g.id, name: label(g.name, 100, '组'), color: g.color, collapsed: g.collapsed === true
+      id: g.id, name: label(g.name, 100, tr('组')), color: g.color, collapsed: g.collapsed === true
     })
   }
   const ids = new Set<string>()
@@ -51,7 +52,7 @@ function normalizeSession(raw: unknown): PersistedSession | null {
         windowId: t.windowId,
         profileId: typeof t.profileId === 'string' && t.profileId && t.profileId.length <= 256
           ? t.profileId : 'restored',
-        title: label(t.title, TITLE_MAX, '会话'),
+        title: label(t.title, TITLE_MAX, tr('会话')),
         color: validId(t.color) ? t.color : undefined,
         pinned: t.pinned === true,
         groupId: !t.pinned && groups.has(t.groupId) ? t.groupId : undefined,

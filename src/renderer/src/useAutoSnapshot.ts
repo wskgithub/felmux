@@ -1,3 +1,4 @@
+import { tr, language } from '../../shared/i18n'
 import { useEffect, type RefObject } from 'react'
 import { DEFAULT_SETTINGS, type AppSettings } from './api'
 import { capture, clearSnapshots, rotateSnapshot, saveSnapshot, type WindowState } from './workspaceData'
@@ -19,7 +20,7 @@ export function useAutoSnapshot(
       }
       rotateSnapshot(snapshotCount)
     } catch {
-      setCreateError('自动快照存储不可用')
+      setCreateError(tr('自动快照存储不可用'))
       return
     }
     let stopped = false
@@ -29,7 +30,7 @@ export function useAutoSnapshot(
       if (!state?.tabs.length || disconnected.current || saving) return
       saving = true
       try {
-        const entry = await capture(state, new Date().toLocaleString())
+        const entry = await capture(state, new Date().toLocaleString(language()))
         if (
           !stopped &&
           !disconnected.current &&
@@ -38,7 +39,7 @@ export function useAutoSnapshot(
         )
           saveSnapshot(entry, snapshotCount)
       } catch (err) {
-        if (!stopped && !disconnected.current) setCreateError('自动快照未保存 · ' + String(err))
+        if (!stopped && !disconnected.current) setCreateError(tr('自动快照未保存 · {0}', String(err)))
       } finally {
         saving = false
       }

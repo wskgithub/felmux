@@ -54,6 +54,16 @@ xvfb-run -a bash ci/stress.sh 20
 - CI checks PRs and pushes to the main branches and `validation/**`. The tag
   workflow reuses the checks and publishes the exact packages that passed.
 
+## Interface translations
+
+Use `tr('移入「{0}」', group.name)` for application messages. Add the English text
+to [en.json](src/shared/locales/en.json). Keep placeholders intact and call
+`tr` when rendering or handling an action so language changes take effect.
+Keep IDs, command text and user data out of translation keys. The sandboxed Files
+panel carries its own [catalog](plugins-builtin/files/en.js).
+Run `npm run check`, then `npm run build` and
+`xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-language --e2e-quit`.
+
 ## Pull requests
 
 Keep changes focused. Follow the TypeScript and React conventions nearby.

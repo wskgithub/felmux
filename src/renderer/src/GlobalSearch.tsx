@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { api, type TermInfo, type UnparkedTab } from './api'
@@ -79,14 +80,14 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
       return new Promise<number[]>((resolve, reject) => {
         timeout = setTimeout(() => {
           active.terminate()
-          reject(Error('正则匹配超时，请简化表达式'))
+          reject(Error(tr('正则匹配超时，请简化表达式')))
         }, 1500)
         active.onmessage = (e) => {
           clearTimeout(timeout)
-          if (e.data === null) reject(Error('正则表达式无效'))
+          if (e.data === null) reject(Error(tr('正则表达式无效')))
           else resolve(e.data)
         }
-        active.onerror = () => { clearTimeout(timeout); reject(Error('正则搜索无法启动')) }
+        active.onerror = () => { clearTimeout(timeout); reject(Error(tr('正则搜索无法启动'))) }
         active.postMessage({ pattern: q, flags, lines })
       })
     }
@@ -162,15 +163,15 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
       const publish = () => {
         if (canceled) return
         setGroups(found.map((g) => ({ ...g, hits: g.more ? g.hits.slice(0, -1) : [...g.hits] })))
-        message(found.length ? '匹配 ' + found.length + ' 个窗格' : '没有找到匹配项')
+        message(found.length ? tr('匹配 {0} 个窗格', found.length) : tr('没有找到匹配项'))
         setBusy(false)
       }
       for (const siblings of byTab.values()) {
         for (const [i, p] of siblings.entries()) {
           if (canceled) return
           if (scope === '后台' && !p.parked) continue
-          const label = (p.parked ? '后台 · ' : (tabNumbers.get(p.tabId) ?? '') + '. ') + (labels.get(p.tabId) || p.command) +
-            (siblings.length > 1 ? ' · 分屏 ' + (i + 1) : '')
+          const label = (p.parked ? tr('后台 · ') : (tabNumbers.get(p.tabId) ?? '') + '. ') + (labels.get(p.tabId) || p.command) +
+            (siblings.length > 1 ? tr(' · 分屏 {0}', (i + 1)) : '')
           sources.set(p.id, scan(p, label))
           await page({ id: p.id, label, hits: [], more: true }, 5)
         }
@@ -186,10 +187,10 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
     const fail = (e: unknown) => {
       if (canceled) return
       setBusy(false)
-      message(e instanceof Error ? e.message : '读取终端失败，请检查连接')
+      message(e instanceof Error ? e.message : tr('读取终端失败，请检查连接'))
     }
     setBusy(true)
-    message('查找中…')
+    message(tr('查找中…'))
     setGroups([])
     select(0)
     const timer = setTimeout(() => void search().catch(fail), 180)
@@ -208,7 +209,7 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
     const restored = hit.parked ? await api.unpark(hit.tab).catch(() => null) : undefined
     if (restored === null) {
       opening.current = false
-      return message('无法恢复，请检查连接和后台会话')
+      return message(tr('无法恢复，请检查连接和后台会话'))
     }
     jump(hit, restored)
   }
@@ -220,8 +221,8 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
     onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}
     onKeyDown={(e) => { if (e.key === 'Escape') close() }}>
     <div className="perm-card utility-card">
-      <div className="perm-title">全局搜索</div>
-      <input autoFocus type="search" aria-label="全局搜索" placeholder="查找标签、命令、目录和输出"
+      <div className="perm-title">{tr('全局搜索')}</div>
+      <input autoFocus type="search" aria-label={tr('全局搜索')} placeholder={tr('查找标签、命令、目录和输出')}
         value={query} maxLength={200} onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
@@ -233,10 +234,10 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
         }} />
       <div className="utility-row search-options">{scopes.map((s) => <button key={s} onClick={() => setScope(s)}
         aria-pressed={s === scope}
-        className={'perm-btn' + (s === scope ? ' primary' : '')}>{s}</button>)}
-        <label><input type="checkbox" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} />区分大小写</label>
-        <label><input type="checkbox" checked={!regex && whole} disabled={regex} onChange={(e) => setWhole(e.target.checked)} />全词</label>
-        <label><input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />正则</label>
+        className={'perm-btn' + (s === scope ? ' primary' : '')}>{tr(s)}</button>)}
+        <label><input type="checkbox" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} />{tr('区分大小写')}</label>
+        <label><input type="checkbox" checked={!regex && whole} disabled={regex} onChange={(e) => setWhole(e.target.checked)} />{tr('全词')}</label>
+        <label><input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} />{tr('正则')}</label>
       </div>
       <div className="utility-results">{groups.map((g) =>
         <section key={g.id} className="search-group">
@@ -245,9 +246,9 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
             <button key={i} className={results[selected] === r ? 'current' : ''} onClick={() => void open(r)}>
               <code title={r.text}>{r.text}</code>
             </button>)}
-          {g.more && <button className="show-more" disabled={busy} onClick={() => expand.current(g.id)}>显示更多</button>}
+          {g.more && <button className="show-more" disabled={busy} onClick={() => expand.current(g.id)}>{tr('显示更多')}</button>}
         </section>)}</div>
-      <small role="status">{status}　前台搜索当前屏幕和回滚区，后台查最近 500 行。选择后台结果将恢复该标签。</small>
+      <small role="status">{status}{tr('　前台搜索当前屏幕和回滚区，后台查最近 500 行。选择后台结果将恢复该标签。')}</small>
     </div>
   </div>
 }

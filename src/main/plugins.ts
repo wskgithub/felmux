@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n'
 import { app } from 'electron'
 import { createHash } from 'crypto'
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
@@ -89,12 +90,12 @@ interface LoadedPlugin extends PluginInfo {
  */
 function validPanelDef(dir: string, raw: unknown, source: string): PluginPanelDef | undefined {
   if (typeof raw !== 'object' || raw === null) {
-    console.error(`[plugins] ${source}: panel 必须是对象，字段丢弃`)
+    console.error(tr('[plugins] {0}: panel 必须是对象，字段丢弃', source))
     return undefined
   }
   const r = raw as Record<string, unknown>
   if (typeof r.title !== 'string' || !r.title.trim()) {
-    console.error(`[plugins] ${source}: panel.title 必填，字段丢弃`)
+    console.error(tr('[plugins] {0}: panel.title 必填，字段丢弃', source))
     return undefined
   }
   const def: PluginPanelDef = { title: r.title.trim().slice(0, 40) }
@@ -102,17 +103,17 @@ function validPanelDef(dir: string, raw: unknown, source: string): PluginPanelDe
   if (icon !== undefined) {
     // 直接 if 保持 string 收窄（布尔中间变量会让 TS 丢失 narrowing）
     if (typeof icon !== 'string' || !PANEL_ICON_RE.test(icon) || icon.split('/').includes('..')) {
-      console.error(`[plugins] ${source}: panel.icon 非法，丢弃`)
+      console.error(tr('[plugins] {0}: panel.icon 非法，丢弃', source))
       return def
     }
     try {
       const st = statSync(join(dir, icon))
       if (!st.isFile() || st.size > MAX_PANEL_ICON_BYTES || !/\.(svg|png)$/.test(icon)) {
-        console.error(`[plugins] ${source}: panel.icon 缺失/超限/非图像，丢弃`)
+        console.error(tr('[plugins] {0}: panel.icon 缺失/超限/非图像，丢弃', source))
         return def
       }
     } catch {
-      console.error(`[plugins] ${source}: panel.icon 读取失败，丢弃`)
+      console.error(tr('[plugins] {0}: panel.icon 读取失败，丢弃', source))
       return def
     }
     def.icon = icon
@@ -128,11 +129,11 @@ function validCommand(
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
   if (typeof r.id !== 'string' || !LOCAL_ID_RE.test(r.id)) {
-    console.error(`[plugins] ${source}: 命令 id 非法，丢弃`)
+    console.error(tr('[plugins] {0}: 命令 id 非法，丢弃', source))
     return null
   }
   if (typeof r.label !== 'string' || !r.label.trim()) {
-    console.error(`[plugins] ${source}: 命令 label 必填，丢弃`)
+    console.error(tr('[plugins] {0}: 命令 label 必填，丢弃', source))
     return null
   }
   const action = validAction(r.action, plugin, `${source}#${r.id}`)
@@ -151,14 +152,14 @@ function validAction(
   source: string
 ): PluginAction | null {
   if (typeof raw !== 'object' || raw === null) {
-    console.error(`[plugins] ${source}: 缺少 action，丢弃`)
+    console.error(tr('[plugins] {0}: 缺少 action，丢弃', source))
     return null
   }
   const a = raw as Record<string, unknown>
   switch (a.type) {
     case 'launch':
       if (typeof a.profile !== 'string' || !plugin.localProfileIds.has(a.profile)) {
-        console.error(`[plugins] ${source}: launch 引用了不存在的自家 profile，丢弃`)
+        console.error(tr('[plugins] {0}: launch 引用了不存在的自家 profile，丢弃', source))
         return null
       }
       return { type: 'launch', profile: a.profile }
@@ -168,18 +169,18 @@ function validAction(
       return { type: 'toggle-sidebar' }
     case 'set-theme':
       if (a.mode !== 'dark' && a.mode !== 'light' && a.mode !== 'system') {
-        console.error(`[plugins] ${source}: set-theme 的 mode 非法，丢弃`)
+        console.error(tr('[plugins] {0}: set-theme 的 mode 非法，丢弃', source))
         return null
       }
       return { type: 'set-theme', mode: a.mode }
     case 'set-scheme':
       if (typeof a.id !== 'string' || !SCHEME_REF_RE.test(a.id)) {
-        console.error(`[plugins] ${source}: set-scheme 的 id 非法，丢弃`)
+        console.error(tr('[plugins] {0}: set-scheme 的 id 非法，丢弃', source))
         return null
       }
       return { type: 'set-scheme', id: a.id }
     default:
-      console.error(`[plugins] ${source}: 未知 action 类型 '${String(a.type)}'，丢弃`)
+      console.error(tr('[plugins] {0}: 未知 action 类型 \'{1}\'，丢弃', source, String(a.type)))
       return null
   }
 }
@@ -190,7 +191,7 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
   try {
     raw = readFileSync(join(dir, 'manifest.json'), 'utf-8')
   } catch (e) {
-    console.error(`[plugins] ${source}: manifest.json 读取失败, skipped:`, e)
+    console.error(tr('[plugins] {0}: manifest.json 读取失败, skipped:', source), e)
     return null
   }
   let parsed: unknown
@@ -203,11 +204,11 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
   if (typeof parsed !== 'object' || parsed === null) return null
   const r = parsed as Record<string, unknown>
   if (typeof r.id !== 'string' || !PLUGIN_ID_RE.test(r.id)) {
-    console.error(`[plugins] ${source}: id 必须是 [a-z0-9-]{1,64}，skipped`)
+    console.error(tr('[plugins] {0}: id 必须是 [a-z0-9-]{1,64}，skipped', source))
     return null
   }
   if (typeof r.name !== 'string' || !r.name.trim()) {
-    console.error(`[plugins] ${source}: name 必填，skipped`)
+    console.error(tr('[plugins] {0}: name 必填，skipped', source))
     return null
   }
 
@@ -217,7 +218,7 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
   const profiles: Profile[] = []
   if (r.profiles !== undefined) {
     if (!Array.isArray(r.profiles)) {
-      console.error(`[plugins] ${source}: profiles 必须是数组，整段忽略`)
+      console.error(tr('[plugins] {0}: profiles 必须是数组，整段忽略', source))
     } else {
       for (const p of r.profiles.slice(0, MAX_PROFILES)) {
         const localId = (p as { id?: unknown })?.id
@@ -237,7 +238,7 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
   const commands: PluginCommandDef[] = []
   if (r.commands !== undefined) {
     if (!Array.isArray(r.commands)) {
-      console.error(`[plugins] ${source}: commands 必须是数组，整段忽略`)
+      console.error(tr('[plugins] {0}: commands 必须是数组，整段忽略', source))
     } else {
       const plugin = { id: r.id, localProfileIds }
       for (const c of r.commands.slice(0, MAX_COMMANDS)) {
@@ -254,7 +255,7 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
     for (const f of files.slice(0, MAX_THEMES)) {
       const stem = f.slice(0, -'.json'.length)
       if (!LOCAL_ID_RE.test(stem)) {
-        console.error(`[plugins] ${source}/themes: skipped '${f}': 文件名必须是 [A-Za-z0-9_-] id`)
+        console.error(tr('[plugins] {0}/themes: skipped \'{1}\': 文件名必须是 [A-Za-z0-9_-] id', source, f))
         continue
       }
       const parsedTheme = parseThemeFile(readFileSync(join(dir, 'themes', f), 'utf-8'), `${source}/themes/${f}`)
@@ -282,7 +283,7 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
     if (typeof r.entry === 'string' && validEntryPath(dir, r.entry)) {
       info.entry = r.entry
     } else {
-      console.error(`[plugins] ${source}: entry 非法或文件缺失/超限，字段丢弃`)
+      console.error(tr('[plugins] {0}: entry 非法或文件缺失/超限，字段丢弃', source))
     }
   }
 
@@ -299,20 +300,20 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
   if (r.permissions !== undefined) {
     const p = r.permissions
     if (typeof p !== 'object' || p === null || Array.isArray(p)) {
-      console.error(`[plugins] ${source}: permissions 必须是对象，字段丢弃`)
+      console.error(tr('[plugins] {0}: permissions 必须是对象，字段丢弃', source))
     } else {
       const rawConnect = (p as Record<string, unknown>).connect
       if (rawConnect === undefined) {
         // 空权限对象合法（无诉求）
       } else if (!Array.isArray(rawConnect)) {
-        console.error(`[plugins] ${source}: permissions.connect 必须是数组，字段丢弃`)
+        console.error(tr('[plugins] {0}: permissions.connect 必须是数组，字段丢弃', source))
       } else {
         const connect: string[] = []
         for (const o of rawConnect) {
           if (validConnectOrigin(o) && !connect.includes(o)) {
             if (connect.length < MAX_PLUGIN_CONNECT) connect.push(o)
           } else if (!validConnectOrigin(o)) {
-            console.error(`[plugins] ${source}: permissions.connect 含非法 origin，已丢弃:`, String(o).slice(0, 200))
+            console.error(tr('[plugins] {0}: permissions.connect 含非法 origin，已丢弃:', source), String(o).slice(0, 200))
           }
         }
         if (connect.length) info.permissions = { connect }
@@ -321,7 +322,7 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
       if (rawFs === undefined) {
         // 无 fs 诉求合法
       } else if (!Array.isArray(rawFs)) {
-        console.error(`[plugins] ${source}: permissions.fs 必须是数组，字段丢弃`)
+        console.error(tr('[plugins] {0}: permissions.fs 必须是数组，字段丢弃', source))
       } else {
         const fs: PluginFsScope[] = []
         for (const s of rawFs) {
@@ -387,9 +388,9 @@ export class PluginRegistry {
         if (!plugin) continue
         if (seen.has(plugin.id)) {
           if (root === this.dir) {
-            console.error(`[plugins] plugins/${e.name}: 重复插件 id '${plugin.id}'，skipped`)
+            console.error(tr('[plugins] plugins/{0}: 重复插件 id \'{1}\'，skipped', e.name, plugin.id))
           } else {
-            console.error(`[plugins] builtin/${e.name}: 插件 id '${plugin.id}' 已被用户插件覆盖，skipped`)
+            console.error(tr('[plugins] builtin/{0}: 插件 id \'{1}\' 已被用户插件覆盖，skipped', e.name, plugin.id))
           }
           continue
         }

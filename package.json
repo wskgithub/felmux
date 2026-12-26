@@ -1,7 +1,7 @@
 {
   "name": "term-manager",
-  "version": "1.0.0-rc.6",
-  "description": "Linux 终端工作区，支持 tmux 会话保持、分屏、SSH 和 AI 命令行工具",
+  "version": "1.0.0-rc.7",
+  "description": "Linux terminal workspace with persistent tmux sessions, split panes, SSH and AI command-line tools",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
   "homepage": "https://github.com/wskgithub/term-manager",
@@ -61,7 +61,9 @@
       "desktop": {
         "entry": {
           "Name": "Term Manager",
-          "GenericName": "终端管理器",
+          "GenericName": "Terminal Manager",
+          "GenericName[zh_CN]": "终端管理器",
+          "Comment[zh_CN]": "Linux 终端工作区，支持 tmux 会话保持、分屏、SSH 和 AI 命令行工具",
           "Keywords": "terminal;tmux;shell;console;"
         }
       }

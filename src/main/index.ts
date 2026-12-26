@@ -1,3 +1,4 @@
+import { tr, language, setLanguage, systemLanguage } from '../shared/i18n'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, screen, shell } from 'electron'
 import { execFile } from 'child_process'
 import appIcon from '../../build/icon.png?asset'
@@ -94,9 +95,9 @@ function existingDir(p: unknown): string | undefined {
 
 // 省略目录才使用默认值。明确指定目录时先检查可进入性，避免 tmux 自行回退到 HOME。
 async function requiredDir(path: unknown): Promise<string> {
-  if (typeof path !== 'string' || !isAbsolute(path) || /[\r\n\0]/.test(path)) throw Error('请提供有效的绝对路径')
+  if (typeof path !== 'string' || !isAbsolute(path) || /[\r\n\0]/.test(path)) throw Error(tr('请提供有效的绝对路径'))
   const dir = await realpath(path)
-  if (!(await stat(dir)).isDirectory()) throw Error('不是目录')
+  if (!(await stat(dir)).isDirectory()) throw Error(tr('不是目录'))
   await access(dir, constants.X_OK)
   return dir
 }
@@ -151,7 +152,7 @@ function enqueueOpenDir(raw: string | undefined, agentId?: string): void {
 function notifyAgentFallback(name: string): void {
   try {
     if (!Notification.isSupported()) return
-    new Notification({ title: 'Term Manager', body: `未找到 ${name} 命令，已在该目录打开普通终端` }).show()
+    new Notification({ title: 'Term Manager', body: tr('未找到 {0} 命令，已在该目录打开普通终端', name) }).show()
   } catch {
     // 通知失败不影响回退动作本身
   }
@@ -211,7 +212,7 @@ function createWindow(): void {
     output.reset()
     failures = failures.filter((at) => Date.now() - at < 60000)
     if (failures.length >= 3) {
-      dialog.showErrorBox('终端界面连续中断', '已停止自动重载。原 tmux 任务仍可能存活，请检查本机资源后重新打开应用。')
+      dialog.showErrorBox(tr('终端界面连续中断'), tr('已停止自动重载。原 tmux 任务仍可能存活，请检查本机资源后重新打开应用。'))
       return
     }
     failures.push(Date.now())
@@ -378,7 +379,7 @@ async function finishForegroundQuit(opts: { parkBusy: boolean; prompt: boolean }
   const exiting = new Set(opts.parkBusy ? busy : [])
   const keep = exiting.size > 0 || backend.backgroundCount() > 0
   if (!persistSession({ promptRestore: opts.prompt, exiting }) && keep) {
-    throw new Error('无法保存后台会话，请检查配置目录的写入权限和磁盘空间。')
+    throw new Error(tr('无法保存后台会话，请检查配置目录的写入权限和磁盘空间。'))
   }
   for (const id of [...idle, ...busy]) {
     if (exiting.has(id)) backend.park(id, parkPatch(id))
@@ -397,7 +398,7 @@ async function quitForeground(parkBusy = false): Promise<void> {
     mainWindow?.close()
   } catch (e) {
     console.error('[session] quit cancelled:', e)
-    dialog.showErrorBox('无法退出，终端已保留', e instanceof Error ? e.message : String(e))
+    dialog.showErrorBox(tr('无法退出，终端已保留'), e instanceof Error ? e.message : String(e))
   } finally {
     finishing = false
     quitPrompting = false
@@ -471,10 +472,15 @@ function registerIpc(): void {
     return [...registry.list().filter((p) => !ssh.some((c) => c.id === p.id)), ...ssh]
   })
 
+  ipcMain.handle('settings:language', () => language())
   ipcMain.handle('settings:get', () => settingsStore.get())
   ipcMain.handle('settings:set', (_e, patch: unknown) => {
     const prev = settingsStore.get()
     const next = settingsStore.set(patch)
+    if (next.language !== prev.language) {
+      applyLanguage()
+      mainWindow?.webContents.send('language:changed', language())
+    }
     // 主题变化同步到 nativeTheme：渲染层 prefers-color-scheme（matchMedia）随之联动
     if (next.theme !== prev.theme) nativeTheme.themeSource = next.theme
     // 回滚行数变化下发 tmux 全局 history-limit：此后新建的 pane 生效（既有 pane
@@ -560,29 +566,29 @@ function registerIpc(): void {
   ipcMain.handle('text:save', async (_e, kind, text) => {
     const keys = kind === 'keys'
     if ((!keys && kind !== 'log') || typeof text !== 'string' || Buffer.byteLength(text) > (keys ? 65536 : 16 << 20))
-      throw Error('导出内容超过大小限制')
+      throw Error(tr('导出内容超过大小限制'))
     const result = await dialog.showSaveDialog({
-      title: keys ? '导出快捷键方案' : '导出当前缓冲区 · 请留意敏感信息',
+      title: keys ? tr('导出快捷键方案') : tr('导出当前缓冲区 · 请留意敏感信息'),
       defaultPath: keys ? 'shortcuts.json' : 'terminal.log',
-      filters: [{ name: keys ? '快捷键' : '纯文本', extensions: keys ? ['json'] : ['log', 'txt'] }]
+      filters: [{ name: keys ? tr('快捷键') : tr('纯文本'), extensions: keys ? ['json'] : ['log', 'txt'] }]
     })
     if (result.canceled || !result.filePath) return false
     await writeFile(result.filePath, text, { mode: 0o600 })
     return true
   })
   ipcMain.handle('workspace:export', async (_e, json: string) => {
-    if (typeof json !== 'string' || Buffer.byteLength(json) > 2 * 1024 * 1024) throw Error('工作区超过 2 MiB')
+    if (typeof json !== 'string' || Buffer.byteLength(json) > 2 * 1024 * 1024) throw Error(tr('工作区超过 2 MiB'))
     const { filePath, canceled } = await dialog.showSaveDialog({
-      defaultPath: 'workspace.json', filters: [{ name: '工作区', extensions: ['json'] }]
+      defaultPath: 'workspace.json', filters: [{ name: tr('工作区'), extensions: ['json'] }]
     })
     if (canceled || !filePath) return false
-    if (extname(filePath).toLowerCase() !== '.json') throw Error('请选择 JSON 文件')
+    if (extname(filePath).toLowerCase() !== '.json') throw Error(tr('请选择 JSON 文件'))
     await writeFile(filePath, json, { mode: 0o600 })
     return true
   })
   ipcMain.handle('workspace:check', async (_e, profiles: string[], directories: string[], localOnly: boolean) => {
     if (!Array.isArray(profiles) || profiles.length > 100 || profiles.some((id) => typeof id !== 'string') ||
-        !Array.isArray(directories) || directories.length > 6400) throw Error('工作区模板无效')
+        !Array.isArray(directories) || directories.length > 6400) throw Error(tr('工作区模板无效'))
     registry.refresh()
     const unavailable = profiles.filter((id) => {
       const profile = resolveProfile(id)
@@ -605,8 +611,8 @@ function registerIpc(): void {
         !Number.isInteger(code) || !Number.isInteger(seconds) || seconds < 10 ||
         Date.now() - lastNotification < 3000) return
     lastNotification = Date.now()
-    new Notification({ title: code === 0 ? '终端任务完成' : '终端任务失败',
-      body: `耗时 ${seconds} 秒，退出码 ${code}` }).show()
+    new Notification({ title: code === 0 ? tr('终端任务完成') : tr('终端任务失败'),
+      body: tr('耗时 {0} 秒，退出码 {1}', seconds, code) }).show()
   }
   hub.on('background:complete', notifyTask)
   ipcMain.on('task:complete', (_e, code: number, seconds: number) => notifyTask(code, seconds))
@@ -713,7 +719,7 @@ function registerIpc(): void {
   ipcMain.handle('session:park', (_e, id: unknown) => {
     if (typeof id !== 'string' || !backend.tabInfo(id) || finishing) return false
     if (!persistSession({ parking: id })) {
-      dialog.showErrorBox('无法移到后台', '无法保存会话，请检查配置目录的写入权限和磁盘空间。')
+      dialog.showErrorBox(tr('无法移到后台'), tr('无法保存会话，请检查配置目录的写入权限和磁盘空间。'))
       return false
     }
     output.flush()
@@ -887,6 +893,13 @@ const testRun = __E2E__ ? prepareTests({
   inputCount: () => inputEventsAtMain, cliOpenDir: extractOpenDir(process.argv),
   persistSession, parkPatch, finishForegroundQuit
 }) : null
+function applyLanguage(): void {
+  const preference = settingsStore.get().language
+  setLanguage(preference === 'system'
+    ? testRun?.systemLanguage ?? systemLanguage(process.env, app.getLocale())
+    : preference)
+}
+
 const isolatedRun = !!testRun
 const cliOpenDir = testRun?.openDir ?? extractOpenDir(process.argv)
 const cliAgentId = testRun?.agent ?? extractAgentArg(process.argv)
@@ -906,6 +919,7 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
   app.whenReady().then(async () => {
     registry.load()
     settingsStore.load()
+    applyLanguage()
     sessionStore.load()
     themes.load()
     pluginPerms.load()

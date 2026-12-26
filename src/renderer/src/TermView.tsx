@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -433,6 +434,11 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     if (term.options.scrollback !== scrollback) term.options.scrollback = scrollback
   }, [termId, scrollback])
 
+  const promptLabel = tr('终端输入')
+  useEffect(() => {
+    termRef.current?.textarea?.setAttribute('aria-label', promptLabel)
+  }, [termId, promptLabel])
+
   // GPU 渲染（同字体 effect 模式：改 addon 不重建 Terminal，开关即时生效）：
   // 开 = 尝试 WebGL 渲染器（必须在 term.open 之后 load，本 effect 声明在挂载
   // effect 之后、同批执行，顺序天然满足）；创建抛错（驱动不支持/被开关禁用）
@@ -517,11 +523,11 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       }}
     >
       <div className="term-mount" ref={ref} />
-      {away && <button className="term-bottom" title="回到底部" onClick={() => {
+      {away && <button className="term-bottom" title={tr('回到底部')} onClick={() => {
         userScrollRef.current()
         termRef.current?.scrollToBottom()
         termRef.current?.focus()
-      }}>↓ 回到底部</button>}
+      }}>{tr('↓ 回到底部')}</button>}
       {thumb && (
         <div className="term-scrollbar">
           <div

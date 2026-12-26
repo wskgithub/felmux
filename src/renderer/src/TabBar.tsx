@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useShortcutHints } from './useShortcuts'
 import { TaskStatus } from './TaskStatus'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
@@ -170,7 +171,7 @@ export function TabBar(props: Props) {
         e.preventDefault()
         setTabMenu({ x: e.clientX, y: e.clientY, tabId: t.id })
       }}
-      title={`${t.title}（双击重命名）`}
+      title={tr('{0}（双击重命名）', t.title)}
     >
       {preview && props.preview && preview.id === t.id &&
         <div className="tab-peek" style={{ left: preview.left }}><strong>{preview.title}</strong><pre>{preview.text}</pre></div>}
@@ -199,7 +200,7 @@ export function TabBar(props: Props) {
       ) : (
         <span className="title">{counts.get(t.title)! > 1 && [i + 1, props.directories[t.id]?.split('/').at(-1), ''].filter((v) => v !== undefined).join(' · ')}{t.title}</span>
       )}
-      {props.sleeping.has(t.id) && <span title="已休眠，点击唤醒">☾</span>}
+      {props.sleeping.has(t.id) && <span title={tr('已休眠，点击唤醒')}>☾</span>}
       {!exited.has(t.id) && <TaskStatus tab={t.id} />}
       {/* 固定标签不渲染关闭钮（防误关），关闭走右键菜单的显式动作。
           mousedown 阻止默认（按钮夺焦）：点击后焦点保持在终端，不必再点回终端 */}
@@ -252,7 +253,7 @@ export function TabBar(props: Props) {
         className="side-toggle"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onToggleSidebar}
-        title={shortcutTitle('显示分组侧栏', 'sidebar')}
+        title={shortcutTitle(tr('显示分组侧栏'), 'sidebar')}
       >
         <SidebarIcon />
       </button>
@@ -283,7 +284,7 @@ export function TabBar(props: Props) {
                   e.preventDefault()
                   setGroupMenu({ x: e.clientX, y: e.clientY, groupId: seg.group.id })
                 }}
-                title="单击折叠/展开，右键重命名/换色/解散"
+                title={tr('单击折叠/展开，右键重命名/换色/解散')}
               >
                 <span className="dot" />
                 {editingGroupId === seg.group.id ? (
@@ -319,8 +320,8 @@ export function TabBar(props: Props) {
                     }}
                     title={
                       broadcastGroups.has(seg.group.id)
-                        ? '广播输入中：键盘输入发往本组全部终端，点击停止'
-                        : '广播输入：本组全部终端同步接收键盘输入'
+                        ? tr('广播输入中：键盘输入发往本组全部终端，点击停止')
+                        : tr('广播输入：本组全部终端同步接收键盘输入')
                     }
                   >
                     {BroadcastIcon}
@@ -350,7 +351,7 @@ export function TabBar(props: Props) {
         data-key="toggle-files-panel"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onTogglePluginPanel}
-        title={shortcutTitle('文件面板', 'plugins')}
+        title={shortcutTitle(tr('文件面板'), 'plugins')}
       >
         <FolderIcon />
       </button>

@@ -64,6 +64,13 @@ Open Settings from the `+` menu or press `Ctrl+,`. Use **Shortcuts** to record,
 disable or reset application bindings. Conflicts are shown before saving. The
 shortcuts in this guide are the defaults. Disabled bindings pass through to xterm.
 
+- **Appearance → Language** changes the interface immediately. Choose English,
+  简体中文 or System (default). System uses the first nonempty value of
+  `LC_ALL`, `LC_MESSAGES`, `LANGUAGE` and `LANG`, then the desktop locale.
+  Chinese locales use Simplified Chinese. Other locales use English.
+  The `language` field in `settings.json` stores `en`, `zh-CN` or `system`.
+  Switching leaves shell variables, command output, user labels and paths alone.
+  Third-party plugins supply their own text. Native file dialogs follow the desktop.
 - **Theme**: dark / light / follow-system, applied live (including the native title bar —
   on X11 it follows instantly via `_GTK_THEME_VARIANT`). Two additional selects pick the
   color scheme for each side (see [Custom themes](customization.md#custom-themes)).

@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 // 内建配色方案与主题键白名单单源：深/浅两套 Catppuccin 官方配色（Mocha /
 // Latte，kitty 映射）。此前调色板数据硬编码在渲染层 theme.ts，主进程主题
 // 加载器也需要内建定义做列表兜底与合并基线，提到 shared 单源（内建的 UI
@@ -131,7 +132,7 @@ function pickColors(
 ): Record<string, string> | undefined {
   if (raw === undefined) return undefined
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    console.error(`[themes] ${source}: ui/terminal 必须是对象，整段忽略`)
+    console.error(tr('[themes] {0}: ui/terminal 必须是对象，整段忽略', source))
     return undefined
   }
   const out: Record<string, string> = {}
@@ -154,11 +155,11 @@ export function sanitizeTheme(raw: unknown, source: string): ThemeFile | null {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
   if (typeof r.name !== 'string' || !r.name.trim()) {
-    console.error(`[themes] ${source}: name 必填，skipped`)
+    console.error(tr('[themes] {0}: name 必填，skipped', source))
     return null
   }
   if (r.type !== 'dark' && r.type !== 'light') {
-    console.error(`[themes] ${source}: type 必须是 'dark' | 'light'，skipped`)
+    console.error(tr('[themes] {0}: type 必须是 \'dark\' | \'light\'，skipped', source))
     return null
   }
   const out: ThemeFile = { name: r.name.trim().slice(0, 80), type: r.type }

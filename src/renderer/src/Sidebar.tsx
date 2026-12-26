@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useShortcutHints } from './useShortcuts'
 import { TaskStatus } from './TaskStatus'
 import { useRef, useState, type CSSProperties } from 'react'
@@ -160,7 +161,7 @@ export function Sidebar(props: Props) {
         e.preventDefault()
         setTabMenu({ x: e.clientX, y: e.clientY, tabId: t.id })
       }}
-      title={`${t.title}（双击重命名）`}
+      title={tr('{0}（双击重命名）', t.title)}
     >
       {t.pinned ? (
         <span className="pin-mark">{PinIcon}</span>
@@ -248,7 +249,7 @@ export function Sidebar(props: Props) {
           className="side-btn"
           onMouseDown={(e) => e.preventDefault()}
           onClick={onOpenSettings}
-          title={shortcutTitle('设置', 'settings')}
+          title={shortcutTitle(tr('设置'), 'settings')}
         >
           <GearIcon />
         </button>
@@ -256,7 +257,7 @@ export function Sidebar(props: Props) {
           className="side-btn side-close"
           onMouseDown={(e) => e.preventDefault()}
           onClick={onToggleSidebar}
-          title={shortcutTitle('收起侧栏，恢复标签栏', 'sidebar')}
+          title={shortcutTitle(tr('收起侧栏，恢复标签栏'), 'sidebar')}
         >
           <SidebarIcon />
         </button>
@@ -290,7 +291,7 @@ export function Sidebar(props: Props) {
                   const from = takeDrop(e)
                   if (from) onDrop(from, { kind: 'group', groupId: seg.group.id })
                 }}
-                title="单击折叠/展开，右键重命名/换色/解散；拖标签到此处入组"
+                title={tr('单击折叠/展开，右键重命名/换色/解散；拖标签到此处入组')}
               >
                 <ChevronIcon className="g-chev" />
                 <span className="dot" />
@@ -325,8 +326,8 @@ export function Sidebar(props: Props) {
                     }}
                     title={
                       broadcastGroups.has(seg.group.id)
-                        ? '广播输入中：键盘输入发往本组全部终端，点击停止'
-                        : '广播输入：本组全部终端同步接收键盘输入'
+                        ? tr('广播输入中：键盘输入发往本组全部终端，点击停止')
+                        : tr('广播输入：本组全部终端同步接收键盘输入')
                     }
                   >
                     {BroadcastIcon}

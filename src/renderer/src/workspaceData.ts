@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { api, type AppSettings, type TabGroup, type TermInfo } from './api'
 
 export interface SavedTab {
@@ -56,9 +57,9 @@ export async function capture(state: WindowState, name: string, command = ''): P
       captions: row.map((p) => names[p.id] ?? ''),
       active: Math.max(0, row.findIndex((p) => p.active)), renamed: renamed.has(tab.id) })
   }
-  if (!saved.length) throw Error('没有可保存的前台终端')
-  if (saved.length > 100 || saved.some((t) => t.directories.length > 64)) throw Error('工作区超过 100 标签或单个标签超过 64 个分屏')
-  if (command && !shell(saved[0].profiles?.[0] ?? saved[0].tab.profileId)) throw Error('启动命令仅支持首个标签使用本地 Shell 的工作区')
+  if (!saved.length) throw Error(tr('没有可保存的前台终端'))
+  if (saved.length > 100 || saved.some((t) => t.directories.length > 64)) throw Error(tr('工作区超过 100 标签或单个标签超过 64 个分屏'))
+  if (command && !shell(saved[0].profiles?.[0] ?? saved[0].tab.profileId)) throw Error(tr('启动命令仅支持首个标签使用本地 Shell 的工作区'))
   return { name, tabs: saved, groups, active, command, fontFamily: settings.fontFamily,
     fontSize: settings.fontSize, width: window.outerWidth, height: window.outerHeight }
 }
@@ -69,7 +70,7 @@ const plain = (s: unknown, limit: number) => typeof s === 'string' &&
 // 只接受本应用导出的展示字段。禁止通过 JSON 引入新的 profile、参数或启动命令。
 function validate(w: Workspace, imported: boolean): Workspace {
   const ids = new Set<string>()
-  const invalid = () => { throw Error('工作区格式无效，或包含不支持的配置。跨机导入仅支持本地 Shell。') }
+  const invalid = () => { throw Error(tr('工作区格式无效，或包含不支持的配置。跨机导入仅支持本地 Shell。')) }
   if (!w || !plain(w.name, 100) || !w.name.trim() || !plain(w.fontFamily, 256) ||
     ![w.width, w.height, w.fontSize].every(Number.isFinite) || !Array.isArray(w.tabs) ||
     !w.tabs.length || w.tabs.length > 100 || !Array.isArray(w.groups) || w.groups.length > 100) invalid()
@@ -113,9 +114,9 @@ export function portable(w: Workspace) {
   return JSON.stringify({ version: 1, workspace: validate(w, true) }, null, 2)
 }
 export async function readFile(file: File) {
-  if (file.size > 2 * 1024 * 1024) throw Error('工作区超过 2 MiB')
+  if (file.size > 2 * 1024 * 1024) throw Error(tr('工作区超过 2 MiB'))
   const data = JSON.parse(await file.text())
-  if (data?.version !== 1) throw Error('不支持的工作区版本')
+  if (data?.version !== 1) throw Error(tr('不支持的工作区版本'))
   return validate(data.workspace, true)
 }
 export function load(key = store): Workspace[] {

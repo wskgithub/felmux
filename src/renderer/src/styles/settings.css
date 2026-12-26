@@ -68,8 +68,9 @@
   font: inherit;
   align-items: center;
   gap: 10px;
-  height: 34px;
-  padding: 0 12px;
+  min-height: 34px;
+  padding: 4px 12px;
+  text-align: left;
   border-radius: var(--radius-sm);
   opacity: 0.72;
   cursor: pointer;
@@ -116,6 +117,7 @@
 }
 
 .settings-panel {
+  container: settings / inline-size;
   flex: 1;
   min-width: 0;
   padding: 22px 26px 30px;
@@ -452,4 +454,24 @@
   overflow: hidden;
   max-height: 200px;
   color: var(--text-bright);
+}
+
+/* 以内容区宽度为准，分组侧栏或插件也可能压缩设置面板。 */
+@container settings (max-width: 610px) {
+  .settings-row, .settings-note, .agent-add-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-row:has(.switch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+
+  .settings-note > span, .agent-add-row > * { grid-column: 1; }
+  .settings-ctrl, .agent-custom-row, .shortcut-editor > div { flex-wrap: wrap; }
+  .settings-group .shortcut-editor > div span { flex: 0 0 100%; }
+  .shortcut-editor > div .chord { flex: 1; min-width: 150px; }
+  .agent-cmd-input { min-width: min(100%, 160px); }
 }

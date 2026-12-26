@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { filterCommands, type PaletteCommand, type PaletteEntry } from './palette'
@@ -138,12 +139,12 @@ export function CommandPalette({ commands, activeTitle, onClose, onRename }: Pro
 
   return createPortal(
     <div ref={rootRef} className="palette">
-      {mode === 'rename' && <div className="palette-mode">重命名标签 · Esc 返回</div>}
+      {mode === 'rename' && <div className="palette-mode">{tr('重命名标签 · Esc 返回')}</div>}
       <input
         ref={inputRef}
         className="palette-input"
         spellCheck={false}
-        placeholder={mode === 'rename' ? '输入新的标签名，Enter 提交' : '输入命令名称…'}
+        placeholder={mode === 'rename' ? tr('输入新的标签名，Enter 提交') : tr('输入命令名称…')}
         value={mode === 'rename' ? renameDraft : query}
         onChange={(e) => (mode === 'rename' ? setRenameDraft(e.target.value) : setQuery(e.target.value))}
         onKeyDown={onInputKey}
@@ -174,7 +175,7 @@ export function CommandPalette({ commands, activeTitle, onClose, onRename }: Pro
             })}
           </div>
         ) : (
-          <div className="palette-empty">没有匹配的命令</div>
+          <div className="palette-empty">{tr('没有匹配的命令')}</div>
         ))}
     </div>,
     document.body

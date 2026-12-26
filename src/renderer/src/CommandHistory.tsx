@@ -1,3 +1,4 @@
+import { tr, language } from '../../shared/i18n'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api } from './api'
 import { clearHistory, entryKey, getRecent, subscribeHistory, validEntry, type Entry } from './history'
@@ -69,14 +70,14 @@ export function CommandHistory({ id: initialId, days, enabled, change, insert, c
     save(rows)
   }
   const save = (rows: Entry[]) => {
-    if (rows.length > 200) return setError('最多收藏 200 条命令，请先取消部分收藏。')
+    if (rows.length > 200) return setError(tr('最多收藏 200 条命令，请先取消部分收藏。'))
     try {
       localStorage.setItem(storageKey, JSON.stringify(rows))
       setFavorites(rows)
       if (!rows.some((e) => e.group === group)) setGroup('')
       setEdit(undefined)
       setError('')
-    } catch { setError('无法保存收藏，请检查本地存储空间。') }
+    } catch { setError(tr('无法保存收藏，请检查本地存储空间。')) }
   }
 
   const needle = query.toLowerCase()
@@ -89,7 +90,7 @@ export function CommandHistory({ id: initialId, days, enabled, change, insert, c
 
   const choose = async (entry: Entry, filled = false) => {
     if (pending.current) return
-    if (!validEntry(entry)) return setError('仅支持不含控制字符的单行命令，最多 4096 字符。')
+    if (!validEntry(entry)) return setError(tr('仅支持不含控制字符的单行命令，最多 4096 字符。'))
     if (!filled && stars.has(entryKey(entry)) && entry.text.match(placeholder)) {
       setTemplate(entry)
       setEdit(undefined)
@@ -99,17 +100,17 @@ export function CommandHistory({ id: initialId, days, enabled, change, insert, c
     const ready = await api.canInsert(id).catch(() => false)
     pending.current = false
     if (!mounted.current) return
-    if (!ready || !insert(id, entry.text)) setError('尚未确认 Shell 已回到提示符。可复制命令，待 Shell 空闲后粘贴。')
+    if (!ready || !insert(id, entry.text)) setError(tr('尚未确认 Shell 已回到提示符。可复制命令，待 Shell 空闲后粘贴。'))
     else close()
   }
 
   return <div className="perm-overlay utility-overlay" data-dialog="history" role="dialog" aria-modal="true"
-    aria-label="命令历史" onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}
+    aria-label={tr('命令历史')} onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}
     onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === 'Escape') close() }}>
     <div className="perm-card utility-card">
-      <div className="perm-title">命令历史</div>
+      <div className="perm-title">{tr('命令历史')}</div>
       <div className="utility-row">
-        <input autoFocus type="search" placeholder="搜索命令或目录" aria-label="搜索命令或目录" value={query}
+        <input autoFocus type="search" placeholder={tr('搜索命令或目录')} aria-label={tr('搜索命令或目录')} value={query}
           onChange={(e) => { setQuery(e.target.value); setIndex(0) }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229 || !rows.length) return
@@ -121,29 +122,29 @@ export function CommandHistory({ id: initialId, days, enabled, change, insert, c
               if (!e.repeat) void choose(rows[selected])
             }
           }} />
-        <label><input type="checkbox" checked={onlyStars} onChange={() => { setOnlyStars(!onlyStars); setIndex(0) }} />只看收藏</label>
-        <label title={root || '无法读取当前目录'}><input type="checkbox" checked={project} disabled={!root}
-          onChange={() => { setProject(!project); setIndex(0) }} />当前项目</label>
+        <label><input type="checkbox" checked={onlyStars} onChange={() => { setOnlyStars(!onlyStars); setIndex(0) }} />{tr('只看收藏')}</label>
+        <label title={root || tr('无法读取当前目录')}><input type="checkbox" checked={project} disabled={!root}
+          onChange={() => { setProject(!project); setIndex(0) }} />{tr('当前项目')}</label>
       </div>
       <div className="utility-row">
-        <label><input type="checkbox" checked={failed} onChange={() => { setFailed(!failed); setIndex(0) }} />仅失败</label>
-        <select aria-label="收藏分组" value={group} onChange={(e) => { setGroup(e.target.value); setIndex(0) }}>
-          <option value="">全部分组</option>
+        <label><input type="checkbox" checked={failed} onChange={() => { setFailed(!failed); setIndex(0) }} />{tr('仅失败')}</label>
+        <select aria-label={tr('收藏分组')} value={group} onChange={(e) => { setGroup(e.target.value); setIndex(0) }}>
+          <option value="">{tr('全部分组')}</option>
           {[...new Set(favorites.map((e) => e.group).filter(Boolean))].map((g) => <option key={g}>{g}</option>)}
         </select>
-        <button className="perm-btn" onClick={() => { setEdit({ text: '', cwd: root }); setTemplate(undefined) }}>新增模板</button>
+        <button className="perm-btn" onClick={() => { setEdit({ text: '', cwd: root }); setTemplate(undefined) }}>{tr('新增模板')}</button>
       </div>
       {edit && <form className="utility-row" key={entryKey(edit)} onSubmit={(event) => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
         const row = { text: String(form.get('cmd')), cwd: edit.cwd, group: String(form.get('group')).trim() }
-        if (!validEntry(row)) return setError('请输入单行命令，不能以空格开头。')
+        if (!validEntry(row)) return setError(tr('请输入单行命令，不能以空格开头。'))
         save([row, ...favorites.filter((e) => entryKey(e) !== entryKey(edit) && entryKey(e) !== entryKey(row))])
       }}>
-        <input autoFocus name="cmd" defaultValue={edit.text} maxLength={4096} required placeholder="例如 git log -- {{路径}}" />
-        <input name="group" defaultValue={edit.group} placeholder="分组" maxLength={32} />
-        <button className="perm-btn">保存</button>
-        <button type="button" className="perm-btn" onClick={() => setEdit(undefined)}>取消</button>
+        <input autoFocus name="cmd" defaultValue={edit.text} maxLength={4096} required placeholder={tr('例如 git log -- {{路径}}')} />
+        <input name="group" defaultValue={edit.group} placeholder={tr('分组')} maxLength={32} />
+        <button className="perm-btn">{tr('保存')}</button>
+        <button type="button" className="perm-btn" onClick={() => setEdit(undefined)}>{tr('取消')}</button>
       </form>}
       {template && <form className="utility-row template-values" onSubmit={(e) => {
         e.preventDefault()
@@ -153,8 +154,8 @@ export function CommandHistory({ id: initialId, days, enabled, change, insert, c
       }}>
         {[...new Set([...template.text.matchAll(placeholder)].map((m) => m[1]))].map((name) =>
           <input key={name} name={name} required placeholder={name} maxLength={1024} />)}
-        <button className="perm-btn">填入</button>
-        <button type="button" className="perm-btn" onClick={() => setTemplate(undefined)}>取消</button>
+        <button className="perm-btn">{tr('填入')}</button>
+        <button type="button" className="perm-btn" onClick={() => setTemplate(undefined)}>{tr('取消')}</button>
       </form>}
       <div className="utility-results history-list" ref={list}>
         {rows.map((e, i) => {
@@ -162,24 +163,24 @@ export function CommandHistory({ id: initialId, days, enabled, change, insert, c
           const starred = stars.has(key)
           return <div className="history-row" key={key}>
             <button className={i === selected ? 'current' : ''} title={e.text} onClick={() => void choose(e)}>
-              <span title={e.cwd} dir="rtl"><bdi>{e.cwd || '未知目录'}</bdi></span><code>{e.text}</code>
+              <span title={e.cwd} dir="rtl"><bdi>{e.cwd || tr('未知目录')}</bdi></span><code>{e.text}</code>
             </button>
-            <small title={e.time ? new Date(e.time).toLocaleString() : ''}>{e.group} {e.time ? new Date(e.time).toLocaleTimeString() : ''}
-              {e.code !== undefined && ' · 退出 ' + e.code + ' · ' + e.seconds + 's'}</small>
-            {starred && <button title="编辑收藏和分组" onClick={() => { setEdit(e); setTemplate(undefined) }}>编辑</button>}
-            <button aria-pressed={starred} title={starred ? '取消收藏' : '收藏到本机'} onClick={() => toggle(e)}>{starred ? '★' : '☆'}</button>
-            <button title="复制命令" onClick={() => { api.writeClipboard(e.text); close() }}>复制</button>
+            <small title={e.time ? new Date(e.time).toLocaleString(language()) : ''}>{e.group} {e.time ? new Date(e.time).toLocaleTimeString(language()) : ''}
+              {e.code !== undefined && tr(' · 退出 {0} · {1}s', e.code, e.seconds)}</small>
+            {starred && <button title={tr('编辑收藏和分组')} onClick={() => { setEdit(e); setTemplate(undefined) }}>{tr('编辑')}</button>}
+            <button aria-pressed={starred} title={starred ? tr('取消收藏') : tr('收藏到本机')} onClick={() => toggle(e)}>{starred ? '★' : '☆'}</button>
+            <button title={tr('复制命令')} onClick={() => { api.writeClipboard(e.text); close() }}>{tr('复制')}</button>
           </div>
         })}
-        {!rows.length && <div className="perm-text">{query || onlyStars || project ? '没有匹配的命令' :
-          enabled ? '新建 Bash、Zsh 或 Fish 并执行单行命令后，记录会出现在这里。' : '开启记录后，请新建 Bash、Zsh 或 Fish 终端。'}</div>}
+        {!rows.length && <div className="perm-text">{query || onlyStars || project ? tr('没有匹配的命令') :
+          enabled ? tr('新建 Bash、Zsh 或 Fish 并执行单行命令后，记录会出现在这里。') : tr('开启记录后，请新建 Bash、Zsh 或 Fish 终端。')}</div>}
       </div>
       {error && <div role="alert">{error}</div>}
-      <div className="perm-text">↑ ↓ 选择，Enter 仅填入当前窗格。{days && enabled ? '近期记录以明文保留 ' + days + ' 天。' : '近期记录仅存内存。'}收藏以明文保存，请勿收藏密钥。</div>
+      <div className="perm-text">{tr('↑ ↓ 选择，Enter 仅填入当前窗格。')}{days && enabled ? tr('近期记录以明文保留 {0} 天。', days) : tr('近期记录仅存内存。')}{tr('收藏以明文保存，请勿收藏密钥。')}</div>
       <div className="utility-row">
-        <label><input type="checkbox" checked={enabled} onChange={(e) => change(e.target.checked)} />记录命令（关闭即清空近期记录）</label>
-        <button className="perm-btn" disabled={!recent.length} onClick={clearHistory}>清空近期记录</button>
-        <button className="perm-btn" onClick={close}>关闭</button>
+        <label><input type="checkbox" checked={enabled} onChange={(e) => change(e.target.checked)} />{tr('记录命令（关闭即清空近期记录）')}</label>
+        <button className="perm-btn" disabled={!recent.length} onClick={clearHistory}>{tr('清空近期记录')}</button>
+        <button className="perm-btn" onClick={close}>{tr('关闭')}</button>
       </div>
     </div>
   </div>

@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n'
 // 插件面板壳（panel 型代码插件的可见宿主）：App 常驻渲染本组件——只要还有
 // 面板帧就不卸载（卸载会连带销毁 iframe realm，插件状态全丢），开合只切换
 // width 与可见性。React 只负责 header（面板切换器/关闭钮）与左缘拖宽把手；
@@ -64,7 +65,7 @@ export function PluginPanel({ open, panels, activePanelId, bodyRef, onSelect, on
       className={`plugin-panel${open && panels.length ? ' open' : ''}`}
       style={open && panels.length ? { width } : undefined}
       role="complementary"
-      aria-label="插件面板"
+      aria-label={tr('插件面板')}
       aria-hidden={!open || !panels.length}
     >
       <div
@@ -84,17 +85,17 @@ export function PluginPanel({ open, panels, activePanelId, bodyRef, onSelect, on
               className={`plugin-panel-tab${p.pluginId === activePanelId ? ' active' : ''}`}
               data-plugin={p.pluginId}
               onClick={() => onSelect(p.pluginId)}
-              title={p.name}
+              title={p.builtin && p.pluginId === 'files' ? tr('文件面板') : p.name}
             >
               {p.icon && <img src={`tmplug://${p.pluginId}/${p.icon}`} alt="" draggable={false} />}
-              <span>{p.title}</span>
+              <span>{p.builtin && p.pluginId === 'files' ? tr('文件') : p.title}</span>
             </button>
           ))}
         </div>
         <button
           type="button"
           className="plugin-panel-close"
-          title="关闭面板"
+          title={tr('关闭面板')}
           onClick={onClose}
         >
           ×

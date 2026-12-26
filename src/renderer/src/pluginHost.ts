@@ -1,3 +1,4 @@
+import { tr, language } from '../../shared/i18n'
 // 代码级插件宿主（L3 Tier 2）：manifest 带 entry 的插件各自跑在一个
 // sandbox iframe 里（tmplug://<id>/__tmplug_host__ 合成页，每插件独立 origin），
 // 与应用页面跨源隔离——插件碰不到宿主 DOM 与 window.api，唯一通道是本模块
@@ -86,6 +87,7 @@ const EVENT_NAMES = new Set<string>([
   'tab-closed',
   'tab-activated',
   'tab-renamed',
+  'language-changed',
   'theme-changed',
   'scheme-changed',
 ])
@@ -123,7 +125,7 @@ let deps: PluginHostDeps | null = null
 let changeCb: ((s: HostSnapshot) => void) | null = null
 let msgListenerInstalled = false
 let container: HTMLDivElement | null = null
-const pluginMeta = new Map<string, { name: string; version?: string }>()
+const pluginMeta = new Map<string, { name: string; version?: string; builtin?: boolean }>()
 // 已挂载的插件 iframe（id → 帧）；版本号记在 entry 里，变更即重建换 realm
 const frames = new Map<string, FrameEntry>()
 // 当前激活的面板插件 id（多面板插件时 body 内只显示一个；首挂面板默认激活，
@@ -200,10 +202,10 @@ function buildCommandSnapshot(): PaletteCommand[] {
       action: () => {
         try {
           void Promise.resolve(def.run()).catch((e) =>
-            console.error(`[plugin-host] 插件 ${pluginId} 命令 ${def.id} 执行失败:`, e)
+            console.error(tr('[plugin-host] 插件 {0} 命令 {1} 执行失败:', pluginId, def.id), e)
           )
         } catch (e) {
-          console.error(`[plugin-host] 插件 ${pluginId} 命令 ${def.id} 执行抛错:`, e)
+          console.error(tr('[plugin-host] 插件 {0} 命令 {1} 执行抛错:', pluginId, def.id), e)
         }
       }
     })
@@ -237,6 +239,7 @@ function buildPanelEntries(): TmPanelEntry[] {
     const p = panelDefs.get(f.id)
     out.push({
       pluginId: f.id,
+      builtin: meta?.builtin,
       name: meta?.name ?? f.id,
       title: p?.title ?? meta?.name ?? f.id,
       icon: p?.icon
@@ -391,6 +394,7 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
       if (!deps.getTabs().some((t) => t.id === termId)) return Promise.resolve(undefined)
       return deps.termCwd(termId)
     },
+    'ui.language': () => language(),
     'ui.colors': () => (deps ? deps.getUiColors() : {}),
     'panel.close': () => deps?.closePluginPanel(id),
     // fs 通道：宿主只透传（op/路径/大小/权限防御全在主进程 pluginFs 收口）；
@@ -473,7 +477,7 @@ export function initPluginHost(d: PluginHostDeps): void {
       if (!entry || ev.origin !== entry.origin) return
       if (d.kind === 'log') {
         // 插件帧的异常回传（帧 console 渲染层默认看不到）
-        console.error(`[plugin-host] 插件 ${entry.id} 帧内错误:`, d.message)
+        console.error(tr('[plugin-host] 插件 {0} 帧内错误:', entry.id), d.message)
         return
       }
       if (d.kind !== 'call' || typeof d.method !== 'string') return
@@ -604,7 +608,7 @@ export function loadCodePlugins(infos: PluginInfo[]): PluginPermPrompt[] {
       removeFrame(info.id)
       teardown(info.id)
     }
-    pluginMeta.set(info.id, { name: info.name, version: info.version })
+    pluginMeta.set(info.id, { builtin: info.builtin, name: info.name, version: info.version })
     createFrame(info.id, info.entry, frameKey, info.panel)
   }
   for (const id of frames.keys()) {
@@ -643,7 +647,7 @@ export function emitTmEvent(event: TmPluginEventName, payload: unknown): void {
     try {
       e.cb(payload)
     } catch (err) {
-      console.error(`[plugin-host] 插件 ${e.pluginId} 的 ${event} 推送失败:`, err)
+      console.error(tr('[plugin-host] 插件 {0} 的 {1} 推送失败:', e.pluginId, event), err)
     }
   }
 }
@@ -656,7 +660,7 @@ export function dispatchTermData(id: string, data: string): void {
     try {
       s.cb(data)
     } catch (err) {
-      console.error(`[plugin-host] 插件 ${s.pluginId} 的数据推送失败:`, err)
+      console.error(tr('[plugin-host] 插件 {0} 的数据推送失败:', s.pluginId), err)
     }
   }
 }
@@ -668,7 +672,7 @@ export function clickStatusItem(key: string): void {
     try {
       e.item.onClick()
     } catch (err) {
-      console.error(`[plugin-host] 状态栏项 ${key} 点击推送失败:`, err)
+      console.error(tr('[plugin-host] 状态栏项 {0} 点击推送失败:', key), err)
     }
   }
 }

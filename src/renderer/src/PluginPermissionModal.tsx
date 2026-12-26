@@ -1,3 +1,4 @@
+import { tr, type Message } from '../../shared/i18n'
 // 代码级插件的权限批准弹窗（Tier 2）：插件 manifest 声明了 permissions
 //（connect 的 origin 白名单与/或 fs 档位）且尚无有效决策时弹出。批准 = 声明
 // 全集落盘主进程 plugin-permissions.json（合成宿主页 CSP 的 connect-src 与
@@ -15,7 +16,7 @@ interface Props {
 }
 
 // fs 档位的展示文案：与 docs/plugins.md 的权限词汇说明同口径
-const FS_SCOPE_TEXT: Record<string, string> = {
+const FS_SCOPE_TEXT: Record<string, Message> = {
   read: '读取文件系统（浏览目录、读取文件内容与图片预览）',
   write: '写入文件系统（新建/修改文件、重命名、移入回收站）'
 }
@@ -56,23 +57,21 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
       className="perm-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="插件权限请求">
+      aria-label={tr('插件权限请求')}>
       <div className="perm-card">
-        <div className="perm-title">插件权限请求</div>
+        <div className="perm-title">{tr('插件权限请求')}</div>
         <p className="perm-text">
-          {prompt.builtin ? '内置' : '用户安装的'}插件「<strong>{prompt.name}</strong>」请求以下权限。
-          拒绝后插件仍会加载，但无法使用这些能力。
-        </p>
+          {prompt.builtin ? tr('内置') : tr('用户安装的')}{tr('插件「')}<strong>{prompt.builtin && prompt.id === 'files' ? tr('文件面板') : prompt.name}</strong>{tr('」请求以下权限。 拒绝后插件仍会加载，但无法使用这些能力。')}</p>
         {prompt.fs.length > 0 && (
           <ul className="perm-hosts">
             {prompt.fs.map((s) => (
-              <li key={s}>{FS_SCOPE_TEXT[s] ?? s}</li>
+              <li key={s}>{FS_SCOPE_TEXT[s] ? tr(FS_SCOPE_TEXT[s]) : s}</li>
             ))}
           </ul>
         )}
         {prompt.hosts.length > 0 && (
           <>
-            <p className="perm-text">以及网络访问（仅限下列地址，其余地址仍被禁用）：</p>
+            <p className="perm-text">{tr('以及网络访问（仅限下列地址，其余地址仍被禁用）：')}</p>
             <ul className="perm-hosts">
               {prompt.hosts.map((h) => (
                 <li key={h}>
@@ -83,12 +82,8 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
           </>
         )}
         <div className="perm-actions">
-          <button className="perm-btn" data-key="perm-deny" onClick={() => decide(false)}>
-            拒绝
-          </button>
-          <button className="perm-btn primary" data-key="perm-allow" onClick={() => decide(true)}>
-            允许
-          </button>
+          <button className="perm-btn" data-key="perm-deny" onClick={() => decide(false)}>{tr('拒绝')}</button>
+          <button className="perm-btn primary" data-key="perm-allow" onClick={() => decide(true)}>{tr('允许')}</button>
         </div>
       </div>
     </div>

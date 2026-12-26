@@ -1,3 +1,4 @@
+import { tr } from '../shared/i18n'
 import { app } from 'electron'
 import { mkdirSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -40,14 +41,14 @@ export class ThemeRegistry {
     for (const f of files) {
       const id = f.slice(0, -'.json'.length)
       if (!ID_RE.test(id) || RESERVED_IDS.has(id)) {
-        console.error(`[themes] skipped '${f}': 文件名必须是保留字之外的 [A-Za-z0-9_-] id`)
+        console.error(tr('[themes] skipped \'{0}\': 文件名必须是保留字之外的 [A-Za-z0-9_-] id', f))
         continue
       }
       let raw: string
       try {
         raw = readFileSync(join(this.dir, f), 'utf-8')
       } catch (e) {
-        console.error(`[themes] ${f}: 读取失败, skipped:`, e)
+        console.error(tr('[themes] {0}: 读取失败, skipped:', f), e)
         continue
       }
       const parsed = parseThemeFile(raw, f)

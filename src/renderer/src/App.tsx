@@ -1,3 +1,4 @@
+import { tr, type Language } from '../../shared/i18n'
 import { transcript } from './transcript'
 import { useAutoSnapshot } from './useAutoSnapshot'
 import { useTerminalReading } from './useTerminalReading'
@@ -107,7 +108,10 @@ function takeTabOut(ts: TermInfo[], id: string): { list: TermInfo[]; tab: TermIn
   return { list, tab, insertAt }
 }
 
-export default function App() {
+export default function App({ language }: { language: Language }) {
+  useEffect(() => {
+    emitTmEvent('language-changed', { language })
+  }, [language])
   const [tabs, setTabs] = useState<TermInfo[]>([])
   const [activeId, setActiveId] = useState('')
   // 分屏：tabId → 权威 pane 几何（后端 term:panes 推送，tmux 是唯一权威）；
@@ -192,7 +196,7 @@ export default function App() {
     void api.grantPluginPermission(p.id, p.requestId, allow)
       .catch((e) => {
         console.error('[plugins] permission save failed:', e)
-        setCreateError('插件授权保存失败，请检查配置目录后重试')
+        setCreateError(tr('插件授权保存失败，请检查配置目录后重试'))
         setPermPrompts([])
       })
       .finally(() => {
@@ -413,11 +417,13 @@ export default function App() {
 
   // 乐观更新即时生效，回包以主进程 sanitize 结果为准
   const applySettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((s) => ({ ...s, ...patch }))
+    if (!patch.language) setSettings((s) => ({ ...s, ...patch }))
     void api.setSettings(patch).then((next) => {
       setSettings(next)
       // 自定义/隐藏 agent 变更后重探列表（子菜单即时反映）
       if ('customAgents' in patch || 'hiddenAgents' in patch) refreshAgents()
+    }).catch(() => {
+      setCreateError(tr('无法保存设置，请检查配置目录权限和磁盘空间。'))
     })
     // 代码级插件事件：通告本次变更请求（同步语义，非回包确认）
     if (patch.theme) emitTmEvent('theme-changed', { theme: patch.theme })
@@ -596,8 +602,8 @@ export default function App() {
         return
       }
       if (dormantIds.current.has(id)) {
-        earlyData.current.set(id, ['\x1b[90m[休眠期间会话已退出，未保留屏幕内容]\x1b[0m\r\n'])
-      } else writeTerm(id, '\r\n\x1b[90m[会话已退出]\x1b[0m\r\n')
+        earlyData.current.set(id, ['\x1b[90m[' + tr('休眠期间会话已退出，未保留屏幕内容') + ']\x1b[0m\r\n'])
+      } else writeTerm(id, '\r\n\x1b[90m[' + tr('会话已退出') + ']\x1b[0m\r\n')
       setExited((s) => {
         const next = new Set(s)
         next.add(tabId)
@@ -767,7 +773,7 @@ export default function App() {
   }
   const mergeTab = (source: string, to: string) => {
     if (paneGeomsRef.current[source]?.length !== 1 || tabsRef.current.find((t) => t.id === source)?.pinned) {
-      setCreateError('仅可将未固定的单窗格标签合并。请先拆出分屏或取消固定。')
+      setCreateError(tr('仅可将未固定的单窗格标签合并。请先拆出分屏或取消固定。'))
       return
     }
     void transfer(activePaneOf(source), to)
@@ -1211,7 +1217,7 @@ export default function App() {
       if (!disconnected.current && resolveActiveTermId() === paste.source &&
           ids.every((id) => current.includes(id) && terms.current.has(id) && !exitedRef.current.has(tabOfPane(id) ?? id))) {
         deliver(paste.text, ids, terms.current)
-      } else setCreateError('粘贴目标已变化，已取消发送')
+      } else setCreateError(tr('粘贴目标已变化，已取消发送'))
     }
     focusActiveTerm()
   }
@@ -1238,7 +1244,7 @@ export default function App() {
     const shells = profilesRef.current.filter((p) => p.available !== false && !p.args?.length &&
       /^(bash|fish|zsh|sh|dash)$/.test(p.command?.split('/').at(-1) ?? ''))
     const shell = shells.find((p) => p.id === item.profileId) ?? shells[0]
-    if (!shell) return setCreateError('请先配置可用的本地 Shell')
+    if (!shell) return setCreateError(tr('请先配置可用的本地 Shell'))
     const tab = await newTab(shell.id, item.cwd)
     if (tab) setClosedTabs((prev) => prev.filter((t) => t !== item))
   }
@@ -1305,7 +1311,7 @@ export default function App() {
     const visible = agents.filter((a) => a.available && !hidden.has(a.id))
     const manage: MenuEntry = {
       key: 'agent-manage',
-      label: '管理 AI Agent…',
+      label: tr('管理 AI Agent…'),
       icon: <GearIcon size={15} />,
       action: () => {
         setCtxMenu(null)
@@ -1315,7 +1321,7 @@ export default function App() {
     }
     if (!visible.length) {
       return [
-        { key: 'agent-none', label: '未检测到已安装的 AI Agent CLI', disabled: true },
+        { key: 'agent-none', label: tr('未检测到已安装的 AI Agent CLI'), disabled: true },
         { key: 'sep-agent-manage', sep: true },
         manage
       ]
@@ -1588,14 +1594,12 @@ export default function App() {
             onMenuClose={focusActiveTerm}
           />
         )}
-        {notice && !choice && <div className="recovery-notice" data-recovery>
-          上次会话中断，已重连 {interruption?.attached} 个标签
-          <button onClick={() => { setNotice(false); setTool('workspaces') }}>查看恢复中心</button>
-          <button onClick={() => { setNotice(false); focusActiveTerm() }}>关闭</button>
+        {notice && !choice && <div className="recovery-notice" data-recovery>{tr('上次会话中断，已重连 ')}{interruption?.attached}{tr(' 个标签')}<button onClick={() => { setNotice(false); setTool('workspaces') }}>{tr('查看恢复中心')}</button>
+          <button onClick={() => { setNotice(false); focusActiveTerm() }}>{tr('关闭')}</button>
         </div>}
         {sshConnection && !settingsOpen && connection === 'ready' && <div className="recovery-notice" data-ssh-state>
-          SSH · {sshConnection.name} · {exited.has(activeId) ? '会话已结束' : '客户端运行中'}
-          {exited.has(activeId) && <button onClick={() => void newTab(sshConnection.id)}>在新标签重连</button>}
+          SSH · {sshConnection.name} · {exited.has(activeId) ? tr('会话已结束') : tr('客户端运行中')}
+          {exited.has(activeId) && <button onClick={() => void newTab(sshConnection.id)}>{tr('在新标签重连')}</button>}
         </div>}
         <div className="content">
           {tabs.map((t) => dormant.has(t.id) ? null : (
@@ -1625,35 +1629,28 @@ export default function App() {
             />
           ))}
           {(locked(focusedId) || paused.has(focusedId)) && <div className="reader-actions">
-            {locked(focusedId) && <button onClick={() => protect(focusedId)}>只读 · 解除</button>}
-            {paused.has(focusedId) && <button onClick={() => toggleHold(focusedId)}>已暂停跟随 · 回到底部</button>}
+            {locked(focusedId) && <button onClick={() => protect(focusedId)}>{tr('只读 · 解除')}</button>}
+            {paused.has(focusedId) && <button onClick={() => toggleHold(focusedId)}>{tr('已暂停跟随 · 回到底部')}</button>}
           </div>}
-          {direct && <button className="direct-keys" onClick={toggleDirect}>
-            快捷键透传中 · 点击退出 {combo(shortcuts, 'passthrough')}
+          {direct && <button className="direct-keys" onClick={toggleDirect}>{tr('快捷键透传中 · 点击退出 ')}{combo(shortcuts, 'passthrough')}
           </button>}
           {connection !== 'ready' && (
             <div className="connection-notice" role="status">
-              {connection === 'connecting' ? '正在重连 tmux，已暂停输入…' : <>
-                连接中断，任务可能仍在运行。已暂停输入，将自动重试。
-                <button className="perm-btn" onClick={() => { api.retryConnection(); focusActiveTerm() }}>立即重连</button>
+              {connection === 'connecting' ? tr('正在重连 tmux，已暂停输入…') : <>{tr('连接中断，任务可能仍在运行。已暂停输入，将自动重试。')}<button className="perm-btn" onClick={() => { api.retryConnection(); focusActiveTerm() }}>{tr('立即重连')}</button>
               </>}
             </div>
           )}
           {broadcastTargets > 1 && (
-            <div className="broadcast-badge" title="关闭广播：组头广播开关或组右键菜单">
-              ⩕ 广播输入中 · 本组 {broadcastTargets} 个终端同步接收
-              <button onClick={() => {
+            <div className="broadcast-badge" title={tr('关闭广播：组头广播开关或组右键菜单')}>{tr('⩕ 广播输入中 · 本组 ')}{broadcastTargets}{tr(' 个终端同步接收')}<button onClick={() => {
                 toggleGroupBroadcast(activeGid!)
                 pauseBroadcast(activeGid!)
                 focusActiveTerm()
-              }}>暂停广播</button>
+              }}>{tr('暂停广播')}</button>
             </div>
           )}
           {activeGid && activeGid === pausedGroup && !broadcastGroups.has(activeGid) && (
-            <div className="broadcast-badge">
-              广播已暂停
-              <button onClick={() => { toggleGroupBroadcast(activeGid); focusActiveTerm() }}>恢复广播</button>
-              <button onClick={() => { pauseBroadcast(''); focusActiveTerm() }}>关闭</button>
+            <div className="broadcast-badge">{tr('广播已暂停')}<button onClick={() => { toggleGroupBroadcast(activeGid); focusActiveTerm() }}>{tr('恢复广播')}</button>
+              <button onClick={() => { pauseBroadcast(''); focusActiveTerm() }}>{tr('关闭')}</button>
             </div>
           )}
           {searchOpen && (
@@ -1695,7 +1692,7 @@ export default function App() {
         {(showStatus || hostSnap.statusbar.length > 0) && (
           <footer className="statusbar">
             {showStatus && <TerminalStatus directory={updateTabDirectory} key={resolveActiveTermId()} tab={activeId} id={resolveActiveTermId()}
-              settings={settings} unavailable={connection !== 'ready' ? '连接中断' : exited.has(activeId) ? '已退出' : ''} />}
+              settings={settings} unavailable={connection !== 'ready' ? tr('连接中断') : exited.has(activeId) ? tr('已退出') : ''} />}
             {hostSnap.statusbar.map((it) => (
               <span
                 key={it.key}
@@ -1747,15 +1744,15 @@ export default function App() {
           setNaming('')
           focusActiveTerm()
         }}>
-          <div className="perm-title">分屏名称</div>
+          <div className="perm-title">{tr('分屏名称')}</div>
           <div className="utility-row">
-            <input name="caption" autoFocus maxLength={40} placeholder="留空清除" defaultValue={paneNames[naming]}
+            <input name="caption" autoFocus maxLength={40} placeholder={tr('留空清除')} defaultValue={paneNames[naming]}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return
                 if (e.key === 'Escape') { setNaming(''); focusActiveTerm() }
                 if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.form?.requestSubmit() }
               }} />
-            <button className="perm-btn">保存</button>
+            <button className="perm-btn">{tr('保存')}</button>
           </div>
         </form>
       </div>}
@@ -1814,16 +1811,16 @@ export default function App() {
         names={paste.targets.map((id) => {
           const tabId = tabOfPane(id)
           const index = tabs.findIndex((t) => t.id === tabId)
-          if (index < 0 || !tabId) return '已关闭'
+          if (index < 0 || !tabId) return tr('已关闭')
           const panes = paneGeoms[tabId] ?? []
           const number = panes.findIndex((p) => p.id === id) + 1
-          return `${index + 1}. ${tabs[index].title}` + (panes.length > 1 ? ` · 分屏 ${number}` : '')
+          return `${index + 1}. ${tabs[index].title}` + (panes.length > 1 ? tr(' · 分屏 {0}', number) : '')
         })} />}
       {choice?.type === 'tab' && (
         <SessionPrompt
           kind="tab"
           pane={!!choice.pane}
-          title={tabs.find((t) => t.id === choice.id)?.title || '终端'}
+          title={tabs.find((t) => t.id === choice.id)?.title || tr('终端')}
           onCancel={() => { setChoice(null); focusActiveTerm() }}
           onKill={() => {
             const id = choice.id
@@ -1882,7 +1879,7 @@ export default function App() {
           items={[
             {
               key: 'copy',
-              label: '复制',
+              label: tr('复制'),
               shortcut: combo(shortcuts, 'copy'),
               icon: CopyIcon,
               disabled: !ctxMenu.canCopy,
@@ -1890,23 +1887,23 @@ export default function App() {
             },
             {
               key: 'paste',
-              label: '粘贴',
+              label: tr('粘贴'),
               shortcut: combo(shortcuts, 'paste'),
               icon: PasteIcon,
               action: () => pasteClipboard()
             },
-            { key: 'reading', label: '阅读与日志', children: readingActions(ctxMenu.termId) },
+            { key: 'reading', label: tr('阅读与日志'), children: readingActions(ctxMenu.termId) },
             { key: 'sep-split', sep: true },
             {
               key: 'term-split-h',
-              label: '向右分屏',
+              label: tr('向右分屏'),
               shortcut: combo(shortcuts, 'splitH'),
               icon: SplitHIcon,
               action: () => void doSplit('h')
             },
             {
               key: 'term-split-v',
-              label: '向下分屏',
+              label: tr('向下分屏'),
               shortcut: combo(shortcuts, 'splitV'),
               icon: SplitVIcon,
               action: () => void doSplit('v')
@@ -1915,8 +1912,8 @@ export default function App() {
               key: 'term-zoom',
               // 菜单打开时按当前 zoom 态翻转文案（toggle 语义）
               label: (paneGeomsRef.current[activeRef.current] ?? []).some((p) => p.zoomed)
-                ? '退出窗格放大'
-                : '放大窗格',
+                ? tr('退出窗格放大')
+                : tr('放大窗格'),
               shortcut: combo(shortcuts, 'zoom'),
               icon: MaximizeIcon,
               // 单 pane 满铺与放大无差别，不提供动作
@@ -1925,14 +1922,14 @@ export default function App() {
             },
             {
               key: 'term-tile',
-              label: '均匀平铺分屏',
+              label: tr('均匀平铺分屏'),
               shortcut: combo(shortcuts, 'tile'),
               disabled: (paneGeomsRef.current[activeRef.current]?.length ?? 1) < 2,
               action: () => void arrange('tiled')
             },
             {
               key: 'term-close-pane',
-              label: '关闭窗格',
+              label: tr('关闭窗格'),
               shortcut: combo(shortcuts, 'close'),
               icon: XIcon,
               // 单 pane 时关闭=关标签，语义已有更明确的入口（× / 关闭标签页）
@@ -1942,7 +1939,7 @@ export default function App() {
             { key: 'sep-agents', sep: true },
             {
               key: 'agent-menu',
-              label: '启动 AI Agent',
+              label: tr('启动 AI Agent'),
               icon: BotIcon,
               children: buildAgentMenuChildren()
             }
@@ -1979,22 +1976,22 @@ export default function App() {
             }
           }),
             ...readingActions(focusedId),
-            { key: 'ssh-manager', label: 'SSH 连接管理', keywords: 'ssh remote 远程', action: () => { setSettingsSection('ssh'); setSettingsOpen(true) } },
-            { key: 'resources', label: '资源监视器', keywords: 'resources cpu memory', action: () => setTool('resources') },
-            { key: 'sleep-tabs', label: '立即休眠其他空闲标签', keywords: 'sleep idle', action: () => void sweep(true) },
-            { key: 'global-search', label: '全局搜索', keywords: 'global search', hint: combo(shortcuts, 'global'), action: () => setTool('global') },
-            { key: 'history', label: '命令历史与收藏', keywords: 'history favorites', hint: combo(shortcuts, 'history'), action: () => setTool('history') },
-            { key: 'passthrough', label: direct ? '退出当前窗格快捷键透传' : '启用当前窗格快捷键透传', keywords: 'passthrough keyboard', hint: combo(shortcuts, 'passthrough'), action: toggleDirect },
-            { key: 'tile', label: '均匀平铺分屏', keywords: 'tile', hint: combo(shortcuts, 'tile'), action: () => void arrange('tiled') },
-            { key: 'tabs', label: '搜索标签和最近关闭', keywords: 'tabs', hint: combo(shortcuts, 'tabs'), action: () => setTool('tabs') },
-            { key: 'rename-pane', label: '命名分屏', keywords: 'rename pane', action: () => setNaming(focusedId) },
-            { key: 'detach-pane', label: '拆出为新标签', keywords: 'detach', action: () => void transfer(focusedId) },
-            { key: 'merge-tab', label: '并入上一个标签', keywords: 'merge', action: mergePrevious },
-            { key: 'main-vertical', label: '分屏左主右列', keywords: 'main', action: () => void arrange('main-vertical') },
-            { key: 'main-horizontal', label: '分屏上主下排', keywords: 'main', action: () => void arrange('main-horizontal') },
-            { key: 'horizontal', label: '分屏左右均分', keywords: 'horizontal', action: () => void arrange('even-horizontal') },
-            { key: 'vertical', label: '分屏上下均分', keywords: 'vertical', action: () => void arrange('even-vertical') },
-            { key: 'workspaces', label: '保存工作区与恢复中心', keywords: 'workspace recovery', hint: combo(shortcuts, 'workspaces'), action: () => setTool('workspaces') },
+            { key: 'ssh-manager', label: tr('SSH 连接管理'), keywords: tr('ssh remote 远程'), action: () => { setSettingsSection('ssh'); setSettingsOpen(true) } },
+            { key: 'resources', label: tr('资源监视器'), keywords: 'resources cpu memory', action: () => setTool('resources') },
+            { key: 'sleep-tabs', label: tr('立即休眠其他空闲标签'), keywords: 'sleep idle', action: () => void sweep(true) },
+            { key: 'global-search', label: tr('全局搜索'), keywords: 'global search', hint: combo(shortcuts, 'global'), action: () => setTool('global') },
+            { key: 'history', label: tr('命令历史与收藏'), keywords: 'history favorites', hint: combo(shortcuts, 'history'), action: () => setTool('history') },
+            { key: 'passthrough', label: direct ? tr('退出当前窗格快捷键透传') : tr('启用当前窗格快捷键透传'), keywords: 'passthrough keyboard', hint: combo(shortcuts, 'passthrough'), action: toggleDirect },
+            { key: 'tile', label: tr('均匀平铺分屏'), keywords: 'tile', hint: combo(shortcuts, 'tile'), action: () => void arrange('tiled') },
+            { key: 'tabs', label: tr('搜索标签和最近关闭'), keywords: 'tabs', hint: combo(shortcuts, 'tabs'), action: () => setTool('tabs') },
+            { key: 'rename-pane', label: tr('命名分屏'), keywords: 'rename pane', action: () => setNaming(focusedId) },
+            { key: 'detach-pane', label: tr('拆出为新标签'), keywords: 'detach', action: () => void transfer(focusedId) },
+            { key: 'merge-tab', label: tr('并入上一个标签'), keywords: 'merge', action: mergePrevious },
+            { key: 'main-vertical', label: tr('分屏左主右列'), keywords: 'main', action: () => void arrange('main-vertical') },
+            { key: 'main-horizontal', label: tr('分屏上主下排'), keywords: 'main', action: () => void arrange('main-horizontal') },
+            { key: 'horizontal', label: tr('分屏左右均分'), keywords: 'horizontal', action: () => void arrange('even-horizontal') },
+            { key: 'vertical', label: tr('分屏上下均分'), keywords: 'vertical', action: () => void arrange('even-vertical') },
+            { key: 'workspaces', label: tr('保存工作区与恢复中心'), keywords: 'workspace recovery', hint: combo(shortcuts, 'workspaces'), action: () => setTool('workspaces') },
             ...pluginCommands, ...hostSnap.commands]}
           activeTitle={tabs.find((t) => t.id === activeId)?.title ?? ''}
           onClose={closePalette}

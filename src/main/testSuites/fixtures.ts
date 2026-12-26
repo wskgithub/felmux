@@ -297,7 +297,7 @@ export function prepareFixtures(root: string, suite: string) {
 
   const data = app.getPath('userData')
   mkdirSync(data, { recursive: true })
-  if (suite !== 'files' && suite !== 'code-plugins') {
+  if (suite !== 'files' && suite !== 'code-plugins' && suite !== 'language') {
     writeFileSync(join(data, 'plugin-state.json'), JSON.stringify({ version: 1, disabled: ['files'] }))
   }
   return {
