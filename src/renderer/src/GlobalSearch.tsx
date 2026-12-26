@@ -166,7 +166,7 @@ export function GlobalSearch({ tabs, terms, close, jump }: Props) {
             yield { ...base, ...row, text: excerpt, occurrence }
           }
           if (batch.length < 256) break
-          await new Promise((resolve) => setTimeout(resolve, 0))
+          await new Promise((resolve) => void setTimeout(resolve, 0))
         }
       }
       // 每个窗格独立分页。多读一条确认还有结果，展开时从保留的游标继续。

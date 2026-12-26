@@ -11,7 +11,7 @@ for n in "$@"; do
   [[ $n =~ ^[1-9][0-9]{0,2}$ && $n -ge 3 && $n -le 100 ]]
   log="$root/$n.log"
   node_modules/electron/dist/electron "${TM_ENTRY:-out/main/index.js}" --no-sandbox \
-    --e2e-tabs="$((n - 1))" --stress-output --soak-seconds="${TM_SOAK_SECONDS:-0}" --e2e-quit --use-angle=swiftshader --enable-unsafe-swiftshader > "$log" 2>&1 &
+    --e2e-tabs="$((n - 1))" --e2e-settings --e2e-tab-menu --stress-output --soak-seconds="${TM_SOAK_SECONDS:-0}" --e2e-quit --use-angle=swiftshader --enable-unsafe-swiftshader > "$log" 2>&1 &
   pid=$!
   for ((i=0; i<1800; i++)); do
     kill -0 "$pid" 2>/dev/null || break
@@ -28,5 +28,5 @@ for n in "$@"; do
     sleep .1
   done
   wait "$pid" || { tail -14 "$log"; exit 1; }
-  grep -E '^E2E_(RESULT|STRESS|SOAK)' "$log"
+  grep -E '^E2E_(RESULT|STRESS|SOAK|TAB_MENU)' "$log"
 done

@@ -10,7 +10,8 @@
 <!-- Check what you ran; the full matrix for risky areas is in CONTRIBUTING.md.
      勾选实际跑过的项；高风险改动的完整验证矩阵见 CONTRIBUTING.md。 -->
 
-- [ ] `npm run typecheck` — 0 errors / 0 错误
+- [ ] `npm run check` — types, lint, formatting, tests and docs / 类型、静态检查、格式、测试与文档
+- [ ] `npm run audit:deps` — full dependency tree / 完整依赖树
 - [ ] `npm run smoke` — SMOKE_OK
 - [ ] New/changed behavior covered by an e2e suite（suite name / 套件名）: `--e2e-…`
 - [ ] Regression suites for touched areas（改动面回归）: `--e2e-…`

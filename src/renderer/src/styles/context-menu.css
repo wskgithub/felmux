@@ -1,0 +1,118 @@
+/* ── 终端右键菜单：渲染层自绘（原生 Menu 无法定制外观），portal 到 body 跟随光标 ── */
+.ctx-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 208px;
+  padding: 5px;
+  background: var(--menu-bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(18px);
+  animation: pop-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+/* 键盘导航的高亮与鼠标悬停共用同一态（.active 由 onMouseEnter/方向键驱动） */
+.ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text);
+  transition: background 0.08s ease;
+}
+
+.ctx-item.active {
+  background: var(--hover-wash);
+  color: var(--text-bright);
+}
+
+.ctx-item.disabled,
+.ctx-item.disabled.active {
+  opacity: 0.38;
+  cursor: default;
+  background: none;
+  color: var(--text);
+}
+
+.ctx-icon {
+  display: flex;
+  opacity: 0.78;
+}
+
+.ctx-item.active .ctx-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.ctx-label {
+  flex: 1;
+}
+
+/* 快捷键提示：小号弱化，让菜单自带可发现性 */
+.ctx-kbd {
+  font-size: 11px;
+  color: var(--kbd);
+  letter-spacing: 0.3px;
+}
+
+.ctx-item.active .ctx-kbd {
+  color: var(--kbd-strong);
+}
+
+/* 右键菜单分隔线（与 .menu-sep 同语言：负 margin 抵消面板 padding 让线贯穿整行） */
+.ctx-sep {
+  height: 1px;
+  margin: 4px -5px;
+  background: var(--hairline);
+}
+
+/* 父项的子菜单指示箭头（▸：下折箭头旋转 -90°；与 .ctx-kbd 同位互斥展示） */
+.ctx-sub-arrow {
+  display: flex;
+  opacity: 0.6;
+}
+
+.ctx-item.active .ctx-sub-arrow {
+  opacity: 0.9;
+  color: var(--accent);
+}
+
+.ctx-sub-chevron {
+  transform: rotate(-90deg);
+}
+
+/* 子菜单浮层：复用 .ctx-menu 视觉，仅收窄最小宽并压过主菜单一层 */
+.ctx-submenu {
+  min-width: 172px;
+  z-index: 101;
+}
+
+/* agent 条目首字母圆标（monogram）：不引入品牌资产的轻量图标 */
+.ctx-mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  background: var(--surface);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.tab input {
+  background: var(--bg-inset);
+  color: var(--text-bright);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 1px 4px;
+  /* 占满标题所在空间（重命名时标签宽度不跳动）；压缩时允许收缩 */
+  flex: 1;
+  min-width: 0;
+}

@@ -1,0 +1,437 @@
+/* ── 设置页：覆盖内容区（标签栏仍可用）；左导航 + 右内容，内容按「分组卡片」
+   组织，每行 = 左列名称/说明 + 右列控件的两栏栅格（列宽用固定值钉死，
+   行与补充说明行的两栏严格对齐） ── */
+.settings {
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: var(--bg);
+  outline: none;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.settings-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-bright);
+}
+
+.settings-close {
+  background: none;
+  border: none;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.settings-close:hover {
+  opacity: 1;
+  background: var(--surface);
+}
+
+.settings-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-nav {
+  flex: none;
+  width: 192px;
+  padding: 12px 10px;
+  background: var(--bg-deep);
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  opacity: 0.72;
+  cursor: pointer;
+  color: var(--text);
+  transition:
+    background 0.1s ease,
+    opacity 0.1s ease;
+}
+
+.settings-nav-item:hover {
+  opacity: 1;
+  background: var(--hover-wash);
+}
+
+/* 选中态与命令面板选中项同一强调语言：surface 底 + accent 左边条 */
+.settings-nav-item.active {
+  background: var(--surface);
+  color: var(--text-bright);
+  opacity: 1;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.nav-icon {
+  display: flex;
+  opacity: 0.8;
+}
+
+.settings-nav-item.active .nav-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.settings-panel {
+  flex: 1;
+  min-width: 0;
+  padding: 22px 26px 30px;
+  overflow: auto;
+}
+
+.settings-panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.settings-panel::-webkit-scrollbar-thumb {
+  background: var(--thumb);
+  border-radius: 4px;
+}
+
+.settings-panel::-webkit-scrollbar-thumb:hover {
+  background: var(--thumb-hover);
+}
+
+.settings-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 内容限宽：超宽窗口下两栏栅格仍保持可读的行文长度 */
+.settings-content {
+  max-width: 780px;
+}
+
+/* 分组卡片：每节一个面板级卡片，标题带 accent 短竖条（与导航/面板的强调语言同源） */
+.settings-group {
+  padding: 4px 18px 12px;
+  margin-bottom: 18px;
+  background: color-mix(in srgb, var(--bg-deep) 55%, var(--bg));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.settings-group-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 0 6px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-bright);
+}
+
+.settings-group-title::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  column-gap: 28px;
+  align-items: center;
+  padding: 10px 0;
+}
+
+.settings-name {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.settings-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  opacity: 0.55;
+}
+
+.settings-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 补充说明：与控件列对齐（同栅格、内容落在第二列） */
+.settings-note {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  column-gap: 28px;
+  padding: 0 0 10px;
+}
+
+.settings-note > span {
+  grid-column: 2;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  opacity: 0.5;
+}
+
+/* ── 通用控件语言（设置页全境统一）── */
+
+/* 下拉：自绘箭头（appearance:none + --chevron 主题令牌），输入面统一 bg-inset */
+.settings-select {
+  box-sizing: border-box;
+  width: min(100%, 380px);
+  appearance: none;
+  background: var(--bg-inset) var(--chevron) no-repeat right 10px center;
+  color: var(--text);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 7px 30px 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.12s ease;
+}
+
+.settings-select:hover {
+  border-color: var(--thumb-hover);
+}
+
+/* 输入/下拉统一焦点态：accent 描边 + 焦点环（ring 随主题派生） */
+.settings-select:focus,
+.agent-custom-row input:focus,
+.term-search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+/* 开关（switch）：原生 checkbox 承载语义/键盘/e2e 契约（data-setting、click、
+   focus 均落在 input 上），视觉换成滑块——零尺寸但不 display:none，
+   保证可聚焦与程序化点击 */
+.settings-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  position: relative;
+}
+
+.settings-checkbox input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  border: 1px solid var(--hairline);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text);
+  opacity: 0.7;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease,
+    background 0.15s ease;
+}
+
+.settings-checkbox input:checked + .switch {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.settings-checkbox input:checked + .switch::before {
+  transform: translateX(15px);
+  background: var(--bg);
+  opacity: 1;
+}
+
+.settings-checkbox input:focus-visible + .switch {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.settings-checkbox input:disabled + .switch {
+  opacity: 0.45;
+}
+
+/* 步进器：按钮走统一中性按钮语言，中间数值是输入面（bg-inset） */
+.stepper {
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+}
+
+.stepper button {
+  width: 32px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--hairline);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.stepper button:first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+
+.stepper button:last-child {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.stepper button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.stepper button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+  z-index: 1;
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stepper input {
+  width: 60px;
+  text-align: center;
+  background: var(--bg-inset);
+  color: var(--text-bright);
+  border: 1px solid var(--hairline);
+  border-left: none;
+  border-right: none;
+  font-size: 13px;
+  outline: none;
+}
+
+.stepper input:focus {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ── 设置页 · AI Agent ── */
+/* 内置 agent 行右侧的检测状态（路径截断省略，title 由文本本身可见） */
+.agent-status {
+  font-size: 12px;
+  opacity: 0.55;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 自定义 agent 编辑行：名称 + 命令（含参数） + 删除；输入走统一控件语言 */
+.agent-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.agent-custom-row input {
+  background: var(--bg-inset);
+  color: var(--text-bright);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+
+.agent-custom-row input::placeholder {
+  color: var(--text);
+  opacity: 0.45;
+}
+
+.agent-name-input {
+  width: 140px;
+  flex: none;
+}
+
+.agent-cmd-input {
+  flex: 1;
+  min-width: 200px;
+}
+
+/* 添加按钮行：与设置行同两栏栅格（按钮落在控件列，与上方自定义行对齐） */
+.agent-add-row {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  column-gap: 28px;
+  padding: 0 0 10px;
+}
+
+.agent-add-row > * {
+  grid-column: 2;
+}
+
+.preview-row {
+  align-items: start;
+}
+
+.preview-row .settings-name {
+  padding-top: 8px;
+}
+
+/* 字体预览：输入面语言的展示态（bg-inset + hairline），等宽字形由 inline 样式给 */
+.preview {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-inset);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow: hidden;
+  max-height: 200px;
+  color: var(--text-bright);
+}

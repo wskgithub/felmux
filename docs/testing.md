@@ -2,6 +2,13 @@
 
 [Home](../README.md) · [简体中文](testing.zh-CN.md)
 
+## Local checks
+
+Run `npm run check` without a display. The standalone `npm run test:unit`
+suite exercises fragmented CSI and OSC sequences, keyboard modes and pane
+isolation. The core tests also cover tmux device responses. `npm run audit:deps`
+includes development and packaging dependencies.
+
 ## E2E tests
 
 Run `npm run build` first. Smoke and E2E runs isolate `HOME`, app configuration

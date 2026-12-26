@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-rc.3",
   "description": "Linux 终端工作区，支持 tmux 会话保持、分屏、SSH 和 AI 命令行工具",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -20,6 +20,11 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc -b",
     "docs:check": "node ci/check-docs.mjs",
+    "lint": "eslint --max-warnings 0 src ci electron.vite.config.ts eslint.config.mjs",
+    "format:check": "prettier --check eslint.config.mjs ci/*.mjs ci/*.test.ts src/main/testRunner.ts src/main/pluginProtocol.ts src/main/terminalModes.ts src/main/testSuites src/renderer/src/useAutoSnapshot.ts src/renderer/src/useTerminalReading.ts",
+    "test:unit": "esbuild ci/terminal-modes.test.ts --bundle --platform=node --outfile=node_modules/.tmp/terminal-modes.cjs && node node_modules/.tmp/terminal-modes.cjs",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit && npm run test:core && npm run docs:check",
+    "audit:deps": "npm audit --audit-level=high",
     "test:core": "esbuild ci/core-tests.ts --bundle --platform=node --define:window=globalThis --outfile=node_modules/.tmp/term-core.cjs && node node_modules/.tmp/term-core.cjs",
     "rebuild": "electron-rebuild",
     "postinstall": "electron-rebuild",
@@ -120,12 +125,25 @@
     "@types/node": "^22.10.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@typescript-eslint/parser": "^8.77.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "^44.4.1",
-    "electron-builder": "^26.15.3",
+    "electron": "^44.13.3",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "esbuild": "^0.25.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
     "typescript": "^5.6.3",
-    "vite": "^7.3.6"
+    "vite": "^7.3.8"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "overrides": {
+    "tar": "^8.2.1",
+    "@electron/universal": "^3.0.6",
+    "minimatch@10": "^11.0.27",
+    "semver@~7.7.3": "^7.8.6"
   }
 }

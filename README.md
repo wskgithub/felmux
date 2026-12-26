@@ -57,7 +57,7 @@ Review plugin permissions and redact terminal contents before sharing diagnostic
 
 ## Build and contribute
 
-On Linux with Node.js 22, npm and tmux installed, run the following in a checkout.
+On Linux with Node.js 22.13+, npm and tmux installed, run the following in a checkout.
 
 ```sh
 npm ci

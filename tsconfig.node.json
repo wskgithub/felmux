@@ -8,11 +8,12 @@
     "moduleResolution": "bundler",
     "types": ["node"],
     "strict": true,
+    "noUnusedLocals": true,
     "noEmit": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "moduleDetection": "force"
   },
-  "include": ["electron.vite.config.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts"]
+  "include": ["electron.vite.config.ts", "ci/*.test.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts"]
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ResourceRow } from '../../shared/types'
 import { api, type TermInfo } from './api'
 
@@ -66,7 +66,7 @@ export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, w
       return prev.size === next.size ? prev : next
     })
   }, [tabs, active, wake])
-  const sweep = async (immediate = false) => {
+  const sweep = useCallback(async (immediate = false) => {
     const index = await api.paneIndex(true).catch(() => [])
     const { tabs, active, protectedIds, wake } = latest.current
     if (wake) return
@@ -77,11 +77,11 @@ export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, w
         (immediate || Date.now() - (seen.current.get(t.id) ?? Date.now()) >= minutes * 60000)
     })
     if (eligible.length) setAsleep((prev) => new Set([...prev, ...eligible.map((t) => t.id)]))
-  }
+  }, [minutes])
   useEffect(() => {
     if (!minutes) { setAsleep(new Set()); return }
     const timer = setInterval(() => void sweep(), 15000)
     return () => clearInterval(timer)
-  }, [minutes])
+  }, [minutes, sweep])
   return { asleep, sweep }
 }

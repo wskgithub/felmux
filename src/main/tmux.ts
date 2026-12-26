@@ -1,5 +1,6 @@
 import { replayScreen } from './replayScreen'
-import { KeyModes, setKeyMode } from '../shared/keyModes'
+import { KeyModes } from '../shared/keyModes'
+import { readModes, PERSISTED, ALTERNATE, PASTE } from './terminalModes'
 import { resourceSnapshot } from './resources'
 import { interactiveProfile } from './shellMarkers'
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process'
@@ -102,7 +103,7 @@ const PANE_SYNC_DEBOUNCE_MS = 150
 // "%output " 的字节前缀（onData 里做字节级行分发用）
 const OUT_PREFIX = Buffer.from('%output ')
 
-const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+const delay = (ms: number) => new Promise<void>((r) => void setTimeout(r, ms))
 
 // 「空闲 shell」的 pane_current_command 取值集：tmux 报告 pane 前台进程名，
 // shell 本体在提示符待命时就是这些名字（login/参数形态不出现，comm 名恒裸）。
@@ -680,7 +681,7 @@ export class TmuxBackend {
       )
       const fields = (state.at(-1) ?? '').split(' ')
       const alt = fields[6]
-      const mask = ((this.modes.get(id) ?? Number(fields[13])) & 3) | (alt === '1' ? 4 : 0)
+      const mask = ((this.modes.get(id) ?? Number(fields[13])) & PERSISTED) | (alt === '1' ? ALTERNATE : 0)
       this.modes.set(id, mask)
       const capture = `capture-pane -p -e -t ${rec.pane}`
       const [lines, saved] = await Promise.all([
@@ -817,39 +818,23 @@ export class TmuxBackend {
 
   // tmux 3.2a 的 capture-pane 以及 format 均不提供这两个模式，记在私有 pane 上。
   private trackModes(id: string, pane: string, payload: Buffer): void {
-    const data = (this.modeTail.get(id) ?? '') + payload.toString('latin1')
-    const tail = data.match(/\x1b(?:\[(?:[?<>=][\d;]{0,64})?|\][^\x00-\x1f]{0,128}\x1b?)?$/)?.[0]
+    const previous = this.modes.get(id) ?? 0
+    const { mask, tail, keys, keysChanged, editor } = readModes(
+      { mask: previous, tail: this.modeTail.get(id), keys: this.keys.get(pane) },
+      payload,
+      (event, code) => this.trackCommand(id, event, code)
+    )
     if (tail) this.modeTail.set(id, tail)
     else this.modeTail.delete(id)
-    const previous = this.modes.get(id) ?? 0
-    let mask = previous
-    let changed = false
-    for (const m of data.matchAll(/\x1b(?:c|\[\?([\d;]{1,64})([hl])|\]133;([CD])(?:;([^\x00-\x1f]{0,120}))?(?:\x07|\x1b\\)|\[([<>=])(\d{0,8})(?:;(\d{1,3}))?u)/g)) {
-      if (m[5]) {
-        const keys = this.keys.get(pane) ?? new KeyModes()
-        setKeyMode(mask & 4 ? keys.alternate : keys.normal, m[5], Number(m[6]), Number(m[7]))
-        this.keys.set(pane, keys)
-        changed = true
-        continue
-      }
-      if (m[3]) {
-        if (!(mask & 4)) this.trackCommand(id, m[3], m[4]?.split(';')[0])
-        continue
-      }
-      if (!m[1]) {
-        mask = 0
-        changed = this.keys.delete(pane) || changed
-      }
-      else for (const mode of m[1].split(';')) {
-        if (mode === '2004' && m[2] === 'h' && !(mask & 4)) this.editors.add(id)
-        const bit = mode === '2004' ? 1 : mode === '1004' ? 2 : ['47', '1047', '1049'].includes(mode) ? 4 : 0
-        mask = m[2] === 'h' ? mask | bit : mask & ~bit
-      }
+    if (editor) this.editors.add(id)
+    if (keysChanged) {
+      if (keys) this.keys.set(pane, keys)
+      else this.keys.delete(pane)
+      this.fire(`set-option -p -t ${pane} @tmgr_keys ${keys?.encode() ?? '0:0'}`)
     }
-    if (changed) this.fire(`set-option -p -t ${pane} @tmgr_keys ${this.keys.get(pane)?.encode() ?? '0:0'}`)
-    if (mask !== previous) {
-      this.modes.set(id, mask)
-      if ((mask & 3) !== (previous & 3)) this.fire(`set-option -p -t ${pane} @tmgr_modes ${mask & 3}`)
+    if (mask !== previous) this.modes.set(id, mask)
+    if ((mask & PERSISTED) !== (previous & PERSISTED)) {
+      this.fire(`set-option -p -t ${pane} @tmgr_modes ${mask & PERSISTED}`)
     }
   }
 
@@ -1226,7 +1211,7 @@ export class TmuxBackend {
       if (!rec.profileId && m[8]) rec.profileId = Buffer.from(m[8], 'base64url').toString().slice(0, 256)
       if (rec.caption === undefined && m[9]) rec.caption = Buffer.from(m[9], 'base64url').toString().slice(0, 40)
       if (!this.keys.has(pane) && m[10]) this.keys.set(pane, new KeyModes(m[10]))
-      if (!this.modes.has(id) && m[11]) this.modes.set(id, Number(m[11]) & 3)
+      if (!this.modes.has(id) && m[11]) this.modes.set(id, Number(m[11]) & PERSISTED)
       geoms.push({
         id, profileId: rec.profileId, readOnly: rec.readOnly, caption: rec.caption,
         x: Number(m[2]),
@@ -1712,7 +1697,7 @@ export class TmuxBackend {
   private foregroundBusy(id: string, command: string) {
     const mode = this.modes.get(id) ?? 0
     return !IDLE_SHELL_CMDS.has(command) || !!this.tasks.get(id)?.started ||
-      !!(mode & 4) || (this.editors.has(id) && !(mode & 1) && !this.tasks.has(id))
+      !!(mode & ALTERNATE) || (this.editors.has(id) && !(mode & PASTE) && !this.tasks.has(id))
   }
 
   // 与关闭保护分开。后台作业不占据命令行，但关闭窗口会终止它们。
@@ -1722,7 +1707,7 @@ export class TmuxBackend {
     const rows = await this.send(`display-message -p -t ${rec.pane} '#{pane_dead} #{pane_in_mode} #{alternate_on} #{pane_current_command}'`).catch(() => [])
     const command = rows[0]?.match(/^0 0 0 (\S+)$/)?.[1]
     return !!command && !this.disconnected && rec === this.paneRecords.get(id) &&
-      !this.foregroundBusy(id, command) && (!!((this.modes.get(id) ?? 0) & 1) || this.tasks.has(id))
+      !this.foregroundBusy(id, command) && (!!((this.modes.get(id) ?? 0) & PASTE) || this.tasks.has(id))
   }
 
   private async windowBusy(win: string, single = false): Promise<boolean> {

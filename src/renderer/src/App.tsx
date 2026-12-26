@@ -1,7 +1,9 @@
-import { lastOutput, transcript, holdPosition } from './transcript'
+import { transcript } from './transcript'
+import { useAutoSnapshot } from './useAutoSnapshot'
+import { useTerminalReading } from './useTerminalReading'
 import { Resources, useIdleTabs } from './Resources'
 import { GlobalSearch, highlightHit, type Hit } from './GlobalSearch'
-import { capture, clearSnapshots, rotateSnapshot, saveSnapshot, type Workspace, type WindowState } from './workspaceData'
+import { capture, type Workspace, type WindowState } from './workspaceData'
 import { Workspaces } from './Workspaces'
 import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from './TaskStatus'
 import { PastePrompt, deliver, type Paste } from './PastePrompt'
@@ -12,7 +14,7 @@ import { enableHistory } from './history'
 import { TerminalStatus } from './TerminalStatus'
 import { combo } from '../../shared/shortcuts'
 import { activePane, inputTargets } from './panes'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import type { SearchAddon } from '@xterm/addon-search'
 import {
@@ -127,9 +129,10 @@ export default function App() {
   >(null)
   const choiceRef = useRef(choice)
   choiceRef.current = choice
+  const settingsReady = settings !== DEFAULT_SETTINGS
   useEffect(() => {
-    if (settings !== DEFAULT_SETTINGS) enableHistory(settings.commandHistory, settings.historyDays, settings.historyExclusions)
-  }, [settings.commandHistory, settings.historyDays, settings.historyExclusions, settings === DEFAULT_SETTINGS])
+    if (settingsReady) enableHistory(settings.commandHistory, settings.historyDays, settings.historyExclusions)
+  }, [settings.commandHistory, settings.historyDays, settings.historyExclusions, settingsReady])
   // 每个 xterm 占一个 WebGL 上下文。按窗格计数，优先焦点、同屏和最近使用的窗格。
   const recent = useRef<string[]>([])
   const recentPanes = useMemo(() => {
@@ -212,9 +215,9 @@ export default function App() {
   // AI Agent 列表（右键「启动 AI Agent」子菜单数据源）：挂载/窗口聚焦/设置
   // 变更/右键时后台重探，不阻塞菜单渲染（下次打开即吸收新装条目）
   const [agents, setAgents] = useState<AgentEntry[]>([])
-  const refreshAgents = () => {
+  const refreshAgents = useCallback(() => {
     void api.listAgents().then(setAgents)
-  }
+  }, [])
   // 「管理 AI Agent…」入口带出的设置页定位区块（打开时消费；关闭即清回默认）
   const [settingsSection, setSettingsSection] = useState<'agents' | 'ssh' | null>(null)
   // 新建终端失败提示（tmux 死了/profile 失效等），下次成功即清除
@@ -240,6 +243,9 @@ export default function App() {
   pluginPanelOpenRef.current = pluginPanelOpen
   // 用户手动重命名后，shell 上报的标题不再覆盖
   const [tabDirectories, setTabDirectories] = useState<Record<string, string>>({})
+  const updateTabDirectory = useCallback((id: string, cwd: string) => {
+    setTabDirectories((prev) => prev[id] === cwd ? prev : { ...prev, [id]: cwd })
+  }, [])
   const [paneNames, setPaneNames] = useState<Record<string, string>>({})
   const [naming, setNaming] = useState('')
   const [closedTabs, setClosedTabs] = useState<ClosedTab[]>([])
@@ -253,30 +259,7 @@ export default function App() {
   const currentWindow = useRef<WindowState>()
   currentWindow.current = { tabs, active: activeId, groups, renamed: renamed.current, settings, names: paneNames }
   const [closedLayout, setClosedLayout] = useState<Workspace>()
-  useEffect(() => {
-    if (settings === DEFAULT_SETTINGS) return
-    try {
-      if (!settings.autoWorkspace) { clearSnapshots(); return }
-      rotateSnapshot(settings.snapshotCount)
-    } catch { setCreateError('自动快照存储不可用'); return }
-    let stopped = false
-    let saving = false
-    const snapshot = async () => {
-      const state = currentWindow.current
-      if (!state?.tabs.length || disconnected.current || saving) return
-      saving = true
-      try {
-        const entry = await capture(state, new Date().toLocaleString())
-        if (!stopped && !disconnected.current && currentWindow.current?.tabs.length === state.tabs.length &&
-          state.tabs.every((tab, i) => tab.id === currentWindow.current?.tabs[i]?.id)) saveSnapshot(entry, settings.snapshotCount)
-      } catch (err) {
-        if (!stopped && !disconnected.current) setCreateError('自动快照未保存 · ' + String(err))
-      } finally { saving = false }
-    }
-    const first = setTimeout(snapshot, 2500)
-    const timer = setInterval(snapshot, 60000)
-    return () => { stopped = true; clearTimeout(first); clearInterval(timer) }
-  }, [settings.autoWorkspace, settings.snapshotCount, settings === DEFAULT_SETTINGS])
+  useAutoSnapshot(currentWindow, disconnected, settings, setCreateError)
   // 单点分发：所有终端实例注册在这里，一个 onData 订阅服务全部标签
   const terms = useRef(new Map<string, Terminal>())
   useEffect(() => {
@@ -327,9 +310,9 @@ export default function App() {
     return owners
   }, [paneGeoms])
   const tabOfPane = (id: string) => paneOwners.current.get(id) ?? tabsRef.current.find((t) => t.id === id)?.id
-  const activePaneOf = (tabId: string) =>
-    activePane(tabId, paneGeomsRef.current[tabId], activePanesRef.current[tabId])
-  const resolveActiveTermId = (): string => activePaneOf(activeRef.current)
+  const activePaneOf = useCallback((tabId: string) =>
+    activePane(tabId, paneGeomsRef.current[tabId], activePanesRef.current[tabId]), [])
+  const resolveActiveTermId = useCallback(() => activePaneOf(activeRef.current), [activePaneOf])
   const groupsRef = useRef<TabGroup[]>([])
   groupsRef.current = groups
   const pluginInfosRef = useRef<PluginInfo[]>([])
@@ -403,7 +386,7 @@ export default function App() {
     if (!document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) terms.current.get(activePaneOf(activeId))?.focus()
     // 代码级插件事件：首启激活也发（语义上「当前标签」确实激活了）
     emitTmEvent('tab-activated', { id: activeId })
-  }, [activeId])
+  }, [activeId, activePaneOf])
 
   // pane 间焦点迁移（点击 pane / Ctrl+Alt+方向导航 / 新 pane 分屏后）：tab 不变、
   // 上面 [activeId] 的 effect 不会重跑，这里单独聚焦。新分屏的 pane 此刻可能
@@ -427,6 +410,32 @@ export default function App() {
     const timer = setTimeout(syncSession, 300)
     return () => clearTimeout(timer)
   }, [tabs, groups, activeId])
+
+  // 乐观更新即时生效，回包以主进程 sanitize 结果为准
+  const applySettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((s) => ({ ...s, ...patch }))
+    void api.setSettings(patch).then((next) => {
+      setSettings(next)
+      // 自定义/隐藏 agent 变更后重探列表（子菜单即时反映）
+      if ('customAgents' in patch || 'hiddenAgents' in patch) refreshAgents()
+    })
+    // 代码级插件事件：通告本次变更请求（同步语义，非回包确认）
+    if (patch.theme) emitTmEvent('theme-changed', { theme: patch.theme })
+  }, [refreshAgents])
+
+  const activateTab = useCallback((id: string) => {
+    if (id === activeRef.current) terms.current.get(activePaneOf(id))?.focus()
+    setActiveId(id)
+    setSettingsOpen(false)
+    const gid = tabsRef.current.find((t) => t.id === id)?.groupId
+    if (gid) {
+      setGroups((gs) => gs.map((g) => (g.id === gid && g.collapsed ? { ...g, collapsed: false } : g)))
+    }
+  }, [activePaneOf])
+
+  const focusActiveTerm = useCallback(() => {
+    terms.current.get(resolveActiveTermId())?.focus()
+  }, [resolveActiveTermId])
 
   useEffect(() => {
     let alive = true
@@ -606,7 +615,7 @@ export default function App() {
       offQuit()
       window.removeEventListener('focus', refreshAgents)
     }
-  }, [])
+  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, refreshAgents])
 
   const newTab = async (profileId?: string, cwd?: string): Promise<TermInfo | undefined> => {
     if (disconnected.current) return
@@ -840,7 +849,6 @@ export default function App() {
   // 命令面板的 profile 命令与 ＋ 菜单同源：面板打开瞬间同步刷新一次
   useEffect(() => {
     if (paletteOpen) refreshProfiles()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paletteOpen])
 
   // 设置页打开时重扫配色与插件：运行中新增/编辑的 themes/*.json、增删插件
@@ -850,7 +858,6 @@ export default function App() {
       void api.listThemes().then(setThemeList)
       refreshProfiles()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsOpen])
 
   // 给 TabBar 的默认终端：设置了且本机可用才生效，否则视为未设置（+ 打开菜单）；
@@ -860,18 +867,6 @@ export default function App() {
     allProfiles.some((p) => p.id === settings.defaultProfileId && p.available !== false)
       ? settings.defaultProfileId
       : ''
-
-  // 乐观更新即时生效，回包以主进程 sanitize 结果为准
-  const applySettings = (patch: Partial<AppSettings>) => {
-    setSettings((s) => ({ ...s, ...patch }))
-    void api.setSettings(patch).then((next) => {
-      setSettings(next)
-      // 自定义/隐藏 agent 变更后重探列表（子菜单即时反映）
-      if ('customAgents' in patch || 'hiddenAgents' in patch) refreshAgents()
-    })
-    // 代码级插件事件：通告本次变更请求（同步语义，非回包确认）
-    if (patch.theme) emitTmEvent('theme-changed', { theme: patch.theme })
-  }
 
   // 声明式插件的面板命令段：动作词汇在此映射到 App 既有回调——launch 走
   // newTab（term:create 主进程侧按 id 解析插件 profile）、open-settings/
@@ -1248,16 +1243,6 @@ export default function App() {
     if (tab) setClosedTabs((prev) => prev.filter((t) => t !== item))
   }
 
-  const activateTab = (id: string) => {
-    if (id === activeRef.current) terms.current.get(activePaneOf(id))?.focus()
-    setActiveId(id)
-    setSettingsOpen(false)
-    const gid = tabsRef.current.find((t) => t.id === id)?.groupId
-    if (gid) {
-      setGroups((gs) => gs.map((g) => (g.id === gid && g.collapsed ? { ...g, collapsed: false } : g)))
-    }
-  }
-
   const registerTerminal = (id: string, t: Terminal | null) => {
     if (t) {
       t.unicode.activeVersion = settingsRef.current.graphemes ? '15-graphemes' : '11'
@@ -1290,8 +1275,7 @@ export default function App() {
         })
     } else {
       if (dormantIds.current.has(id)) api.snooze(id)
-      holds.current.get(id)?.()
-      if (holds.current.delete(id)) setPaused(new Set(holds.current.keys()))
+      releaseHold(id)
       detachStatus(id)
       terms.current.delete(id)
       replaying.current.delete(id)
@@ -1311,10 +1295,6 @@ export default function App() {
     })
     // 后台重探不阻塞菜单：本次用缓存渲染，下次打开即吸收新装条目
     refreshAgents()
-  }
-
-  const focusActiveTerm = () => {
-    terms.current.get(resolveActiveTermId())?.focus()
   }
 
   // 「启动 AI Agent」子菜单条目：可见（未隐藏且已安装）agent + 内置/自定义分隔 +
@@ -1357,45 +1337,9 @@ export default function App() {
     return out
   }
 
-  const holds = useRef(new Map<string, () => void>())
-  const follow = (id: string) => {
-    holds.current.get(id)?.()
-    holds.current.delete(id)
-    setPaused(new Set(holds.current.keys()))
-    terms.current.get(id)?.scrollToBottom()
-  }
-  const toggleHold = (id: string) => {
-    const t = terms.current.get(id)
-    if (holds.current.has(id)) follow(id)
-    else if (t && t.buffer.active.type === 'normal') {
-      holds.current.set(id, holdPosition(t))
-      setPaused(new Set(holds.current.keys()))
-    } else setCreateError('仅普通屏幕可以暂停跟随')
-    focusActiveTerm()
-  }
-  const protect = (id: string) => {
-    void api.protectPane(id, !locked(id)).catch((e) => setCreateError(String(e)))
-    focusActiveTerm()
-  }
-  const copyOrExport = async (id: string, save: boolean) => {
-    const t = terms.current.get(id)
-    if (!t) return
-    try {
-      const text = save ? transcript(t) : lastOutput(t)
-      if (!text) throw Error('没有可用的输出')
-      if (save) await api.saveText('log', text + '\n')
-      else api.writeClipboard(text)
-      setCreateError('')
-    } catch (e) { setCreateError(String(e)) }
-    focusActiveTerm()
-  }
-  const readingActions = (id: string) => [
-    { key: 'read-only', label: locked(id) ? '关闭窗格只读' : '开启窗格只读', keywords: 'readonly lock', action: () => protect(id) },
-    { key: 'hold-output', label: paused.has(id) ? '继续跟随输出' : '暂停跟随输出', keywords: 'pause follow', action: () => toggleHold(id) },
-    { key: 'copy-output', label: '复制上一条命令输出', keywords: 'copy output', action: () => void copyOrExport(id, false) },
-    { key: 'save-log', label: '导出当前缓冲区日志…', keywords: 'export log', action: () => void copyOrExport(id, true) },
-    { key: 'undo-layout', label: '撤销上次布局调整', keywords: 'undo layout', action: () => void arrange('undo') }
-  ]
+  const { releaseHold, follow, toggleHold, protect, readingActions } = useTerminalReading({
+    terms, paused, setPaused, locked, setCreateError, focusActiveTerm, arrange
+  })
   useEffect(() => {
     let size = 0
     let timer: ReturnType<typeof setTimeout>
@@ -1409,7 +1353,7 @@ export default function App() {
     }
     window.addEventListener('wheel', wheel, { passive: false, capture: true })
     return () => { clearTimeout(timer); window.removeEventListener('wheel', wheel, true) }
-  }, [])
+  }, [applySettings])
 
   const copySelection = () => {
     const t = terms.current.get(resolveActiveTermId())
@@ -1443,7 +1387,6 @@ export default function App() {
   // 不可靠，且两者打开时焦点应归各自输入框，不收起会互相纠缠
   useEffect(() => {
     if ((settingsOpen || paletteOpen) && searchOpenRef.current) setSearchOpen(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsOpen, paletteOpen])
 
   const profile = paneGeoms[activeId]?.find((p) => p.id === resolveActiveTermId())?.profileId ?? tabs.find((t) => t.id === activeId)?.profileId ?? ''
@@ -1751,8 +1694,7 @@ export default function App() {
         {/* 内建状态和插件贡献项可独立显示。 */}
         {(showStatus || hostSnap.statusbar.length > 0) && (
           <footer className="statusbar">
-            {showStatus && <TerminalStatus directory={(id, cwd) => setTabDirectories((prev) =>
-              prev[id] === cwd ? prev : { ...prev, [id]: cwd })} key={resolveActiveTermId()} tab={activeId} id={resolveActiveTermId()}
+            {showStatus && <TerminalStatus directory={updateTabDirectory} key={resolveActiveTermId()} tab={activeId} id={resolveActiveTermId()}
               settings={settings} unavailable={connection !== 'ready' ? '连接中断' : exited.has(activeId) ? '已退出' : ''} />}
             {hostSnap.statusbar.map((it) => (
               <span

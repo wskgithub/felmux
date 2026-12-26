@@ -2,6 +2,11 @@
 
 [首页](../README.zh-CN.md) · [English](testing.md)
 
+## 本地检查
+
+无需显示环境即可运行 `npm run check`。`npm run test:unit` 可单独验证 CSI、OSC 分片、键盘模式和窗格隔离。
+核心测试还覆盖 tmux 设备响应。`npm run audit:deps` 同时检查开发依赖和打包工具。
+
 ## E2E 测试
 
 先运行 `npm run build`。冒烟和 E2E 运行器会自动隔离 `HOME`、应用配置和

@@ -22,6 +22,30 @@ const AGENT_NAME_MAX = 40
 const AGENT_ARGV_MAX = 8
 const AGENT_ARG_MAX = 200
 
+interface CustomDraft {
+  id: string
+  name: string
+  cmd: string
+}
+interface StoredAgent {
+  id: string
+  name: string
+  argv: string[]
+}
+const validStored = (d: CustomDraft): StoredAgent | null => {
+  const name = d.name.trim()
+  const argv = d.cmd.trim().split(/\s+/).filter(Boolean)
+  if (!name || name.length > AGENT_NAME_MAX) return null
+  if (!argv.length || argv.length > AGENT_ARGV_MAX) return null
+  if (!argv.every((t) => t.length <= AGENT_ARG_MAX && AGENT_ARG_RE.test(t))) return null
+  return { id: d.id, name, argv }
+}
+const storedOfDrafts = (ds: CustomDraft[]): StoredAgent[] =>
+  ds.map(validStored).filter((c): c is StoredAgent => c !== null)
+const sameStored = (a: StoredAgent[], b: StoredAgent[]): boolean =>
+  a.length === b.length &&
+  a.every((x, i) => x.id === b[i]?.id && x.name === b[i]?.name && x.argv.join(' ') === b[i]?.argv.join(' '))
+
 const NAV_ITEMS = [
   { key: 'appearance', label: '外观', icon: PaletteIcon },
   { key: 'terminal', label: '终端', icon: TerminalIcon },
@@ -213,29 +237,6 @@ export function SettingsPage({
   // 自定义 agent 草稿（name/cmd 展示态，提交时按空格拆 argv）。settings 变更
   // 回填仅在「草稿的有效行与设置不一致」时发生——正在编辑（含暂时非法的行）
   // 不打断、不吞草稿
-  interface CustomDraft {
-    id: string
-    name: string
-    cmd: string
-  }
-  interface StoredAgent {
-    id: string
-    name: string
-    argv: string[]
-  }
-  const validStored = (d: CustomDraft): StoredAgent | null => {
-    const name = d.name.trim()
-    const argv = d.cmd.trim().split(/\s+/).filter(Boolean)
-    if (!name || name.length > AGENT_NAME_MAX) return null
-    if (!argv.length || argv.length > AGENT_ARGV_MAX) return null
-    if (!argv.every((t) => t.length <= AGENT_ARG_MAX && AGENT_ARG_RE.test(t))) return null
-    return { id: d.id, name, argv }
-  }
-  const storedOfDrafts = (ds: CustomDraft[]): StoredAgent[] =>
-    ds.map(validStored).filter((c): c is StoredAgent => c !== null)
-  const sameStored = (a: StoredAgent[], b: StoredAgent[]): boolean =>
-    a.length === b.length &&
-    a.every((x, i) => x.id === b[i]?.id && x.name === b[i]?.name && x.argv.join(' ') === b[i]?.argv.join(' '))
   const [customDrafts, setCustomDrafts] = useState<CustomDraft[]>([])
   useEffect(() => {
     setCustomDrafts((prev) => {

@@ -7,7 +7,7 @@
 | 依赖 | 说明 |
 |---|---|
 | Linux（X11 桌面） | GUI 开发与 e2e 可使用真实桌面或 Xvfb |
-| Node.js 22 | 与 CI 一致 |
+| Node.js 22.13+ | 与 CI 一致 |
 | tmux | 后端为 tmux Control Mode，必需 |
 | fontconfig | 设置页用 `fc-list` 枚举等宽字体 |
 
@@ -24,7 +24,9 @@ npm ci
 
 ```bash
 npm run dev        # 开发模式（热更新）
-npm run typecheck  # TS 检查（node + web 两个工程）
+npm run check      # 类型、ESLint、增量格式检查、单元与核心测试、文档检查
+npm run test:unit  # 独立运行终端模式解析测试
+npm run audit:deps # 审计完整依赖树，遇到高危及以上级别报错
 npm run build      # 构建到 out/
 npm run smoke      # 无窗口冒烟：真实 shell 回显往返验证后端链路
 npm run dist       # 构建 deb / AppImage / rpm 三格式安装包
@@ -44,7 +46,7 @@ npx electron out/main/index.js --e2e-tabs=20 --e2e-quit --no-sandbox  # 标签/�
 
 | 改动类型 | 必须通过 |
 |---|---|
-| 任何 TS/TSX 改动 | `npm run typecheck` 0 错误；`npm run smoke` 出现 `SMOKE_OK` |
+| 任何 TS/TSX 改动 | `npm run check` 全部通过；`npm run smoke` 出现 `SMOKE_OK` |
 | 输入/焦点/快捷键相关 | 追加 `--e2e-input` 全部断言通过 |
 | 标签栏/菜单/分组相关 | 追加 `--e2e-tabs`（含 `--e2e-settings` / `--e2e-tab-menu`）通过 |
 | 打包/分发路径 | `npm run dist:dir` 后检查产物：e2e 代码必须被剔除（`TERM_MGR_E2E=0` 前置，产物内 grep 不到 e2e 痕迹） |
@@ -70,7 +72,8 @@ X 属性热生效……
 
 ## 代码风格
 
-- 无独立 lint 配置，以现有代码为准：TypeScript、React 函数组件 + hooks、主/渲染进程各自 tsconfig。
+- TypeScript 和 React 函数组件遵循 ESLint 与 Hooks 规则。Prettier 增量覆盖 RC3 拆分模块和检查脚本，新增模块时同步扩充 `format:check`。
+- 更新 electron-builder 时复核 `package.json` 中的构建依赖覆盖项，并运行 `npm ci`、`npm ls --all`、依赖审计和三种格式的安装包验证。
 - 注释用中文，且只写代码本身表达不了的约束（为什么这么做、边界条件、坑），不复述代码逻辑。
 - 跨进程共享的类型只写在 `src/shared/types.ts`（单源），不要在主/渲染两侧手抄。
 - 涉及进程/命令执行面的改动，保持既有安全约定：列表形参数、不经 shell、不字符串拼接。

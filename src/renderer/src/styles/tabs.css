@@ -1,0 +1,365 @@
+.tabbar {
+  display: flex;
+  align-items: flex-end;
+  background: var(--bg-deep);
+  padding: 6px 8px 0;
+  position: relative;
+  flex: none;
+  /* 顶栏控件（标签/新建/箭头）统一高度：各元素内容不同，
+     行高差异会让自然高度互不齐平，必须钉死同一高度 */
+  --bar-h: 30px;
+}
+
+/* 分组侧栏入口（标签栏左缘）：侧栏开启时标签栏整体隐藏 */
+.side-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: var(--bar-h);
+  padding: 0;
+  margin-right: 4px;
+  background: none;
+  border: none;
+  border-radius: 6px 6px 0 0;
+  color: var(--text);
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.side-toggle:hover {
+  opacity: 1;
+  background: var(--hover-wash);
+}
+
+.tabs {
+  display: flex;
+  /* 组容器比裸标签高 2px（组色顶边），所有子项底对齐才不悬空 */
+  align-items: flex-end;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.tabs::-webkit-scrollbar {
+  height: 0;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 高度钉死在 --bar-h，垂直居中交给 align-items，padding 只留水平 */
+  height: var(--bar-h);
+  padding: 0 10px;
+  background: var(--surface);
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  /* 统一宽度：不随标题内容变化，标题超出省略；
+     标签数超出时按 flex 收缩压缩；border-box 使 min-width 等于总宽 */
+  box-sizing: border-box;
+  width: 180px;
+  min-width: 120px;
+}
+
+/* 浏览器式压缩：选中标签的收缩系数远低于其他标签，被压缩时始终最宽 */
+.tab.active {
+  min-width: 170px;
+  flex-shrink: 0.25;
+  background: var(--bg);
+  color: var(--text-bright);
+}
+
+.tab.exited .title {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+/* ── 固定标签：窄（标题省略，tooltip 看全名）、不收缩、不渲染关闭钮（防误关），
+   pin 图标替代 profile 色点作为固定标识 ── */
+.tab.pinned {
+  min-width: 104px;
+  width: 104px;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.pin-mark {
+  display: flex;
+  flex: none;
+  color: var(--accent);
+}
+
+/* ── 标签分组：组色顶边 + 组色浅底把同组标签围成一块（--g-color 由组容器 inline 注入）── */
+.tabgroup {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 2px;
+  border-top: 2px solid var(--g-color);
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--g-color) 10%, transparent);
+  min-width: min-content;
+}
+
+/* 组头：色点 + 组名 + 折叠箭头；单击折叠/展开，右键重命名/换色/解散 */
+.tabgroup-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--bar-h);
+  padding: 0 10px;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.tabgroup-head:hover,
+.tabgroup.collapsed .tabgroup-head {
+  background: color-mix(in srgb, var(--g-color) 18%, transparent);
+  color: var(--text-bright);
+}
+
+.tabgroup-head .dot {
+  background: var(--g-color);
+}
+
+.g-name {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.g-chev {
+  flex: none;
+  opacity: 0.6;
+  transition: transform 0.15s ease;
+}
+
+.tabgroup.collapsed .g-chev {
+  transform: rotate(-90deg);
+}
+
+/* 组头重命名输入框：视觉语言对照 .tab input（固定宽度即可，组头本身不收缩） */
+.tabgroup-head input {
+  background: var(--bg-inset);
+  color: var(--text-bright);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 1px 4px;
+  width: 96px;
+}
+
+/* ── 组内广播：设置总开关开启后组头出现开关按钮；广播中的组整体加深底色，
+   开关点亮警示色（多机同步输入属高危态，必须常驻可见） ── */
+.g-broadcast {
+  display: flex;
+  align-items: center;
+  padding: 2px 3px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  opacity: 0.45;
+  cursor: pointer;
+  flex: none;
+}
+
+.g-broadcast:hover {
+  opacity: 0.9;
+  background: color-mix(in srgb, var(--g-color) 20%, transparent);
+}
+
+.g-broadcast.on {
+  opacity: 1;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+}
+
+.tabgroup.broadcasting {
+  background: color-mix(in srgb, var(--g-color) 18%, transparent);
+}
+
+.tabgroup.collapsed.broadcasting {
+  /* 折叠时成员不可见，广播仍在生效：组头整条点亮警示 */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.title {
+  /* 占满固定宽度标签内的剩余空间，超长省略 */
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.close {
+  background: none;
+  border: none;
+  color: inherit;
+  opacity: 0.5;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.close:hover {
+  opacity: 1;
+}
+
+.newtab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--bar-h);
+  background: var(--surface);
+  color: var(--text);
+  border: none;
+  border-radius: 6px 6px 0 0;
+  padding: 0 12px;
+  margin-left: 4px;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.newtab:hover {
+  background: var(--surface-hover);
+}
+
+/* 分体新建按钮：设置了默认终端时 = [+][▾]，+ 直接创建、箭头开菜单；
+   未设置时只有 +（菜单开关）。菜单挂在组内，弹出位置始终跟随按钮 */
+.newtab-split {
+  display: flex;
+  align-items: stretch;
+  position: relative;
+  flex: none;
+  margin-left: 4px;
+}
+
+.newtab-split .newtab {
+  margin-left: 0;
+  border-radius: 6px 0 0 0;
+}
+
+.newtab-split .newtab:only-child {
+  border-radius: 6px 6px 0 0;
+}
+
+.newtab-caret {
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  color: var(--text);
+  border: none;
+  border-radius: 0 6px 0 0;
+  margin-left: 1px;
+  padding: 0 7px;
+  cursor: pointer;
+}
+
+.newtab-caret:hover {
+  background: var(--surface-hover);
+}
+
+.menu-badge {
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.5;
+}
+
+/* ── 浮层菜单公共语言：毛玻璃面板 + 发丝线 + 分层投影 ──
+   Linux/Chromium 下自绘边框阴影；backdrop-filter 让下层终端隐约透出，层次更柔和 */
+.menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  background: var(--menu-bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: 5px;
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(18px);
+  min-width: 160px;
+  transform-origin: top right;
+  animation: pop-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.08s ease;
+}
+
+.menu-item:hover {
+  background: var(--hover-wash);
+  color: var(--text-bright);
+}
+
+.menu-item.disabled,
+.menu-item.disabled:hover {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+}
+
+.menu-item.muted {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 菜单内分隔线：负 margin 抵消面板 padding，让线贯穿整行 */
+.menu-sep {
+  height: 1px;
+  margin: 4px -5px;
+  background: var(--hairline);
+}
+
+.menu-icon {
+  display: flex;
+  opacity: 0.78;
+}
+
+.menu-item:hover .menu-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.menu-kbd {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--kbd);
+  letter-spacing: 0.3px;
+}
+
+.menu-item:hover .menu-kbd {
+  color: var(--kbd-strong);
+}

@@ -1,6 +1,6 @@
 import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
@@ -114,7 +114,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   // 故隐藏原生滚动条，按 xterm 视口的 DOM 滚动几何自绘细圆角滑块（见 index.css）。
   // 用 DOM 滚动量而不是 buffer 行号：滚轮/拖拽/程序滚动都会更新它，且必然触发 scroll 事件
   const [away, setAway] = useState(false)
-  const syncScrollbar = () => {
+  const syncScrollbar = useCallback(() => {
     if (rafRef.current) return
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = 0
@@ -132,12 +132,12 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       const top = Math.round((vp.scrollTop / range) * (track - height))
       setThumb((t) => (t && t.top === top && t.height === height ? t : { top, height }))
     })
-  }
+  }, [])
 
   // 隐藏标签（display:none）尺寸为 0，FitAddon 会算出最小 2×1，所以只在容器
   // 真实可见时才 fit。pane 几何的权威在 tmux server（%layout-change →
   // term:panes 推送），这里只做像素适配并把实测尺寸上报给 PaneLayout 换算
-  const fitIfVisible = () => {
+  const fitIfVisible = useCallback(() => {
     const el = ref.current
     const term = termRef.current
     const fit = fitRef.current
@@ -151,7 +151,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       }
     }
     syncScrollbar()
-  }
+  }, [syncScrollbar, termId])
 
   // 拖动滑块：指针位移映射为视口 scrollTop（与拖动原生滚动条等价，xterm 会同步 buffer）
   const dragThumb = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -207,7 +207,8 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     term.loadAddon(new UnicodeGraphemesAddon())
     term.unicode.activeVersion = '11'
     term.loadAddon(fit)
-    term.open(ref.current!)
+    const container = ref.current!
+    term.open(container)
     termRef.current = term
     fitRef.current = fit
     fitIfVisible()
@@ -369,7 +370,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     viewport?.addEventListener('scroll', onViewportScroll, { passive: true })
     // 滚轮 = 用户滚动意图（自愈判定的时间戳信号）
     const onWheel = () => userAction()
-    ref.current!.addEventListener('wheel', onWheel, { passive: true })
+    container.addEventListener('wheel', onWheel, { passive: true })
     // 输出由 App 单点分发；这里注册实例本身
     onTerminal(termId, term)
     // 搜索 addon（Ctrl+Shift+F 查找框的数据面）：与终端同生命周期，一并上报
@@ -403,13 +404,13 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     })
 
     const ro = new ResizeObserver(() => fitIfVisible())
-    ro.observe(ref.current!)
+    ro.observe(container)
     if (!document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) term.focus()
 
     return () => {
       ro.disconnect()
       viewport?.removeEventListener('scroll', onViewportScroll)
-      ref.current?.removeEventListener('wheel', onWheel)
+      container.removeEventListener('wheel', onWheel)
       viewportRef.current = null
       cancelAnimationFrame(rafRef.current)
       onTerminal(termId, null)
@@ -426,7 +427,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   // Wayland 遮挡或缩放时 ResizeObserver 可能推迟到下一帧，分屏布局落定就主动校准。
   useEffect(() => {
     if (layoutSize) fitIfVisible()
-  }, [layoutSize])
+  }, [layoutSize, fitIfVisible])
 
   // 字体/字号变化即时应用到已开终端；容器尺寸不变，ResizeObserver 不会触发，需显式 refit
   useEffect(() => {
@@ -436,8 +437,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     if (term.options.fontFamily !== stack) term.options.fontFamily = stack
     if (term.options.fontSize !== fontSize) term.options.fontSize = fontSize
     fitIfVisible()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [termId, fontFamily, fontSize])
+  }, [termId, fontFamily, fontSize, fitIfVisible])
 
   // 回滚行数变化即时应用：xterm 运行期改 scrollback 会触发缓冲重算（调大无损、
   // 调小按新上限裁剪既有历史）；无需 refit——视口行数不随它变化
@@ -445,7 +445,6 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     const term = termRef.current
     if (!term) return
     if (term.options.scrollback !== scrollback) term.options.scrollback = scrollback
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [termId, scrollback])
 
   // GPU 渲染（同字体 effect 模式：改 addon 不重建 Terminal，开关即时生效）：
@@ -477,7 +476,6 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       webglRef.current?.dispose()
       webglRef.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [termId, gpu])
 
   return (

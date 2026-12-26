@@ -19,6 +19,9 @@ src/
 ├── main/            # Electron 主进程
 │   ├── index.ts     # 入口、窗口、IPC
 │   ├── testRunner.ts # 隔离运行冒烟和 E2E 测试
+│   ├── testSuites/  # 公共夹具、辅助方法及分功能回归
+│   ├── pluginProtocol.ts # tmplug 资源与插件 CSP
+│   ├── terminalModes.ts  # 处理分片 CSI、OSC 控制序列
 │   ├── tmux.ts      # tmux Control Mode 后端（会话托管/输入/输出/尺寸/附着恢复/屏幕回放）
 │   ├── profiles.ts  # profile 注册表（JSON 持久化）
 │   ├── settings.ts  # 应用设置（字体/字号）+ fc-list 字体枚举
@@ -28,6 +31,9 @@ src/
 ├── preload/         # contextBridge API
 └── renderer/src/
     ├── App.tsx      # 标签状态机 + 单点数据分发 + 快捷键 + 设置状态
+    ├── useAutoSnapshot.ts # 定时工作区快照
+    ├── useTerminalReading.ts # 阅读操作与滚动锚点
+    ├── styles/      # 由 index.css 按顺序加载
     ├── panes.ts     # 活动窗格解析和组内广播路由
     ├── TabBar.tsx   # 重命名/拖拽排序/profile 菜单/设置入口
     ├── Sidebar.tsx  # 分组侧栏树视图（开启时取代标签栏）
@@ -52,7 +58,8 @@ src/
 ```bash
 npm run dev        # 开发模式（热更新）
 npm run build      # 构建到 out/
-npm run typecheck  # TS 检查（node + web 两个工程）
+npm run check      # 类型、静态与格式检查、单元和核心测试、文档
+npm run audit:deps # 审计含 Electron 及打包工具的完整依赖树
 npm run smoke      # 无窗口冒烟：真实 shell 回显往返验证后端链路
 npm run rebuild    # 重编译原生模块（当前无原生依赖，空操作）
 npm run dist       # 构建全部三格式安装包：deb + AppImage + rpm，落 dist/

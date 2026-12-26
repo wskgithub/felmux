@@ -45,7 +45,7 @@ Term Manager 是面向 Linux 桌面的终端管理器。你可以把项目 Shell
 
 ## 源码运行与参与开发
 
-在 Linux 上准备好 Node.js 22、npm 和 tmux 后，在仓库目录执行以下命令。
+在 Linux 上准备好 Node.js 22.13+、npm 和 tmux 后，在仓库目录执行以下命令。
 
 ```sh
 npm ci

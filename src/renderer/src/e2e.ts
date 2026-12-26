@@ -110,7 +110,7 @@ export function setupE2E(ctx: E2ECtx): void {
         } catch (e) {
           state.errors.push(String(e))
         }
-        await new Promise((r) => setTimeout(r, 120))
+        await new Promise((r) => void setTimeout(r, 120))
       }
       const last = [...ctx.terms.current.values()].pop()
       last?.focus()
@@ -141,7 +141,7 @@ export function setupE2E(ctx: E2ECtx): void {
         })
         term.input('echo ' + text + '\r', true)
       })
-      await new Promise((r) => setTimeout(r, 50))
+      await new Promise((r) => void setTimeout(r, 50))
     }
     return samples
   }
@@ -212,7 +212,7 @@ export function setupE2E(ctx: E2ECtx): void {
       document.querySelector<HTMLButtonElement>('.newtab-caret') ??
       document.querySelector<HTMLButtonElement>('.newtab-split > .newtab')
     toggle?.click()
-    return new Promise((resolve) => setTimeout(() => resolve(newTabState()), 250))
+    return new Promise((resolve) => void setTimeout(() => resolve(newTabState()), 250))
   }
 
   // GUI 层输入兜底：xterm 官方 paste API（onData→IPC→后端→shell→输出→渲染 全链路）。
@@ -470,7 +470,7 @@ export function setupE2E(ctx: E2ECtx): void {
           : null
       if (action === 'broadcast' && !btn) return Promise.resolve(false)
       ;(btn ?? head).click()
-      return new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 120))
+      return new Promise<boolean>((resolve) => void setTimeout(() => resolve(true), 120))
     }
     if (action === 'commit-name') {
       const input = head.querySelector<HTMLInputElement>('input')
@@ -775,7 +775,7 @@ export function setupE2E(ctx: E2ECtx): void {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
     setter?.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    return new Promise((resolve) => setTimeout(() => resolve(paletteState()), 100))
+    return new Promise((resolve) => void setTimeout(() => resolve(paletteState()), 100))
   }
 
   /** 面板输入框派发键盘事件（ArrowDown/ArrowUp/Enter；Escape 由 window 捕获层处理，
@@ -784,7 +784,7 @@ export function setupE2E(ctx: E2ECtx): void {
     const input = document.querySelector<HTMLInputElement>('.palette .palette-input')
     if (!input) return Promise.resolve(paletteState())
     input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-    return new Promise((resolve) => setTimeout(() => resolve(paletteState()), 100))
+    return new Promise((resolve) => void setTimeout(() => resolve(paletteState()), 100))
   }
 
   /** 点击第 idx 个命令项（真实 onClick 链路） */
@@ -792,7 +792,7 @@ export function setupE2E(ctx: E2ECtx): void {
     const el = document.querySelectorAll<HTMLElement>('.palette .palette-item')[idx]
     if (!el) return Promise.resolve(paletteState())
     el.click()
-    return new Promise((resolve) => setTimeout(() => resolve(paletteState()), 120))
+    return new Promise((resolve) => void setTimeout(() => resolve(paletteState()), 120))
   }
 
   // ── 终端查找回归（--e2e-search）：开合由主进程注入 Ctrl+Shift+F（真实快捷键
@@ -823,7 +823,7 @@ export function setupE2E(ctx: E2ECtx): void {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
     setter?.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    return new Promise((resolve) => setTimeout(() => resolve(searchState()), 400))
+    return new Promise((resolve) => void setTimeout(() => resolve(searchState()), 400))
   }
 
   /** 点击查找框内按钮（三开关/跳转/关闭，真实 onClick 链路） */
@@ -831,7 +831,7 @@ export function setupE2E(ctx: E2ECtx): void {
     const el = document.querySelector<HTMLElement>(`.term-search [data-key="${key}"]`)
     if (!el) return Promise.resolve(searchState())
     el.click()
-    return new Promise((resolve) => setTimeout(() => resolve(searchState()), 400))
+    return new Promise((resolve) => void setTimeout(() => resolve(searchState()), 400))
   }
 
   // ── AI Agent 回归（--e2e-agents）：终端右键 → 「启动 AI Agent」子菜单驱动 ──

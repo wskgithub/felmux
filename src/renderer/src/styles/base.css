@@ -1,0 +1,89 @@
+/* ── 主题变量：深色 = Catppuccin Mocha（默认），浅色 = Catppuccin Latte。
+   变量挂在 <html data-theme> 上，由渲染层随设置（深/浅/跟随系统）切换，见 theme.ts ── */
+:root {
+  --bg: #1e1e2e; /* base：应用底/选中标签/设置页 */
+  --bg-deep: #181825; /* mantle：顶栏/设置头/导航 */
+  --bg-inset: #11111b; /* crust：输入框/预览等凹陷面 */
+  --surface: #313244;
+  --surface-hover: #45475a;
+  --text: #cdd6f4;
+  --text-bright: #fff;
+  --accent: #89b4fa;
+  --warn: #fab387; /* Mocha peach：广播中等高危常驻态 */
+  --hairline: rgba(205, 214, 244, 0.09);
+  --hover-wash: rgba(137, 180, 250, 0.14);
+  --menu-bg: rgba(24, 24, 37, 0.92);
+  --kbd: rgba(205, 214, 244, 0.38);
+  --kbd-strong: rgba(205, 214, 244, 0.6);
+  --thumb: rgba(205, 214, 244, 0.16);
+  --thumb-hover: rgba(205, 214, 244, 0.32);
+  --thumb-active: rgba(205, 214, 244, 0.45);
+  --shadow-lg:
+    0 16px 40px rgba(0, 0, 0, 0.5),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+/* ── 设计令牌：全应用统一刻度，避免各处自定一套视觉语言。
+   圆角三级：lg=浮层/卡片，md=按钮/输入等控件，sm=紧凑小件（标签栏行内件）；
+   ring=键盘焦点环（随 accent 派生，深浅各自解析）；chevron=下拉自绘箭头，
+   颜色取各主题正文的中性灰阶，两个主题各给一档 ── */
+:root {
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --ring: color-mix(in srgb, var(--accent) 40%, transparent);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23a1a5c0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+:root[data-theme='light'] {
+  --bg: #eff1f5;
+  --bg-deep: #e6e9ef;
+  --bg-inset: #dce0e8;
+  --surface: #ccd0da;
+  --surface-hover: #bcc0cc;
+  --text: #4c4f69;
+  --text-bright: #4c4f69; /* Latte 无更亮的中性色，亮暗差异由底色对比承担 */
+  --accent: #1e66f5;
+  --warn: #fe640b; /* Latte peach */
+  --hairline: rgba(76, 79, 105, 0.12);
+  --hover-wash: rgba(30, 102, 245, 0.1);
+  --menu-bg: rgba(230, 233, 239, 0.94);
+  --kbd: rgba(76, 79, 105, 0.45);
+  --kbd-strong: rgba(76, 79, 105, 0.7);
+  --thumb: rgba(76, 79, 105, 0.22);
+  --thumb-hover: rgba(76, 79, 105, 0.4);
+  --thumb-active: rgba(76, 79, 105, 0.55);
+  --shadow-lg:
+    0 16px 40px rgba(76, 79, 105, 0.28),
+    0 4px 12px rgba(76, 79, 105, 0.16);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%235b5f77' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  /* 应用外壳：文档本身永远不滚动，滚动只发生在终端视口/设置面板等内部容器 */
+  overflow: hidden;
+}
+
+/* 行向：左为可选的分组侧栏（.sidebar，设置开启时取代标签栏），右为主体列 */
+.app {
+  display: flex;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
+  font-size: 13px;
+}
+
+/* 主体列（标签栏 + 内容区）：侧栏开启时只渲染本列与侧栏 */
+.app-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}

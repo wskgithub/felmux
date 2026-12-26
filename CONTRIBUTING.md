@@ -8,7 +8,7 @@ personal details. Report security concerns [privately](SECURITY.md).
 
 ## Development setup
 
-Use Linux x86-64, Node.js 22 with npm, and a desktop or Xvfb. Fork the repository
+Use Linux x86-64, Node.js 22.13+ with npm, and a desktop or Xvfb. Fork the repository
 and create a topic branch from `master`. The following commands use Ubuntu.
 
 ```sh
@@ -30,16 +30,23 @@ Run from the repository root. The smoke command builds the test entry point
 and prints `SMOKE_OK` after a real shell round trip.
 
 ```sh
-npm run typecheck
-npm run test:core
-npm run docs:check
+npm run check
+npm run audit:deps
 xvfb-run -a npm run smoke
 xvfb-run -a bash ci/real-cli.sh
 xvfb-run -a bash ci/regressions.sh
 xvfb-run -a bash ci/stress.sh 20
 ```
 
-- Run type checks and smoke for TypeScript changes. Add the matching
+- `npm run check` runs TypeScript, ESLint, incremental Prettier checks,
+  the standalone `npm run test:unit` terminal protocol suite, core checks and
+  documentation validation. Formatting covers the RC3 modules and check scripts.
+  Add new modules to the list in `format:check` as coverage grows.
+- Audit the full lockfile, including Electron and packaging dependencies.
+  CI blocks high and critical advisories. Revisit the build-tool overrides in
+  `package.json` when upgrading electron-builder. Verify a clean install,
+  `npm ls --all` and all three formats before changing those constraints.
+- Run checks and smoke for TypeScript changes. Add the matching
   [E2E tests](docs/testing.md) for input, menus, sessions and other UI behavior.
 - For distribution changes, run `npm run dist:dir` and
   `xvfb-run -a bash ci/check-release.sh`. For all formats use `npm run dist`

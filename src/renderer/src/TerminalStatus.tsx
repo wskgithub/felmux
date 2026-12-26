@@ -65,7 +65,7 @@ export function TerminalStatus({ tab, id, settings, unavailable, directory }: Pr
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [id, statusDirectory, statusGit, unavailable, status?.started])
+  }, [tab, id, directory, statusDirectory, statusGit, unavailable, status?.started])
   return <div className="terminal-status">
     {unavailable || <>
       {statusDirectory && project?.cwd && <button className="status-directory" dir="rtl"

@@ -20,7 +20,10 @@ Start with the [development setup](../CONTRIBUTING.md).
 src/
 ├── main/            # Electron main process
 │   ├── index.ts     # entry, window, IPC
-│   ├── testRunner.ts # isolated smoke and E2E tests
+│   ├── testRunner.ts # isolated smoke and E2E entry point
+│   ├── testSuites/  # fixtures, helpers and tests by feature
+│   ├── pluginProtocol.ts # tmplug resources and plugin CSP
+│   ├── terminalModes.ts  # fragmented CSI and OSC sequences
 │   ├── tmux.ts      # tmux Control Mode backend (session hosting / input / output / resize / attach & replay)
 │   ├── profiles.ts  # profile registry (JSON persistence)
 │   ├── settings.ts  # app settings (font/size) + fc-list font enumeration
@@ -30,6 +33,9 @@ src/
 ├── preload/         # contextBridge API
 └── renderer/src/
     ├── App.tsx      # tab state machine + single-point data fan-out + hotkeys + settings state
+    ├── useAutoSnapshot.ts # periodic layout snapshots
+    ├── useTerminalReading.ts # reading controls and scroll anchors
+    ├── styles/      # layered by index.css
     ├── panes.ts     # active pane selection and group input routing
     ├── TabBar.tsx   # rename / drag reorder / profile menu / settings entry
     ├── Sidebar.tsx  # group sidebar tree view (replaces the tab bar when enabled)
@@ -54,7 +60,8 @@ src/
 ```bash
 npm run dev        # development mode (hot reload)
 npm run build      # build to out/
-npm run typecheck  # TS checks (node + web projects)
+npm run check      # types, lint, formatting, unit and core tests, docs
+npm run audit:deps # full lockfile, including Electron and packaging tools
 npm run smoke      # windowless smoke: real shell echo round-trip validates the backend path
 npm run rebuild    # rebuild native modules (currently none — no-op)
 npm run dist       # build all three packages: deb + AppImage + rpm into dist/

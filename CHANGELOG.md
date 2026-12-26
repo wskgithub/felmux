@@ -5,6 +5,13 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.0.0-rc.3 — 2026-12-26
+
+- Isolate tmux mode tracking and test fragmented keyboard and shell sequences. Keep pane reading and workspace snapshots in separate hooks, and split plugin handling, styles and E2E suites by feature.
+- Check React effects, types, formatting, terminal modes and dependencies in CI. Make tab menu failures fail the stress test. Update Electron to 44.13.3, Vite to 7.3.8 and electron-builder to 26.18.0.
+- 独立解析 tmux 终端模式，补齐分片键盘协商和 Shell 标记回归。拆分窗格阅读、工作区快照、插件协议、样式和端到端测试。
+- 持续集成增加 React 副作用检查、类型检查、增量格式检查、终端模式测试及依赖审计。标签菜单操作失败时压力测试会报告失败。升级 Electron、Vite 和 electron-builder。
+
 ## 1.0.0-rc.2 — 2026-12-26
 
 - Separate quality, X11 terminal and packaging jobs. Check all three Linux packages after extraction and generate SHA-256 checksums. Validate tags and reuse the tested packages for releases.

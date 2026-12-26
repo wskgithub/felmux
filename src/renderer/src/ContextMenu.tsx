@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export interface MenuItem {
@@ -257,7 +257,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
   const parentItem = openSub
     ? items.find((i): i is MenuItem => !('sep' in i) && i.key === openSub)
     : undefined
-  const subItems: MenuEntry[] = parentItem?.children ?? []
+  const subItems = useMemo(() => parentItem?.children ?? [], [parentItem])
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -404,7 +404,6 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
       window.removeEventListener('resize', onClose)
       window.removeEventListener('blur', onClose)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, active, onClose, openSub, subActive, subItems])
 
   const origin = `${pos.flipY ? 'bottom' : 'top'} ${pos.flipX ? 'right' : 'left'}`

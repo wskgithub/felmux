@@ -1,0 +1,269 @@
+/* ── 通用按钮语言：设置页各分区与权限弹窗共用一套中性按钮
+   （surface 底 + hairline 描边 + md 圆角），变体只有 primary（accent 实底）
+   与 danger（警示描边）——此前 agent-btn/plugin-btn/perm-btn 各自为政 ── */
+.agent-btn,
+.plugin-btn,
+.perm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.agent-btn:hover,
+.plugin-btn:hover,
+.perm-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.agent-btn:focus-visible,
+.plugin-btn:focus-visible,
+.perm-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.agent-btn.danger:hover,
+.plugin-btn.danger:hover {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+}
+
+.perm-btn {
+  min-width: 88px;
+  padding: 7px 14px;
+}
+
+.perm-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+.perm-btn.primary:hover {
+  background: color-mix(in srgb, var(--accent) 85%, white);
+  color: var(--bg);
+}
+
+.perm-btn.danger:hover {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+}
+
+.perm-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 关标签 / 关程序 / 启动恢复 / 后台列表：按钮可能换行，卡片比权限框稍宽 */
+.session-card {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.session-actions {
+  flex-wrap: wrap;
+}
+
+.bg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.bg-head .perm-title {
+  margin-bottom: 0;
+}
+
+.bg-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+
+.bg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.bg-row:last-child {
+  border-bottom: none;
+}
+
+.bg-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.bg-title {
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.bg-command,
+.bg-cwd {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted, var(--text));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bg-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+/* ── 设置页「插件」节：分组卡片内的插件条目卡（bg-inset 与分组卡形成层次） ── */
+
+.plugin-card {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+}
+
+.plugin-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.plugin-name {
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.plugin-version {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.plugin-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.plugin-badge.off {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--hairline));
+  color: var(--warn);
+}
+
+/* 「官方」徽章：安装包内置插件（仅展示语义，能力面与用户插件一致） */
+.plugin-badge.builtin {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline));
+  color: var(--accent);
+}
+
+.plugin-enable {
+  margin-left: auto;
+}
+
+.plugin-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.plugin-perm {
+  margin-top: 8px;
+}
+
+.plugin-perm-title {
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.8;
+  margin-bottom: 4px;
+}
+
+.plugin-perm-list {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  padding: 4px 10px;
+}
+
+.plugin-perm-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.plugin-perm-state {
+  width: 1em;
+  text-align: center;
+  color: var(--text);
+  opacity: 0.35;
+}
+
+.plugin-perm-state.ok {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.plugin-perm-item code {
+  font-size: 12px;
+  color: var(--text-bright);
+}
+
+.plugin-perm-label {
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.5;
+}
+
+.plugin-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* 插件卡内的行内说明（设置页通用说明行 .settings-note 的卡内变体） */
+.settings-hint {
+  opacity: 0.5;
+  font-size: 12px;
+}
+
+.plugin-btn {
+  padding: 5px 12px;
+}
+
+.plugin-dir-path {
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.7;
+  word-break: break-all;
+}

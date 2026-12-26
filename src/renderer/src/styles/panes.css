@@ -1,0 +1,208 @@
+.content {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* border-box：终端面板/设置页 width/height:100% 已含 4px 内边距，
+   否则 content-box 下 padding 会额外撑大 8px，引发文档级滚动条。
+   刻意不用 .content > div 通配：create-error/broadcast-badge 等浮层
+   也是直接子元素，通配的 inset:0（特异性更高）会把它们拉成全幅 */
+.content > .tab-view,
+.content > .settings {
+  position: absolute;
+  inset: 0;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+/* 分屏布局容器：背景色即 pane 间的缝隙色（tmux 几何里 pane 矩形之间恒留
+   1 cell 分隔，按 cell 换算的像素布局自然露出这条缝） */
+.tab-view {
+  background: var(--bg-inset);
+}
+
+/* pane 槽：绝对定位，矩形由 PaneLayout 按 tmux 权威几何换算后经 inline
+   style 给出；.pct 为权威几何/cell 未就绪时的单 pane 百分比满铺形态 */
+.pane-box {
+  position: absolute;
+}
+
+.pane-box.pct {
+  inset: 0;
+}
+
+.pane-box .term-pane {
+  width: 100%;
+  height: 100%;
+}
+
+/* 活跃 pane 指示（多 pane 才点亮，见 PaneLayout）：outline 画在边框环上，
+   不被子元素覆盖（inset box-shadow 会被 100% 铺满的 TermView 盖掉） */
+.pane-box.active {
+  outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -1px;
+}
+
+/* 分隔把手：铺在缝隙上（≥4px 热区）。::after 平时给一条淡色缝线（tmux 的
+   分隔线语义），hover/拖拽时亮成 accent */
+.pane-grip {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pane-grip.v {
+  cursor: col-resize;
+}
+
+.pane-grip.h {
+  cursor: row-resize;
+}
+
+.pane-grip::after {
+  content: '';
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
+  transition: background 0.12s;
+}
+
+.pane-grip.v::after {
+  width: 2px;
+  height: 100%;
+}
+
+.pane-grip.h::after {
+  width: 100%;
+  height: 2px;
+}
+
+.pane-grip:hover::after,
+.pane-grip:active::after {
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+/* 拖拽中的指示线（松手才落点，无乐观布局） */
+.pane-dragline {
+  position: absolute;
+  z-index: 4;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* 放大指示徽标：zoom 满铺时活跃 pane 的边框被 xterm 画布盖住（无 pane 间缝隙
+   可露出），左上角常驻轻量提示；不挡交互 */
+.pane-zoom-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
+  border: 1px solid var(--hairline);
+  cursor: pointer;
+  user-select: none;
+}
+
+.pane-dragline.v {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+
+.pane-dragline.h {
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+
+/* 终端浮层滚动条：Linux/Chromium 下原生滚动条无法自定义外观（自绘样式不渲染），
+   所以隐藏原生滚动条，由 TermView 按视口滚动几何自绘细圆角滑块 */
+.xterm .xterm-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+/* 原生滚动条隐藏后，FitAddon 的 scrollBarWidth 回退为 15px 仍会预留右侧空隙，
+   滑块正好落在这条空隙里，不遮挡终端文字 */
+.term-mount {
+  width: 100%;
+  height: 100%;
+}
+
+.term-scrollbar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  bottom: 4px;
+  width: 12px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.term-scrollbar-thumb {
+  position: absolute;
+  right: 0;
+  width: 6px;
+  border-radius: 3px;
+  background: var(--thumb);
+  pointer-events: auto;
+}
+
+.term-scrollbar-thumb:hover {
+  background: var(--thumb-hover);
+}
+
+.term-scrollbar-thumb:active {
+  background: var(--thumb-active);
+}
+
+/* xterm 视口的 #000 默认底色会透进滚动条槽，改为透明以贴合终端主题 */
+.app .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
+/* 广播警示徽标：活跃标签处于广播组时浮在内容区右上角，时刻可见键盘落点。
+   不挡交互（pointer-events: none），右侧避开 12px 滚动条槽 */
+.broadcast-badge {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  z-index: 25;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warn) 14%, var(--menu-bg));
+  border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
+  color: var(--warn);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(18px);
+}
+
+/* 新建终端失败提示条（tmux 不可用等）：浮在内容区左下角，下次成功创建即消失 */
+.create-error {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 30;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--menu-bg);
+  border: 1px solid var(--hairline);
+  color: #f38ba8; /* 红：Mocha/Latte 下均可用作的错误色 */
+  font-size: 12px;
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(18px);
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
