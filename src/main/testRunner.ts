@@ -1,4 +1,4 @@
-import { runCliSequence, runWorkflow } from './interactionTests'
+import { runCliSequence, runResilience, runWorkflow } from './interactionTests'
 import { app, BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import { execFile } from 'child_process'
 import type { EventEmitter } from 'events'
@@ -40,6 +40,7 @@ export function prepareTests(ctx: TestContext) {
     input: runInputSequence,
     cli: (win) => runCliSequence(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     workflow: (win) => runWorkflow(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
+    resilience: (win) => runResilience(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     sidebar: runSidebarSequence,
     search: runSearchSequence,
     splits: runSplitsSequence,

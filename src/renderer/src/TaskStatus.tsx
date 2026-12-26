@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import type { IMarker, Terminal } from '@xterm/xterm'
 import { api } from './api'
+import type { CommandStatus } from '../../shared/types'
 
-type Status = { started?: number; code?: number; seconds?: number; process?: string }
+type Status = CommandStatus & { process?: string }
 interface Pane {
   tab: string
   status: Status
+  hidden: () => boolean
   prompt?: IMarker
   marks: IMarker[]
 }
@@ -30,11 +32,11 @@ export function commandLines(id: string) {
 }
 
 export function attachStatus(id: string, tab: string, t: Terminal, hidden: () => boolean) {
-  const pane: Pane = { tab, status: {}, marks: [] }
+  const pane: Pane = { tab, status: {}, marks: [], hidden }
   panes.set(id, pane)
   t.parser.registerOscHandler(133, (data) => {
     if (t.buffer.active.type !== 'normal') return false
-    const [event, value] = data.split(';')
+    const [event] = data.split(';')
     if (event === 'A') {
       pane.prompt?.dispose()
       pane.prompt = t.registerMarker()
@@ -45,14 +47,6 @@ export function attachStatus(id: string, tab: string, t: Terminal, hidden: () =>
         if (pane.marks.length > 500) pane.marks.shift()?.dispose()
       }
       pane.prompt = undefined
-      pane.status = { started: Date.now() }
-      notify()
-    } else if (event === 'D' && pane.status.started) {
-      const seconds = Math.floor((Date.now() - pane.status.started) / 1000)
-      const code = /^\d{1,5}$/.test(value) ? Number(value) : undefined
-      pane.status = { seconds, code }
-      if (hidden() && seconds >= 10 && code !== undefined) api.taskComplete(code, seconds)
-      notify()
     }
     return true
   })
@@ -67,6 +61,15 @@ export function detachStatus(id: string) {
 
 // 未开启 OSC 133 时，仅以 tmux 前台进程提供运行提示，不推断退出码。
 export function observeProcesses() {
+  const unsubscribe = api.onTask((id, status, completed) => {
+    const pane = panes.get(id)
+    if (!pane) return
+    pane.status = status
+    if (completed && pane.hidden() && status.code !== undefined && status.seconds !== undefined && status.seconds >= 10) {
+      api.taskComplete(status.code, status.seconds)
+    }
+    notify()
+  })
   let stopped = false
   let timer: ReturnType<typeof setTimeout>
   const refresh = async () => {
@@ -85,17 +88,20 @@ export function observeProcesses() {
     timer = setTimeout(refresh, document.hidden ? 8000 : 2500)
   }
   timer = setTimeout(refresh, 2500)
-  return () => { stopped = true; clearTimeout(timer) }
+  return () => { stopped = true; clearTimeout(timer); unsubscribe() }
+}
+
+export function taskLabel(states: Status[]): string {
+  const running = states.find((s) => s.started || s.process)
+  const finished = states.find((s) => s.code) ?? states.find((s) => s.code === 0)
+  return running ? '▶ ' + (running.process || '运行中')
+    : finished ? (finished.code ? '✗ ' + finished.code : '✓') + ' ' + finished.seconds + 's'
+    : ''
 }
 
 function summary(tab: string): string {
   const states = [...panes.values()].filter((p) => p.tab === tab).map((p) => p.status)
-  const running = states.find((s) => s.started || s.process)
-  const finished = states.find((s) => s.code) ?? states.find((s) => s.code === 0)
-  const label = running ? '▶ ' + (running.process || '运行中')
-    : finished ? (finished.code ? '✗ ' + finished.code : '✓') + ' ' + finished.seconds + 's'
-    : ''
-  return (unread.has(tab) ? '● ' : '') + label
+  return (unread.has(tab) ? '● ' : '') + taskLabel(states)
 }
 
 export function TaskStatus({ tab }: { tab: string }) {

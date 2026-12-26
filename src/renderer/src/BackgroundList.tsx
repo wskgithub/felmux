@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { api, type BackgroundTerm, type UnparkedTab } from './api'
+import { taskLabel } from './TaskStatus'
 
 interface Props {
   onClose: () => void
@@ -20,7 +21,15 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
   }
 
   useEffect(() => {
-    reload()
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = async () => {
+      const data = await api.listBackground().catch(() => null)
+      if (stopped) return
+      if (data) setRows(data)
+      timer = setTimeout(refresh, 2500)
+    }
+    void refresh()
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
       e.preventDefault()
@@ -28,7 +37,11 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
       onCloseRef.current()
     }
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      window.removeEventListener('keydown', onKey, true)
+    }
   }, [])
 
   const restoreOne = (id: string) => {
@@ -93,7 +106,8 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
             {rows.map((row) => (
               <li key={row.id} className="bg-row" data-bg-id={row.id}>
                 <div className="bg-meta">
-                  <div className="bg-title">{row.title}</div>
+                  <div className="bg-title">{row.title} <span className="task-status"
+                    data-failed={taskLabel(row.tasks).includes('✗') || undefined}>{taskLabel(row.tasks)}</span></div>
                   <div className="bg-command">{row.command}</div>
                   {row.cwd && <div className="bg-cwd">{row.cwd}</div>}
                 </div>

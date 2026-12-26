@@ -28,10 +28,23 @@ data="$XDG_CONFIG_HOME/term-manager"
 mkdir -p "$data" "$root/second"
 printf '%s\n' '{"version":1,"disabled":["files"]}' > "$data/plugin-state.json"
 app="$package/term-manager"
+# 仅阻断测试应用的 attach。保留真正的 tmux 服务器和 shell，验证存档能跨进程恢复。
+export TM_TEST_TMUX="$(command -v tmux)"
+mkdir "$root/bin"
+cat > "$root/bin/tmux" <<'SH'
+#!/bin/bash
+if [[ -f "$TMUX_TMPDIR/offline" && " $* " == *" attach-session "* ]]; then
+  echo blocked >> "$TMUX_TMPDIR/attempts"
+  exit 1
+fi
+exec "$TM_TEST_TMUX" "$@"
+SH
+chmod +x "$root/bin/tmux"
+export PATH="$root/bin:$PATH"
 "$app" --no-sandbox --e2e-input --smoke --open-dir="$root" &
 pid=$!
 wait_for_tabs() {
-  for i in {1..100}; do
+  for i in {1..150}; do
     kill -0 "$pid"
     if [[ -f "$data/sessions.json" ]] &&
        node -e 'const s=require(process.argv[1]); process.exit(Number(!(s.ownerPid===+process.argv[2] && s.tabs.length===+process.argv[3])))' \
@@ -56,6 +69,41 @@ done
 grep -qx readline "$root/alt-result"
 timeout 15 "$app" --no-sandbox --e2e-tabs=20 --open-dir="$root/second"
 wait_for_tabs 2
+window=$(xdotool search --onlyvisible --pid "$pid" | head -1)
+record="$data/sessions.json"
+socket=$(node -p 'require(process.argv[1]).socketName' "$record")
+session=$(node -p 'require(process.argv[1]).sessionName' "$record")
+test -S "$root/tmux-$(id -u)/$socket"
+trap 'tmux -L "$socket" kill-server 2>/dev/null || true' EXIT
+tmux -L "$socket" send-keys -t "=$session:" 'sleep 90' Enter
+sleep 0.4
+before=$(tmux -L "$socket" list-panes -s -F '#{pane_pid} #{pane_current_command}')
+grep -q sleep <<<"$before"
+wait_for_failure() {
+  for i in {1..80}; do
+    if [[ -s "$root/attempts" ]] && [[ $(wc -l < "$root/attempts") -ge "$1" ]]; then return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+touch "$root/offline"
+tmux -L "$socket" detach-client -s "$session"
+wait_for_failure 3
+xdotool windowfocus --sync "$window" key ctrl+shift+t
+sleep 0.5
+wait_for_tabs 2
+xdotool key ctrl+shift+q
+wait "$pid"
+test "$(node -p 'require(process.argv[1]).socketName' "$record")" = "$socket"
+"$app" --no-sandbox &
+pid=$!
+wait_for_failure 4
+mv "$root/offline" "$root/online"
+wait_for_tabs 2
+test "$(node -p 'require(process.argv[1]).socketName' "$record")" = "$socket"
+test "$(tmux -L "$socket" list-panes -s -F '#{pane_pid} #{pane_current_command}')" = "$before"
+tmux -L "$socket" send-keys -t "=$session:" C-c
+sleep 0.4
 window=$(xdotool search --onlyvisible --pid "$pid" | head -1)
 xdotool windowfocus --sync "$window" key ctrl+shift+q
 wait "$pid"

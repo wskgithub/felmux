@@ -7,6 +7,10 @@ All notable changes to Term Manager are documented in this file.
 
 ### English
 
+- **0.4.1** preserves live sessions across failed tmux reconnects and supports
+  manual retry. Workspace restores check directories and profiles up front.
+  Search results are paginated by pane, parked terminals track OSC 133 commands,
+  and paste previews show the complete text and recipients.
 - **0.4.0** adds busy pane and exit prompts, tmux client reconnection, guarded
   multiline and broadcast pastes, editable shortcuts and Unicode 11 cell widths.
 - Global search, workspace templates, OSC 133 task status, command jumps and
@@ -152,6 +156,8 @@ All notable changes to Term Manager are documented in this file.
 
 ### 中文
 
+- **0.4.1** 在 tmux 重连失败后保留原会话，支持手动和延迟重试。工作区恢复前检查目录及终端配置。
+  全局搜索按窗格分页，后台终端继续跟踪 OSC 133 命令，长文本粘贴可预览全文及接收目标。
 - **0.4.0** 增加忙碌分屏和退出确认、tmux 控制连接重连、多行与广播粘贴预览、可配置快捷键和 Unicode 11 字符宽度。
 - 新增全局搜索、工作区模板、OSC 133 任务状态、命令跳转、可选 Bash 集成和不含终端正文的诊断导出。
 - 合并相邻的 tmux 输出事件，仅最近使用的六个标签尝试 WebGL 渲染，Wayland 分屏布局变化后主动校准行列数。

@@ -2,9 +2,9 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notificati
 import { execFile } from 'child_process'
 import { EventEmitter } from 'events'
 import { prepareTests, filesProbe } from './testRunner'
-import { statSync } from 'fs'
-import { readFile } from 'fs/promises'
-import { extname, join, resolve, sep } from 'path'
+import { constants, statSync } from 'fs'
+import { access, readFile, realpath, stat } from 'fs/promises'
+import { extname, isAbsolute, join, resolve, sep } from 'path'
 import { ProfileRegistry, type Profile } from './profiles'
 import { SettingsStore, listMonospaceFonts } from './settings'
 import { agentName, listAgents, resolveAgent } from './agents'
@@ -52,6 +52,7 @@ const backend = new TmuxBackend(
 hub.on('background:closed', () => {
   if (!closeFinished) persistSession()
 })
+hub.on('session:reconciled', () => persistSession())
 
 let mainWindow: BrowserWindow | null = null
 
@@ -197,6 +198,15 @@ function existingDir(p: unknown): string | undefined {
   } catch {
     return undefined
   }
+}
+
+// 省略目录才使用默认值。明确指定目录时先检查可进入性，避免 tmux 自行回退到 HOME。
+async function requiredDir(path: unknown): Promise<string> {
+  if (typeof path !== 'string' || !isAbsolute(path) || /[\r\n\0]/.test(path)) throw Error('请提供有效的绝对路径')
+  const dir = await realpath(path)
+  if (!(await stat(dir)).isDirectory()) throw Error('不是目录')
+  await access(dir, constants.X_OK)
+  return dir
 }
 
 function focusMainWindow(): void {
@@ -430,7 +440,10 @@ let closeFinished = false
 let finishing = false
 
 async function finishForegroundQuit(opts: { parkBusy: boolean; prompt: boolean }): Promise<void> {
+  // 断线时不能把未确认的窗口当作已结束，也不能用空快照覆盖可恢复的会话。
+  if (backend.disconnected) return backend.dispose({ keep: true })
   const { busy, idle } = await backend.classifyForeground()
+  if (backend.disconnected) return backend.dispose({ keep: true })
   const exiting = new Set(opts.parkBusy ? busy : [])
   const keep = exiting.size > 0 || backend.backgroundCount() > 0
   if (!persistSession({ promptRestore: opts.prompt, exiting }) && keep) {
@@ -463,6 +476,7 @@ async function quitForeground(parkBusy = false): Promise<void> {
 async function considerQuit(explicit = false): Promise<void> {
   if (quitPrompting || finishing || closeFinished) return
   quitPrompting = true
+  if (backend.disconnected) return quitForeground()
   await backendStarted?.catch(() => undefined)
   if ((explicit || settingsStore.get().keepSessionOnExit) && (await backend.classifyForeground()).busy.length) {
     mainWindow?.webContents.send('session:quit-prompt')
@@ -480,6 +494,11 @@ function agentProfile(agentId: string): Profile | undefined {
     command: resolved.argv[0],
     args: resolved.argv.slice(1)
   }
+}
+
+function resolveProfile(id: string): Profile | undefined {
+  return registry.get(id) ?? plugins.getProfile(id) ??
+    (id.startsWith('agent:') ? agentProfile(id.slice(6)) : undefined)
 }
 
 function registerIpc(): void {
@@ -564,8 +583,18 @@ function registerIpc(): void {
   ipcMain.handle('plugins:dir-path', () => plugins.rootDir())
 
   ipcMain.handle('pane:index', () => backend.paneIndex())
-  ipcMain.handle('background:matches', (_e, q, errors) =>
-    typeof q === 'string' ? backend.backgroundMatches(q, errors === true) : [])
+  ipcMain.handle('workspace:check', async (_e, profiles: string[], directories: string[]) => {
+    if (!Array.isArray(profiles) || profiles.length > 100 || profiles.some((id) => typeof id !== 'string') ||
+        !Array.isArray(directories) || directories.length > 6400) throw Error('工作区模板无效')
+    registry.refresh()
+    const unavailable = profiles.filter((id) => {
+      const profile = resolveProfile(id)
+      return !profile || profile.available === false
+    })
+    const paths = await Promise.all(directories.map((dir) => requiredDir(dir).catch(() => null)))
+    return { unavailable, paths }
+  })
+  ipcMain.handle('background:rows', (_e, id) => typeof id === 'string' ? backend.backgroundRows(id) : [])
   ipcMain.handle('pane:layout', (_e, id, layout) => backend.restoreLayout(id, layout))
   ipcMain.on('app:size', (_e, w, h) => {
     if (!mainWindow || !Number.isInteger(w) || !Number.isInteger(h)) return
@@ -573,14 +602,16 @@ function registerIpc(): void {
     mainWindow.setSize(Math.min(width, Math.max(w, 720)), Math.min(height, Math.max(h, 480)))
   })
   let lastNotification = 0
-  ipcMain.on('task:complete', (_e, code: number, seconds: number) => {
+  const notifyTask = (code: number, seconds: number) => {
     if (!settingsStore.get().taskNotifications || !Notification.isSupported() ||
         !Number.isInteger(code) || !Number.isInteger(seconds) || seconds < 10 ||
         Date.now() - lastNotification < 3000) return
     lastNotification = Date.now()
     new Notification({ title: code === 0 ? '终端任务完成' : '终端任务失败',
       body: `耗时 ${seconds} 秒，退出码 ${code}` }).show()
-  })
+  }
+  hub.on('background:complete', notifyTask)
+  ipcMain.on('task:complete', (_e, code: number, seconds: number) => notifyTask(code, seconds))
   ipcMain.handle('app:diagnostics', async () => {
     const tmux = await new Promise<string>((resolve) =>
       execFile('tmux', ['-V'], { timeout: 1500 }, (err, version) =>
@@ -599,10 +630,9 @@ function registerIpc(): void {
   ipcMain.handle('term:create', async (_e, profileId: string, cwd?: unknown) => {
     // 插件注入的 profile 同走此口：渲染层永远只传 id 引用（「插件:局部」），
     // 命令体一律由主进程侧注册表解析——不给渲染层开「任意命令直传」的面
-    const profile = registry.get(profileId) ?? plugins.getProfile(profileId) ??
-      (profileId.startsWith('agent:') ? agentProfile(profileId.slice(6)) : undefined)
+    const profile = resolveProfile(profileId)
     if (!profile) throw new Error(`profile not found: ${profileId}`)
-    const info = await backend.create(profile, existingDir(cwd))
+    const info = await backend.create(profile, cwd === undefined ? undefined : await requiredDir(cwd))
     persistSession() // 新窗口立即可恢复（不等渲染层 debounce 上报）
     return info
   })
@@ -648,7 +678,10 @@ function registerIpc(): void {
   // 会话恢复：附着成功时返回前台标签与分组/活跃/改名态（一次性，取后即清）。
   // 后台标签不在这里面。promptRestore：上次「移到后台」退出后，这次要先问。
   // 先等后端就绪再读结果（见 backendStarted 注释）
-  ipcMain.handle('session:restore', async () => {
+  ipcMain.on('session:retry', () => backend.retryConnection())
+  ipcMain.handle('session:restore', async (event) => {
+    // 首次附着失败可能早于渲染进程的事件订阅。
+    if (backend.disconnected) event.sender.send('term:connection', backend.connectionState)
     if (backendStarted) await backendStarted.catch(() => undefined)
     if (restoredTabs?.length) await backend.refreshLayouts()
     const tabs = restoredTabs ?? []
@@ -787,14 +820,13 @@ function registerIpc(): void {
 
   // 分屏：在 fromId pane 的右侧（h）/下方（v）分出新 pane。profile 沿 tab 的
   // 记录由主进程侧注册表解析（渲染层只传 id 引用，命令面与 term:create 一致）
-  ipcMain.handle('pane:split', (_e, tabId: string, fromId: string, dir: string, cwd?: unknown) => {
+  ipcMain.handle('pane:split', async (_e, tabId: string, fromId: string, dir: string, cwd?: unknown) => {
     const info = backend.tabInfo(tabId)
     if (!info) throw new Error(`tab not found: ${tabId}`)
-    const profile = registry.get(info.profileId) ?? plugins.getProfile(info.profileId) ??
-      (info.profileId.startsWith('agent:') ? agentProfile(info.profileId.slice(6)) : undefined)
+    const profile = resolveProfile(info.profileId)
     if (!profile) throw new Error(`profile not found: ${info.profileId}`)
     return backend
-      .splitPane(tabId, fromId, dir === 'h' ? 'h' : 'v', profile, typeof cwd === 'string' ? existingDir(cwd) ?? '' : undefined)
+      .splitPane(tabId, fromId, dir === 'h' ? 'h' : 'v', profile, cwd === undefined ? undefined : await requiredDir(cwd))
       .then((id) => {
         persistSession() // 与 term:create 同节拍（pane 挂在既有 window 上，对账幂等）
         return id

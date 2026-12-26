@@ -1,12 +1,13 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { randomInt, randomUUID } from 'crypto'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, statSync } from 'fs'
 import os from 'os'
 import { basename, join } from 'path'
 import { StringDecoder } from 'string_decoder'
 import type { Profile } from './profiles'
 import type {
   BackgroundTerm,
+  CommandStatus,
   PaneGeom,
   PaneSummary,
   PersistedSession,
@@ -156,6 +157,7 @@ export class TmuxBackend {
   private session = ''
   private sessionName = ''
   private socketName = ''
+  private serverPid = ''
   private autoWindow = ''
   private autoWindowKilled = false
   private inputBuffers = new Map<string, Uint8Array[]>()
@@ -188,9 +190,12 @@ export class TmuxBackend {
   private replayPending = new Set<string>()
   private disposed = false
   private recovering = false
+  private resumeRetry?: () => void
+  private retryDelay = 10000
   private replayTail = new Map<string, string[]>()
   private modeTail = new Map<string, string>()
   private modes = new Map<string, number>()
+  private tasks = new Map<string, CommandStatus>()
   // 附着和窗格对账完成前，新建标签必须等待。
   private starting: Promise<TermInfo[]> | null = null
 
@@ -204,7 +209,7 @@ export class TmuxBackend {
 
   /**
    * 启动后端。传入 attach（上次会话的持久化记录）时尝试附着既有服务器并恢复
-   * 标签（返回恢复的 TermInfo[]，顺序即标签栏顺序）；附着失败自动回落全新启动。
+   * 标签（返回恢复的 TermInfo[]，顺序即标签栏顺序）。原服务已结束才新建。
    */
   async start(attach?: PersistedSession): Promise<TermInfo[]> {
     if (this.starting) return this.starting
@@ -220,16 +225,25 @@ export class TmuxBackend {
   }
 
   private async doStart(attach?: PersistedSession): Promise<TermInfo[]> {
-    if (attach) {
+    this.recovering = !!attach
+    while (attach && !this.disposed) {
       try {
         const restored = await this.startAttach(attach)
         await this.configureSession().catch((e) => console.error('[tmux] session options:', e))
+        if (!this.proc) throw Error('tmux disconnected during session restore')
+        this.connected()
         return restored
       } catch (e) {
-        console.error('[tmux] attach failed, falling back to fresh start:', e)
+        console.error('[tmux] attach failed:', e)
         await this.stopClient()
+        // 这批标签尚未交给渲染进程。下次附着重新对账，不能复用半途创建的映射。
+        for (const id of this.tabs.keys()) this.cleanupTab(id)
+        for (const id of this.parked.keys()) this.dropParked(id)
+        if (await this.serverGone(attach.socketName, attach.sessionName)) break
+        await this.waitForRetry()
       }
     }
+    if (this.disposed) return []
     await this.startFresh()
     await this.configureSession()
     return []
@@ -271,6 +285,60 @@ export class TmuxBackend {
   private socketDir(): string {
     const uid = process.getuid?.() ?? 0
     return join(process.env.TMUX_TMPDIR ?? '/tmp', `tmux-${uid}`)
+  }
+
+  // attach 失败可能仅是客户端故障。单独查询服务器，超时、权限错误等均保留存档。
+  private async serverGone(socket: string, session: string): Promise<boolean> {
+    try {
+      statSync(join(this.socketDir(), socket))
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return false
+      // Unix socket 被临时移走时，tmux 进程和任务仍可能存活。
+      if (!this.serverPid) return true
+      try {
+        process.kill(Number(this.serverPid), 0)
+        return false
+      } catch (err) {
+        return (err as NodeJS.ErrnoException).code === 'ESRCH'
+      }
+    }
+    return new Promise((resolve) => {
+      execFile('tmux', ['-L', socket, 'list-sessions', '-F', '#{session_name}'],
+        { timeout: 2000, env: { ...process.env, LC_ALL: 'C' } }, (err, out, stderr) => {
+          resolve(err ? /^no server running on /.test(stderr) : !out.split('\n').includes(session))
+        })
+    })
+  }
+
+  get disconnected(): boolean { return this.recovering }
+
+  get connectionState(): 'failed' | 'connecting' | 'ready' {
+    return this.resumeRetry ? 'failed' : this.recovering ? 'connecting' : 'ready'
+  }
+
+  retryConnection(): void { this.resumeRetry?.() }
+
+  private waitForRetry(): Promise<void> {
+    if (this.disposed) return Promise.resolve()
+    this.recovering = true
+    return new Promise((resolve) => {
+      const resume = () => {
+        clearTimeout(timer)
+        this.resumeRetry = undefined
+        if (!this.disposed) this.emit('term:connection', 'connecting')
+        resolve()
+      }
+      const timer = setTimeout(resume, this.retryDelay)
+      this.retryDelay = Math.min(this.retryDelay * 2, 60000)
+      this.resumeRetry = resume
+      this.emit('term:connection', 'failed')
+    })
+  }
+
+  private connected(): void {
+    this.recovering = false
+    this.retryDelay = 10000
+    this.emit('term:connection', 'ready')
   }
 
   private spawnClient(socketName: string, attach?: string): void {
@@ -352,8 +420,26 @@ export class TmuxBackend {
     this.paneDecoders.clear()
     this.titleHold.clear()
     this.modeTail.clear()
-    for (let attempt = 0; attempt < 3 && !this.disposed; attempt++) {
-      if (attempt) await new Promise((resolve) => setTimeout(resolve, 300 * attempt))
+    // 断线期间可能错过结束标记，不能把未知结果一直显示为运行中。
+    for (const [id, status] of this.tasks) {
+      if (!status.started) continue
+      this.tasks.delete(id)
+      this.emit('term:task', id, {}, false)
+    }
+    for (let attempt = 0; !this.disposed; attempt++) {
+      if (attempt >= 3) {
+        if (await this.serverGone(this.socketName, this.sessionName)) {
+          if (this.disposed) return
+          this.onGone()
+          for (const id of this.parked.keys()) {
+            this.dropParked(id)
+            this.emit('background:closed', id)
+          }
+          this.connected()
+          return
+        }
+        await this.waitForRetry()
+      } else if (attempt) await delay(300 * attempt)
       if (this.disposed) return
       const repaint: string[] = []
       for (const [id, rec] of this.paneRecords) {
@@ -364,12 +450,20 @@ export class TmuxBackend {
       try {
         this.spawnClient(this.socketName, this.sessionName)
         const client = this.proc
-        const [session] = await this.send("display-message -p '#{session_id} #{session_name}'")
-        if (session !== `${this.session} ${this.sessionName}`) throw new Error('session changed')
-        const live = await this.send(`list-windows -t ${this.session} -F '#{window_id}'`)
+        const [session] = await this.send("display-message -p '#{session_id} #{session_name} #{pid}'")
+        if (session !== `${this.session} ${this.sessionName} ${this.serverPid}`) throw new Error('session changed')
+        const live = await this.liveWindows()
         for (const win of [...this.windowToTerm.keys()]) {
-          if (!live.includes(win)) this.onLine('%window-close ' + win)
+          if (!live.has(win)) this.onLine('%window-close ' + win)
           else await this.syncPanes(win, true)
+        }
+        // 创建窗口时若控制连接中断，tmux 可能已执行命令但回执丢失。
+        // 仅接管身份核验通过的原会话内的新窗口，保持在后台，不改变当前焦点。
+        for (const [win, w] of live) {
+          if (this.windowToTerm.has(win) || this.earlyWindowCloses.has(win)) continue
+          this.adoptParked({ id: randomUUID(), windowId: win, title: w.name || '恢复的终端',
+            profileId: 'restored' }, w.pane, win, [])
+          await this.syncPanes(win, true)
         }
         // 限制并发的长历史快照。新接管的窗格由挂载时的 replayTerm 负责。
         for (const id of repaint) {
@@ -378,8 +472,8 @@ export class TmuxBackend {
           if (text) this.emit('term:repaint', id, text)
         }
         if (!client || client !== this.proc) throw new Error('client disconnected')
-        this.recovering = false
-        this.emit('term:connection', 'ready')
+        this.connected()
+        this.emit('session:reconciled')
         return
       } catch (e) {
         console.warn('[tmux] reconnect failed', e)
@@ -389,15 +483,11 @@ export class TmuxBackend {
         this.resetProtocol()
       }
     }
-    this.recovering = false
-    if (!this.disposed) {
-      this.emit('term:connection', 'failed')
-      this.onGone()
-    }
   }
 
   /** 全新启动：私有 socket 服务器 + 收编 tmux 自动创建的会话 */
   private async startFresh(): Promise<void> {
+    this.serverPid = ''
     // PID 可重用，不能用它定位一个“新”服务器，否则可能接入旧实例。
     this.session = ''
     this.sessionName = ''
@@ -431,7 +521,21 @@ export class TmuxBackend {
       this.autoWindow = w[w.length - 1]?.trim() ?? ''
     }
     this.sessionName = `tmgr-${process.pid}`
-    this.emit('term:connection', 'ready')
+    const [pid] = await this.send("display-message -p '#{pid}'")
+    if (!/^\d+$/.test(pid)) throw Error('tmux: missing server pid')
+    this.serverPid = pid
+    this.connected()
+  }
+
+  private async liveWindows(): Promise<Map<string, { pane: string; name: string }>> {
+    const wins = await this.send(`list-windows -t ${this.session} -F '#{window_id} #{pane_id} #{window_name}'`)
+    const live = new Map<string, { pane: string; name: string }>()
+    for (const row of wins) {
+      const m = row.match(/^(@\d+)\s+(%\d+)\s+(.*)$/)
+      if (m) live.set(m[1], { pane: m[2], name: m[3] })
+    }
+    if (!live.size) throw new Error('no live windows to restore')
+    return live
   }
 
   /** 直接附着存档指定的会话，不创建临时会话，也不清理同一服务器的其他会话。 */
@@ -440,21 +544,16 @@ export class TmuxBackend {
       throw new Error(`socket missing: ${a.socketName}`)
     }
     this.spawnClient(a.socketName, a.sessionName)
-    const rows = await this.send("display-message -p '#{session_id} #{session_name}'")
-    const target = rows[0]?.match(/^(\$\d+) (.+)$/)
+    const rows = await this.send("display-message -p '#{session_id} #{session_name} #{pid}'")
+    const target = rows[0]?.match(/^(\$\d+) (.+) (\d+)$/)
     if (!target || target[2] !== a.sessionName) throw new Error('saved session not found')
     this.session = target[1]
     this.sessionName = target[2]
+    this.serverPid = target[3]
 
     // 窗口对账：sessions.json 记录的顺序 = 标签栏顺序（权威），tmux 侧多余的是
     // 崩溃后未及落盘的新建窗口 → 收养（新 id，标题取窗口名）；记录里已死的窗口丢弃
-    const wins = await this.send(`list-windows -t ${this.session} -F '#{window_id} #{pane_id} #{window_name}'`)
-    const live = new Map<string, { pane: string; name: string }>()
-    for (const row of wins) {
-      const m = row.trim().match(/^(@\d+)\s+(%\d+)\s+(.*)$/)
-      if (m) live.set(m[1], { pane: m[2], name: m[3] })
-    }
-    if (live.size === 0) throw new Error('no live windows to restore')
+    const live = await this.liveWindows()
 
     const restored: TermInfo[] = []
     const hit = new Set<string>()
@@ -522,7 +621,7 @@ export class TmuxBackend {
 
   /** 当前服务器身份（会话持久化用）；未启动或已终止时为 null */
   describe(): { socketName: string; sessionName: string } | null {
-    return this.proc && this.sessionName && this.session
+    return !this.disconnected && this.proc && this.sessionName && this.session
       ? { socketName: this.socketName, sessionName: this.sessionName }
       : null
   }
@@ -549,6 +648,8 @@ export class TmuxBackend {
    * 在 capture 的 %end 同步划定边界，同批次后续输出追加到快照末尾。
    */
   async takeReplay(id: string, strict = false): Promise<string> {
+    const status = this.tasks.get(id)
+    if (status) this.emit('term:task', id, status, false)
     const rec = this.paneRecords.get(id)
     if (!rec || !this.replayPending.has(id)) return ''
     let text = ''
@@ -562,7 +663,7 @@ export class TmuxBackend {
       )
       const [y, x, standard, button, all, sgr, alt, height, savedY, savedX, visible, cursorKeys, keypad, storedModes] =
         (state.at(-1) ?? '').split(' ')
-      const mask = this.modes.get(id) ?? (Number(storedModes) & 3)
+      const mask = ((this.modes.get(id) ?? Number(storedModes)) & 3) | (alt === '1' ? 4 : 0)
       this.modes.set(id, mask)
       const capture = `capture-pane -p -e -t ${rec.pane}`
       const [lines, saved] = await Promise.all([
@@ -699,24 +800,43 @@ export class TmuxBackend {
     else this.emit('term:data', id, converted)
   }
 
+  // 在丢弃后台正文前识别 OSC 133。仅存开始时间、时长与退出码，兼容 BEL 和 ST 分片。
+  private trackCommand(id: string, event: string, value?: string): void {
+    const started = this.tasks.get(id)?.started
+    if (event === 'D' && !started) return
+    const status: CommandStatus = event === 'C' ? { started: Date.now() } : {
+      seconds: Math.max(0, Math.floor((Date.now() - started!) / 1000)),
+      code: value && /^\d{1,5}$/.test(value) ? Number(value) : undefined
+    }
+    this.tasks.set(id, status)
+    const tab = this.paneRecords.get(id)?.tabId
+    if (tab && this.parked.has(tab)) {
+      if (status.code !== undefined) this.emit('background:complete', status.code, status.seconds)
+    } else this.emit('term:task', id, status, event === 'D')
+  }
+
   // tmux 3.2a 的 capture-pane 以及 format 均不提供这两个模式，记在私有 pane 上。
   private trackModes(id: string, pane: string, payload: Buffer): void {
     const data = (this.modeTail.get(id) ?? '') + payload.toString('latin1')
-    const tail = data.match(/\x1b(?:\[(?:\?[\d;]{0,64})?)?$/)?.[0]
+    const tail = data.match(/\x1b(?:\[(?:\?[\d;]{0,64})?|\][^\x00-\x1f]{0,128}\x1b?)?$/)?.[0]
     if (tail) this.modeTail.set(id, tail)
     else this.modeTail.delete(id)
     const previous = this.modes.get(id) ?? 0
     let mask = previous
-    for (const m of data.matchAll(/\x1b(?:c|\[\?([\d;]{1,64})([hl]))/g)) {
+    for (const m of data.matchAll(/\x1b(?:c|\[\?([\d;]{1,64})([hl])|\]133;([CD])(?:;([^\x00-\x1f]{0,120}))?(?:\x07|\x1b\\))/g)) {
+      if (m[3]) {
+        if (!(mask & 4)) this.trackCommand(id, m[3], m[4]?.split(';')[0])
+        continue
+      }
       if (!m[1]) mask = 0
       else for (const mode of m[1].split(';')) {
-        const bit = mode === '2004' ? 1 : mode === '1004' ? 2 : 0
+        const bit = mode === '2004' ? 1 : mode === '1004' ? 2 : ['47', '1047', '1049'].includes(mode) ? 4 : 0
         mask = m[2] === 'h' ? mask | bit : mask & ~bit
       }
     }
     if (mask !== previous) {
       this.modes.set(id, mask)
-      this.fire(`set-option -p -t ${pane} @tmgr_modes ${mask}`)
+      if ((mask & 3) !== (previous & 3)) this.fire(`set-option -p -t ${pane} @tmgr_modes ${mask & 3}`)
     }
   }
 
@@ -866,9 +986,10 @@ export class TmuxBackend {
   }
 
   async create(profile: Profile, cwdOverride?: string): Promise<TermInfo> {
+    if (this.disposed || this.resumeRetry) throw new Error('连接中断，请先恢复原会话')
     // 启动/附着和窗格对账完成后，才允许在目标会话上新建窗口。
     if (this.starting) await this.starting
-    if (this.recovering) throw new Error('正在重连，请稍后新建')
+    if (this.disposed || this.disconnected) throw new Error('正在重连，请稍后新建')
     if (!this.proc && this.parked.size) {
       // 旧后台无法确认已退出，不能把其 @N 编号带入全新服务器。
       throw new Error('后台会话连接中断，请重新启动以恢复')
@@ -941,6 +1062,7 @@ export class TmuxBackend {
    * pane_current_path，可能为空 → 回退 ~）。返回新 pane 的 termId。
    */
   async splitPane(tabId: string, fromId: string, dir: SplitDir, profile: Profile, override?: string): Promise<string> {
+    if (this.disconnected) throw new Error('连接中断，请先恢复原会话')
     const tab = this.tabs.get(tabId)
     const from = this.paneRecords.get(fromId)
     if (!tab?.alive || !from || from.tabId !== tabId) throw new Error('split: source pane not alive')
@@ -1172,6 +1294,7 @@ export class TmuxBackend {
 
   /** 关闭单个 pane；window 里只剩它时降级为关闭整个标签（tmux 同款语义） */
   killPane(id: string): void {
+    if (this.disconnected) return
     const rec = this.paneRecords.get(id)
     if (!rec) return
     const tab = this.tabs.get(rec.tabId)
@@ -1189,6 +1312,7 @@ export class TmuxBackend {
   }
 
   kill(id: string, opts?: { silent?: boolean }): void {
+    if (this.disconnected) return
     const tab = this.tabs.get(id)
     if (!tab?.alive) return
     tab.alive = false
@@ -1257,7 +1381,7 @@ export class TmuxBackend {
     }
   ): boolean {
     const tab = this.tabs.get(id)
-    if (!tab?.alive || this.parked.has(id)) return false
+    if (this.disconnected || !tab?.alive || this.parked.has(id)) return false
     const info: TermInfo = { ...tab.info }
     if (patch.title) info.title = patch.title
     if (patch.color !== undefined) info.color = patch.color
@@ -1275,6 +1399,7 @@ export class TmuxBackend {
 
   /** 一个后台标签拉回前台。回放标记先于 sync，避免恢复瞬间的输出和快照重复 */
   async unpark(id: string): Promise<UnparkedTab | null> {
+    if (this.disconnected) return null
     const p = this.parked.get(id)
     if (!p) return null
     this.parked.delete(id)
@@ -1299,6 +1424,7 @@ export class TmuxBackend {
 
   /** 结束后台里的一个终端（用户在列表里点「结束」） */
   killParked(id: string): void {
+    if (this.disconnected) return
     const p = this.parked.get(id)
     if (!p) return
     this.fire(`kill-window -t ${p.window}`)
@@ -1327,7 +1453,11 @@ export class TmuxBackend {
       } catch {
         // 窗口将死：列表里留一行，用户仍能结束或等下次刷新消失
       }
-      out.push({ id: p.info.id, title: p.info.title || '会话', command, cwd })
+      const tasks: CommandStatus[] = []
+      for (const [id, task] of this.tasks) {
+        if (this.paneRecords.get(id)?.tabId === p.info.id) tasks.push(task)
+      }
+      out.push({ id: p.info.id, title: p.info.title || '会话', command, cwd, tasks })
     }
     return out
   }
@@ -1370,21 +1500,11 @@ export class TmuxBackend {
     return result
   }
 
-  async backgroundMatches(query: string, errors: boolean): Promise<{ id: string; text: string }[]> {
-    const matches: { id: string; text: string }[] = []
-    if ((!query && !errors) || query.length > 200) return matches
-    for (const [id, rec] of this.paneRecords) {
-      if (!this.parked.has(rec.tabId)) continue
-      const lines = await this.send(`capture-pane -p -J -S -500 -t ${rec.pane}`).catch(() => [])
-      for (const line of lines.reverse()) {
-        if (errors && !/error|failed|fatal|exception|panic|失败|错误/i.test(line)) continue
-        if (!line.toLowerCase().includes(query.toLowerCase())) continue
-        const start = Math.max(0, line.toLowerCase().indexOf(query.toLowerCase()) - 60)
-        matches.push({ id, text: line.slice(start, start + 512) })
-        if (matches.length >= 50) return matches
-      }
-    }
-    return matches
+  async backgroundRows(id: string): Promise<string[]> {
+    const rec = this.paneRecords.get(id)
+    if (this.disconnected || !rec || !this.parked.has(rec.tabId)) return []
+    const lines = await this.send(`capture-pane -p -J -S -500 -t ${rec.pane}`).catch(() => [])
+    return lines.slice(-500).map((s) => s.slice(0, 4096).trimEnd())
   }
 
   async restoreLayout(id: string, layout: string): Promise<void> {
@@ -1477,6 +1597,7 @@ export class TmuxBackend {
     }
     this.replayPending.delete(id)
     this.modeTail.delete(id)
+    this.tasks.delete(id)
     this.modes.delete(id)
     this.replayTail.delete(id)
     const t = this.inputTimers.get(id)
@@ -1514,7 +1635,8 @@ export class TmuxBackend {
   async dispose(opts: { keep?: boolean } = {}): Promise<void> {
     if (this.disposed) return
     this.disposed = true
-    if (this.proc && this.session && !opts.keep) {
+    this.resumeRetry?.()
+    if (this.proc && this.session && !opts.keep && !this.disconnected) {
       try {
         await this.send(`kill-session -t ${this.session}`)
       } catch {

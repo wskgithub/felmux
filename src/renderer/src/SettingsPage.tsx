@@ -523,13 +523,13 @@ export function SettingsPage({
                 </Note>
               </Group>
               <Group title="输入与任务">
-                <ToggleRow name="多行粘贴前预览" desc="含换行符的文本需确认。广播到多个终端时始终确认。"
+                <ToggleRow name="粘贴多行或长文本前预览" desc="包含换行或超过 4096 字符时确认。广播到多个终端时始终确认。"
                   input={toggleInput('confirmMultiline', settings.confirmMultiline, (v) => onChange({ confirmMultiline: v }))} />
                 <ToggleRow name="Shift+Enter 发送 CSI u" desc="给支持该编码的命令行工具发送独立换行键。普通 Shell 建议关闭。"
                   input={toggleInput('shiftEnterCsi', settings.shiftEnterCsi, (v) => onChange({ shiftEnterCsi: v }))} />
                 <ToggleRow name="Bash 命令标记" desc="为新建 Bash 设置 PS0 和 PROMPT_COMMAND，支持耗时、退出码和命令跳转。已有 Shell 配置可能覆盖标记。"
                   input={toggleInput('shellIntegration', settings.shellIntegration, (v) => onChange({ shellIntegration: v }))} />
-                <ToggleRow name="任务完成通知" desc="支持 OSC 133 的终端在后台完成超过 10 秒的命令时发送桌面通知。"
+                <ToggleRow name="任务完成通知" desc="窗口失焦、标签未激活或移入后台时，为运行至少 10 秒的 OSC 133 命令发送完成通知。"
                   input={toggleInput('taskNotifications', settings.taskNotifications, (v) => onChange({ taskNotifications: v }))} />
               </Group>
               <Group title="组内广播">

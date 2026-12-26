@@ -91,7 +91,8 @@ runtime versions and pane counts. It excludes terminal contents, paths and comma
 
 ## CLI input and task status
 
-- A preview opens before multiline pastes, including a trailing newline. Change this
+- A scrollable preview shows the full paste for text containing a line break or
+  over 4096 characters. A separate warning flags a trailing newline. Change this
   under Terminal → Input and tasks. A paste to multiple terminals always shows the
   recipients. Send to the current pane only, confirm all, or cancel with `Esc`.
   Use the broadcast badge to pause and resume. Each destination uses its own
@@ -107,7 +108,9 @@ runtime versions and pane counts. It excludes terminal contents, paths and comma
   and duration. Enable Bash command markers for **new Bash terminals** to supply
   `PS0` and `PROMPT_COMMAND`. Shell startup files may override them. Optional desktop
   notifications cover completed tasks lasting at least ten seconds in an unfocused
-  window or inactive tab.
+  window, inactive tab or parked terminal. While the app is running, the background
+  list tracks marked commands and refreshes automatically. Exit codes missed during
+  disconnection remain unknown.
 
 <details>
 <summary>Optional Zsh command markers</summary>
@@ -134,8 +137,11 @@ add-zsh-hook precmd term_manager_precmd
 
 Open either tool from `+` or the command palette. `Ctrl+Shift+H` searches tabs,
 current processes, working directories, marked commands, errors and screen text.
-It includes up to 500 lines of parked pane history. Selecting a parked result
-restores its tab. Results are limited to 150 matches. No separate history is written.
+Use case-sensitive, whole-word or regular expression matching. Each pane shows
+its first five results and has its own **Show more** button. Searches cover up to
+4096 characters per line and the most recent 500 lines in parked panes. Selecting
+a parked result restores its tab and highlights the text if it is still available.
+Regular expressions run in a worker with a timeout. No separate history is written.
 
 Use `Ctrl+Shift+O` to save a named workspace. Restoring it adds new terminals to
 the current window and applies the saved window size, font, tabs, groups, pins,
@@ -144,6 +150,9 @@ reconnect using the local profile definition. Use **Background terminals** to
 resume an existing process. Templates live in local app storage. Optional startup
 commands are saved in plain text and require explicit opt-in on each restore.
 Keep secrets out of templates. The command targets the first local shell only.
+The app checks all profiles and local directories before opening any tabs.
+Enter a replacement absolute path for this restore or skip affected tabs.
+Repairs, skips and partial failures suppress the startup command.
 
 ## Custom themes
 
@@ -348,9 +357,12 @@ All split panes in a tab move together.
   before quitting with busy foreground terminals. Closing a busy split offers
   cancellation, ending that pane, or parking the entire tab. Existing parked
   terminals stay alive.
-- When the tmux control client disconnects unexpectedly, input pauses during up
-  to three attempts to reattach to that session, reconcile panes and repaint the
-  screen. Pending keystrokes are discarded to prevent duplicate execution.
+- During a tmux control disconnect the screen stays visible and input and tab
+  creation pause. After three quick attempts, retries back off from 10 to 60
+  seconds. Click **Reconnect now** to retry immediately. The saved session remains
+  intact even if you quit while disconnected. Reconnection checks pane layouts,
+  repaints the screen and parks unrecorded windows from the same session.
+  Pending keystrokes are discarded to prevent duplicate execution.
 - Open **Background terminals** from the new-tab menu to see commands and working
   directories, restore or end individual terminals, or restore them all. Restored
   tabs retain their splits, groups, pins and custom names. Screen contents replay
@@ -746,6 +758,7 @@ npx electron out/main/index.js --e2e-input --e2e-quit --no-sandbox
 xvfb-run -a npx electron out/main/index.js --e2e-cli --e2e-quit --no-sandbox
 # Includes a controlled tmux detach, workspace restoration and a 50,000-line stream.
 xvfb-run -a npx electron out/main/index.js --e2e-workflow --e2e-quit --no-sandbox
+xvfb-run -a npx electron out/main/index.js --e2e-resilience --e2e-quit --no-sandbox
 ```
 
 ```bash

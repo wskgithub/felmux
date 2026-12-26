@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { isAbsolute, join } from 'path'
 import type { Profile } from '../shared/types'
 
 export type { Profile } from '../shared/types'
@@ -27,6 +27,7 @@ interface ConfigFile {
 
 // PATH 探测（声明式插件的 profile 注入复用：同样只看 existsSync）
 export function findOnPath(command: string): boolean {
+  if (isAbsolute(command)) return existsSync(command)
   const path = process.env['PATH'] ?? ''
   for (const dir of path.split(':')) {
     if (dir && existsSync(join(dir, command))) return true

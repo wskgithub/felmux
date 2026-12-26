@@ -1,5 +1,7 @@
 import { app, clipboard, type BrowserWindow } from 'electron'
 import { execFileSync } from 'node:child_process'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { EventEmitter } from 'node:events'
 import type { TmuxBackend } from './tmux'
 import type { SettingsStore } from './settings'
@@ -254,6 +256,164 @@ export async function runWorkflow(win: BrowserWindow, ctx: InteractionTest) {
   check('unread', await until("document.querySelectorAll('.tab')[1].textContent.includes('●')"))
   check('diagnostics', !!JSON.parse(diagnostics).build.utc && !diagnostics.includes('WORKFLOW_') && !diagnostics.includes('/tmp'))
   console.log('E2E_WORKFLOW_RESULT ' + JSON.stringify({ ok: true, checks }))
+  if (ctx.argvHas('--e2e-quit')) {
+    await backend.dispose()
+    app.exit(0)
+  }
+}
+
+// 只操作 prepareTests 创建的 HOME 和独立 tmux socket。
+export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
+  const { backend, hub, settingsStore, waitUntil, pressKey, delay } = ctx
+  const js = <T,>(expr: string): Promise<T> => win.webContents.executeJavaScript(expr, true)
+  const key = (k: string) => pressKey(win, k, ['ctrl', 'shift'])
+  const until = (expr: string) => waitUntil(() => js<boolean>(expr), 5000, 50)
+  const check = (name: string, ok: boolean) => {
+    if (!ok) throw Error('resilience: ' + name)
+    console.log('E2E_RESILIENCE', name, 'ok')
+  }
+  const enterValue = async (selector: string, value: string) => {
+    await js("(() => { const el = document.querySelector(" + JSON.stringify(selector) +
+      "); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " +
+      JSON.stringify(value) + "); el.dispatchEvent(new Event('input', {bubbles:true})) })()")
+    await delay(80)
+  }
+  const click = (selector: string) => js("document.querySelector(" + JSON.stringify(selector) + ").click()")
+  settingsStore.set({ shellIntegration: true })
+  await js('window.__e2eStart(1)')
+  check('boot', await until('window.__e2e.done && window.__e2e.created === 1'))
+  const [first, second] = await js<string[]>('window.__e2eTabIds()')
+  const { socketName, sessionName } = backend.describe()!
+  const tmux = (...args: string[]) =>
+    execFileSync('tmux', ['-L', socketName, ...args], { encoding: 'utf8' }).trim()
+  const format = ['list-panes', '-s', '-F', '#{pane_pid} #{pane_current_command}']
+  backend.write(first, 'sleep 60\r')
+  check('job-start', await waitUntil(() => tmux(...format).includes('sleep'), 3000, 80))
+  const before = tmux(...format)
+  const bin = join(app.getPath('home'), 'bin')
+  mkdirSync(bin)
+  // 只拒绝控制客户端的 attach，list-sessions 等照常连接真实服务器。
+  writeFileSync(join(bin, 'tmux'), '#!/bin/sh\ncase " $* " in *" attach-session "*) exit 1;; esac\nPATH="$REAL_PATH" exec tmux "$@"\n', { mode: 0o700 })
+  const original = process.env.PATH!
+  try {
+    process.env.REAL_PATH = original
+    process.env.PATH = bin + ':' + original
+    tmux('detach-client', '-s', sessionName)
+    check('retry-exhausted', await until("!!document.querySelector('.connection-notice button')"))
+    backend.write(second, "echo DISCONNECTED_INPUT\r")
+    await key('T')
+    await key('W')
+    await delay(150)
+    check('retain-tabs', await js<boolean>("window.__e2eTabIds().length===2 && !document.body.textContent.includes('会话已退出')"))
+    check('block-overwrite', !backend.describe() && backend.windowIds().size === 2 &&
+      await backend.create({ id: 'bash', name: 'bash', command: 'bash' }).then(() => false, () => true))
+  } finally {
+    process.env.PATH = original
+    delete process.env.REAL_PATH
+  }
+  tmux('new-window', '-d', '-n', 'unrecorded', '-t', sessionName, 'sleep 60')
+  await click('.connection-notice button')
+  check('manual-retry', await until("!document.querySelector('.connection-notice')") &&
+    backend.describe()?.socketName === socketName &&
+    before.split('\n').every((row) => tmux(...format).split('\n').includes(row)))
+  const found = await backend.listBackground()
+  check('recover-unrecorded', found.length === 1 && found[0].title === 'unrecorded')
+  backend.killParked(found[0].id)
+  backend.write(second, "printf 'CHECK_%s\\n' LIVE\r")
+  check('no-stale-input', await until("window.__e2ePaneHas(1,'CHECK_LIVE')") &&
+    !(await js<boolean>("window.__e2ePaneHas(1,'DISCONNECTED_INPUT')")))
+  backend.write(first, '\x03')
+
+  const count = ctx.inputCount()
+  await clipboard.writeText('x'.repeat(8192) + '\nTAIL_VISIBLE\n')
+  await key('V')
+  check('paste-complete-preview', await until("document.querySelector('.paste-preview')?.textContent.endsWith('TAIL_VISIBLE\\n') && !!document.querySelector('[data-dialog=paste] strong')"))
+  await pressKey(win, 'Escape')
+  check('paste-no-write', await until("window.__e2eDialog() === ''") && ctx.inputCount() === count)
+
+  const [noisy, quiet] = await backend.paneIndex()
+  backend.write(noisy.id, "printf 'LOUD TAG_%03d\\n' {1..210}\r")
+  backend.write(quiet.id, "printf 'QUIET TAG_%s\\n' RARE\r")
+  check('logs', await until("[0,1].some(i=>window.__e2ePaneHas(i,'LOUD TAG_210')) && [0,1].some(i=>window.__e2ePaneHas(i,'QUIET TAG_RARE'))"))
+  const input = '.utility-card [type=search]'
+  await key('H')
+  check('global-open', await until("!!document.querySelector('.utility-card input[type=search]')"))
+  await enterValue(input, 'tag')
+  check('per-pane-results', await until("document.querySelectorAll('.search-group').length===2 && document.querySelector('.utility-results').textContent.includes('QUIET TAG_RARE')"))
+  await click('.show-more')
+  check('more', await until("document.querySelectorAll('.search-group code').length>50"))
+  await click('.utility-row label:nth-of-type(2) input')
+  check('whole-word', await until("document.querySelector('.utility-card small').textContent.includes('没有找到')"))
+  await click('.utility-row label:nth-of-type(2) input')
+  check('literal-restored', await until("document.querySelectorAll('.search-group').length===2"))
+  await click('.utility-row label:first-of-type input')
+  check('case-sensitive', await until("document.querySelector('.utility-card small').textContent.includes('没有找到')"))
+  await enterValue(input, 'TAG_2[01]0')
+  await click('.utility-row label:last-of-type input')
+  check('regex', await until("document.querySelector('.utility-results').textContent.includes('LOUD TAG_210')"))
+  await enterValue(input, '[')
+  check('invalid-pattern', await until("document.querySelector('.utility-card small').textContent.includes('正则表达式无效')"))
+  await pressKey(win, 'Escape')
+  await delay(150)
+
+  const project = join(app.getPath('home'), 'project')
+  const moved = project + '-moved'
+  mkdirSync(project)
+  backend.write(second, 'cd "$HOME/project"\r')
+  check('change-dir', await waitUntil(async () => (await backend.paneCwdOf(second)) === project, 2000, 50))
+  await key('O')
+  check('workspace-open', await until("!!document.querySelector('.utility-card form')"))
+  await enterValue('[aria-label=工作区名称]', 'layout')
+  await enterValue('[aria-label=启动命令]', 'echo SHOULD_NOT_RUN')
+  await click('.utility-card form button')
+  check('workspace-save', await until("!!document.querySelector('[data-restore]')"))
+  renameSync(project, moved)
+  await click('.utility-card input[type=checkbox]')
+  await click('[data-restore]')
+  check('missing-dir-blocks-all', await until("!!document.querySelector('.workspace-repair input')") && backend.windowIds().size === 2)
+  await enterValue('.workspace-repair input', moved)
+  await click('[data-restore]')
+  check('repair-cwd', await until("!document.querySelector('.utility-card')") &&
+    (await backend.paneIndex()).filter((p) => p.cwd === moved).length === 2 &&
+    await js<boolean>("!window.__e2ePaneHas(2,'SHOULD_NOT_RUN')"))
+  await key('O')
+  check('template-intact', await until("!!document.querySelector('.utility-results button')"))
+  await click('.utility-results button')
+  await click('[data-restore]')
+  check('skip-available', await until("!!document.querySelector('[data-skip]')"))
+  await click('[data-skip]')
+  check('skip-affected', await until("!!document.querySelector('.utility-card [role=status]')") && backend.windowIds().size === 5)
+  check('summary-focused', await until("!!document.activeElement.closest('.utility-card')"))
+  await pressKey(win, 'Escape')
+  check('workspace-dismissed', await until("!document.querySelector('.utility-card')"))
+
+  let completions = 0
+  hub.on('background:complete', (code, seconds) => { if (code === 1 && seconds >= 10) completions++ })
+  backend.write(second, "sleep 10.2; printf 'PARK_%s\\n' HIGHLIGHT; false\r")
+  check('task-start', await waitUntil(() => backend.tabBusy(second), 3000, 80))
+  await js('window.__e2eCloseTab(1)')
+  check('park-dialog', await until("window.__e2eDialog()==='tab'"))
+  await js("window.__e2eDialogClick('park')")
+  check('parked', await until('window.__e2eTabIds().length===4'))
+  await js('window.__e2eOpenBackground()')
+  check('parked-running', await until("document.querySelector('.bg-title')?.textContent.includes('运行中')"))
+  check('parked-complete', await waitUntil(() => completions === 1, 15000, 100))
+  check('parked-failed', await until("!!document.querySelector('.bg-title [data-failed]')"))
+  await pressKey(win, 'Escape')
+  check('background-close-focus', await until("!window.__e2eDialog() && !!document.activeElement.closest('.xterm')"))
+  await key('H')
+  check('search-background', await until("!!document.querySelector('.utility-card input[type=search]')"))
+  await enterValue(input, 'PARK_HIGHLIGHT')
+  check('background-match', await until("document.querySelector('.search-group strong')?.textContent.includes('后台')"))
+  await pressKey(win, 'Enter')
+  check('replay-highlight', await until("window.__e2eSelection('" + second + "')?.includes('PARK_HIGHLIGHT')"))
+  check('restored-status', completions === 1 && await until("!!document.querySelector('.tab.active .task-status[data-failed]')"))
+  tmux('kill-server')
+  check('confirmed-exit', await waitUntil(() => !backend.disconnected && !backend.windowIds().size, 6500, 100))
+  await key('T')
+  check('fresh-after-exit', await waitUntil(() => !!backend.describe() && backend.describe()?.socketName !== socketName &&
+    backend.windowIds().size === 1, 5000, 100))
+  console.log('E2E_RESILIENCE_RESULT ok')
   if (ctx.argvHas('--e2e-quit')) {
     await backend.dispose()
     app.exit(0)

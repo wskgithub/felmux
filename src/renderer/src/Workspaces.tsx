@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type TermInfo, type TabGroup, type AppSettings, type UnparkedTab } from './api'
 
 interface SavedTab {
@@ -39,9 +39,10 @@ function load(): Workspace[] {
     const data = JSON.parse(localStorage.getItem(store) || '[]')
     if (!Array.isArray(data)) return []
     return data.filter((w) => w && typeof w.name === 'string' && Array.isArray(w.tabs) &&
-      w.tabs.length && w.tabs.length <= 100 && typeof w.command === 'string' &&
+      w.tabs.length && w.tabs.length <= 100 && Array.isArray(w.groups) && typeof w.command === 'string' &&
       w.tabs.every((t: SavedTab) => t?.tab && typeof t.tab.profileId === 'string' &&
-        Array.isArray(t.directories) && t.directories.length && t.directories.length <= 64))
+        Array.isArray(t.directories) && t.directories.length && t.directories.length <= 64 &&
+        t.directories.every((dir) => typeof dir === 'string')))
   } catch { return [] }
 }
 
@@ -53,6 +54,23 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
   const [run, setRun] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [replacements, setReplacements] = useState(new Map<string, string>())
+  const [invalid, setInvalid] = useState<SavedTab[]>([])
+  const [summary, setSummary] = useState('')
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const firstPath = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    // 「跳过」和「恢复」会从结果页移除，不能让 Escape 落到 body。
+    if (!busy && (summary || error)) (firstPath.current ?? closeButton.current)?.focus()
+  }, [busy, summary, error])
+  const choose = (entry?: Workspace) => {
+    select(entry)
+    setRun(false)
+    setError('')
+    setSummary('')
+    setInvalid([])
+    setReplacements(new Map())
+  }
   const persist = (next: Workspace[]) => {
     localStorage.setItem(store, JSON.stringify(next))
     setList(next)
@@ -80,31 +98,42 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
     const entry = { name: name.trim(), tabs: saved, groups, active, command,
       fontFamily: settings.fontFamily, fontSize: settings.fontSize, width: window.outerWidth, height: window.outerHeight }
     persist([entry, ...list])
-    select(entry)
-    setRun(false)
+    choose(entry)
     setName('')
     setCommand('')
   }
-  const restore = async (w: Workspace) => {
+  const restore = async (w: Workspace, skip = false) => {
+    const candidates = w.tabs.filter((t) => !skip || !invalid.includes(t))
+    if (!candidates.length) throw Error('没有可恢复的标签')
+    const dirs = [...new Set(candidates.flatMap((t) => t.directories))]
+    const { paths, unavailable } = await api.checkWorkspace(
+      [...new Set(candidates.map((t) => t.tab.profileId))], dirs.map((d) => replacements.get(d) ?? d))
+    const resolved = new Map(dirs.map((d, i) => [d, paths[i]]))
+    const missing = dirs.filter((d) => !resolved.get(d))
+    const blocked = candidates.filter((t) =>
+      unavailable.includes(t.tab.profileId) || t.directories.some((d) => !resolved.get(d)))
+    if (blocked.length) {
+      setInvalid(blocked)
+      setReplacements(new Map([...replacements, ...missing.map((d) => [d, replacements.get(d) ?? d] as const)]))
+      setRun(false)
+      throw Error('未创建标签。' +
+        (missing.length ? ' 请为无法进入的目录指定替代路径。' : '') +
+        (unavailable.length ? ' 不可用的终端配置 ' + unavailable.join('、') : ''))
+    }
+    setInvalid([])
     const mapped = new Map(w.groups.map((g) => [g.id, { ...g, id: crypto.randomUUID() }]))
     const items: UnparkedTab[] = []
     const errors: string[] = []
     const activePanes: Record<string, string> = {}
     let activeTab = ''
-    const available = [...await api.listProfiles(), ...(await api.listPlugins()).flatMap((p) => p.profiles)]
-    for (const { tab } of w.tabs) {
-      if (!available.some((p) => p.id === tab.profileId && p.available !== false) && !tab.profileId.startsWith('agent:')) {
-        throw Error('找不到终端配置，请先恢复 ' + tab.profileId)
-      }
-    }
-    api.restoreSize(w.width, w.height)
-    apply({ fontFamily: w.fontFamily, fontSize: w.fontSize })
-    for (const saved of w.tabs) {
-      const { tab, directories, renamed } = saved
+    for (const saved of candidates) {
+      const { tab, renamed } = saved
+      const directories = saved.directories.map((d) => resolved.get(d)!)
       try {
         const created = await api.createTerm(tab.profileId, directories[0])
         const group = tab.groupId ? mapped.get(tab.groupId) : undefined
-        items.push({ tab: { ...created, groupId: group?.id, pinned: tab.pinned, title: tab.title }, renamed, group })
+        const title = renamed || directories[0] === saved.directories[0] ? tab.title : created.title
+        items.push({ tab: { ...created, groupId: group?.id, pinned: tab.pinned, title }, renamed, group })
         if (w.active === tab.id) activeTab = created.id
         const paneIds = [created.id]
         for (const dir of directories.slice(1)) {
@@ -112,14 +141,27 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
         }
         if (paneIds.length > 1) await api.restoreLayout(created.id, saved.layout)
         activePanes[created.id] = paneIds[saved.active] ?? created.id
+        const actual = await Promise.all(paneIds.map((id) => api.termCwd(id)))
+        const mismatch = actual.findIndex((dir, i) => dir !== directories[i])
+        if (mismatch >= 0) {
+          const item = items[items.length - 1]
+          item.tab.title = '请核对目录 · ' + item.tab.title
+          throw Error(`分屏 ${mismatch + 1} 预期目录 ${directories[mismatch]}，实际目录 ${actual[mismatch] || '未知'}`)
+        }
       } catch (e) { errors.push(tab.title + ' · ' + String(e)) }
     }
     // 部分恢复失败也要接管已创建的终端，不留下无入口的进程。
     if (items.length) {
+      api.restoreSize(w.width, w.height)
+      apply({ fontFamily: w.fontFamily, fontSize: w.fontSize })
       for (const pane of Object.values(activePanes)) api.selectPane(pane)
       adopt(items, activeTab, activePanes)
     }
-    if (errors.length) throw Error('部分恢复失败，未执行启动命令。' + errors.join('，'))
+    if (errors.length || skip) {
+      setSummary(`完整恢复 ${candidates.length - errors.length} 个标签，跳过 ${w.tabs.length - candidates.length} 个，失败或部分恢复 ${errors.length} 个。未执行启动命令。`)
+      setError(errors.join('，'))
+      return
+    }
     if (run && w.command && shell(items[0].tab.profileId) && !/[\x00-\x1f\x7f]/.test(w.command)) {
       if (await api.termCwd(items[0].tab.id) !== w.tabs[0].directories[0]) throw Error('目录已变化，未执行启动命令')
       api.write(items[0].tab.id, w.command + '\r')
@@ -149,22 +191,39 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
       <p>恢复会追加标签并应用原字号、字体与窗口大小。远程连接使用本机已有的终端配置。</p>
       <div className="utility-results">{list.map((w) =>
         <button key={w.name} disabled={busy} className={selected === w ? 'current' : ''}
-          onClick={() => { select(w); setRun(false); setError('') }}>
+          onClick={() => choose(w)}>
           <span>{w.name}</span><code>{w.tabs.length} 标签 · {w.tabs.reduce((n, t) => n + t.directories.length, 0)} 窗格</code>
         </button>)}</div>
       {selected && <>
         <pre className="paste-preview">{selected.tabs.map((t) => t.tab.title + ' [' + t.tab.profileId + '] ' + t.directories.join(' · ')).join('\n')}</pre>
-        {selected.command && <label><input type="checkbox" checked={run} onChange={(e) => setRun(e.target.checked)} />
+        {selected.command && <label><input type="checkbox" disabled={busy || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />
           本次执行 <code>{selected.command}</code></label>}
       </>}
       {error && <p role="alert">{error}</p>}
+      {invalid.length > 0 && <div className="workspace-repair">
+        <p>受影响的标签　{invalid.map((s) => s.tab.title).join('、')}</p>
+        {[...replacements].map(([dir, value], i) => <label key={dir}>
+          {dir || '空目录'} → 本次替代路径
+          <input ref={!i ? firstPath : undefined} aria-label="替代目录" placeholder="绝对路径" value={value} disabled={busy}
+            onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && selected && !busy) void action(() => restore(selected))
+            }}
+            onChange={(e) => setReplacements(new Map(replacements).set(dir, e.target.value))} />
+        </label>)}
+        <small>仅本次生效，原模板保持不变。此次不执行启动命令。</small>
+      </div>}
+      {summary && <p role="status">{summary}</p>}
       <div className="perm-actions">
-        <button className="perm-btn" disabled={busy} onClick={close}>关闭</button>
-        {selected && <>
-          <button className="perm-btn danger" disabled={busy} onClick={() => void action(async () => {
+        <button ref={closeButton} className="perm-btn" disabled={busy} onClick={close}>关闭</button>
+        {selected && !summary && <>
+          {!invalid.length && <button className="perm-btn danger" disabled={busy} onClick={() => void action(async () => {
             persist(list.filter((w) => w !== selected))
-            select(undefined)
-          })}>删除模板</button>
+            choose()
+          })}>删除模板</button>}
+          {invalid.length > 0 && invalid.length < selected.tabs.length &&
+            <button className="perm-btn" data-skip disabled={busy}
+              onClick={() => void action(() => restore(selected, true))}>跳过 {invalid.length} 个标签</button>}
           <button className="perm-btn primary" data-restore disabled={busy}
             onClick={() => void action(() => restore(selected))}>{busy ? '恢复中…' : '恢复工作区'}</button>
         </>}

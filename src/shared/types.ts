@@ -551,11 +551,18 @@ export interface PaneSummary {
   layout: string
 }
 
+export interface CommandStatus {
+  started?: number
+  code?: number
+  seconds?: number
+}
+
 export interface BackgroundTerm {
   id: string
   title: string
   command: string
   cwd: string
+  tasks: CommandStatus[]
 }
 
 // 把一个后台终端拉回前台：标签本体 + 停泊时记下的改名标记与分组（组可能已不在前台）
@@ -625,8 +632,10 @@ export interface Api {
   ): Promise<FsCallShape>
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
   paneIndex(): Promise<PaneSummary[]>
-  backgroundMatches(query: string, errors: boolean): Promise<{ id: string; text: string }[]>
+  checkWorkspace(profiles: string[], directories: string[]): Promise<{ unavailable: string[]; paths: (string | null)[] }>
+  backgroundRows(id: string): Promise<string[]>
   taskComplete(code: number, seconds: number): void
+  onTask(cb: (id: string, status: CommandStatus, completed: boolean) => void): () => void
   restoreLayout(tabId: string, layout: string): Promise<void>
   restoreSize(width: number, height: number): void
   diagnostics(): Promise<string>
@@ -653,6 +662,7 @@ export interface Api {
   // 前台标签是否符合移到后台（有程序在跑，或 shell 还有活子进程）
   paneBusy(id: string): Promise<boolean>
   onConnection(cb: (state: string) => void): () => void
+  retryConnection(): void
   onRepaint(cb: (id: string, text: string) => void): () => void
   tabBusy(id: string): Promise<boolean>
   parkTab(id: string): Promise<boolean>

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AgentEntry,
   Api,
+  CommandStatus,
   FsCallShape,
   AppSettings,
   OpenDirRequest,
@@ -43,9 +44,16 @@ const api = {
     ipcRenderer.invoke('plugins:fs-call', pluginId, op, args),
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
   paneIndex: (): Promise<PaneSummary[]> => ipcRenderer.invoke('pane:index'),
-  backgroundMatches: (query: string, errors: boolean): Promise<{ id: string; text: string }[]> =>
-    ipcRenderer.invoke('background:matches', query, errors),
+  checkWorkspace: (profiles: string[], directories: string[]) =>
+    ipcRenderer.invoke('workspace:check', profiles, directories),
+  backgroundRows: (id: string): Promise<string[]> => ipcRenderer.invoke('background:rows', id),
   taskComplete: (code: number, seconds: number) => ipcRenderer.send('task:complete', code, seconds),
+  onTask: (cb: (id: string, status: CommandStatus, completed: boolean) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, id: string, status: CommandStatus, completed: boolean) =>
+      cb(id, status, completed)
+    ipcRenderer.on('term:task', handler)
+    return () => ipcRenderer.removeListener('term:task', handler)
+  },
   restoreLayout: (id: string, layout: string): Promise<void> => ipcRenderer.invoke('pane:layout', id, layout),
   restoreSize: (w: number, h: number) => ipcRenderer.send('app:size', w, h),
   diagnostics: (): Promise<string> => ipcRenderer.invoke('app:diagnostics'),
@@ -77,6 +85,7 @@ const api = {
   syncSession: (payload: SessionUiSync): void => ipcRenderer.send('session:sync', payload),
   quitAll: (): void => ipcRenderer.send('session:quit-all'),
   paneBusy: (id: string): Promise<boolean> => ipcRenderer.invoke('session:pane-busy', id),
+  retryConnection: () => ipcRenderer.send('session:retry'),
   onConnection: (cb: (state: string) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, state: string) => cb(state)
     ipcRenderer.on('term:connection', handler)

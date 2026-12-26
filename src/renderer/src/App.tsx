@@ -1,4 +1,4 @@
-import { GlobalSearch } from './GlobalSearch'
+import { GlobalSearch, highlightHit, type Hit } from './GlobalSearch'
 import { Workspaces } from './Workspaces'
 import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from './TaskStatus'
 import { PastePrompt, deliver, type Paste } from './PastePrompt'
@@ -128,6 +128,7 @@ export default function App() {
   const [paste, setPaste] = useState<Paste | null>(null)
   const [tool, setTool] = useState<'global' | 'workspaces' | null>(null)
   const [connection, setConnection] = useState('ready')
+  const disconnected = useRef(false)
   const replaying = useRef(new Set<string>())
   useEffect(observeProcesses, [])
   const [bgOpen, setBgOpen] = useState(false)
@@ -202,6 +203,7 @@ export default function App() {
   const renamed = useRef(new Set<string>())
   // 单点分发：所有终端实例注册在这里，一个 onData 订阅服务全部标签
   const terms = useRef(new Map<string, Terminal>())
+  const pendingHit = useRef<Hit>()
   // 搜索 addon 注册表（TermView 上报，镜像 terms Map 惯例）：查找框经它对
   // 活跃终端执行 findNext/clearDecorations；终端销毁时上报 null 一并移除
   const searchAddons = useRef(new Map<string, SearchAddon>())
@@ -441,8 +443,13 @@ export default function App() {
       if (alive) setThemeList(ts)
     })
     const offConnection = api.onConnection((state) => {
+      disconnected.current = state !== 'ready'
       setConnection(state)
-      if (state !== 'ready') setPaste(null)
+      if (disconnected.current) {
+        setPaste(null)
+        setBgOpen(false)
+        setChoice((prev) => prev?.type === 'tab' ? null : prev)
+      } else setCreateError('')
     })
     const offRepaint = api.onRepaint((id, text) => {
       // RIS 与旧输出排在同一解析队列内，避免异步 write 越过重置。
@@ -504,6 +511,7 @@ export default function App() {
   }, [])
 
   const newTab = async (profileId?: string, cwd?: string): Promise<TermInfo | undefined> => {
+    if (disconnected.current) return
     const ps = profilesRef.current
     let pid = profileId
     if (!pid) {
@@ -590,6 +598,7 @@ export default function App() {
   }
 
   const closePane = async (id: string, confirmed = false) => {
+    if (disconnected.current) return
     if (!confirmed && choiceRef.current) return
     const tabId = tabOfPane(id)
     if (!tabId) return
@@ -601,7 +610,7 @@ export default function App() {
     }
     if (!confirmed) {
       const busy = await api.paneBusy(id).catch(() => true)
-      if (choiceRef.current || tabOfPane(id) !== tabId) return
+      if (disconnected.current || choiceRef.current || tabOfPane(id) !== tabId) return
       if (busy) {
         setChoice({ type: 'tab', id: tabId, pane: id })
         return
@@ -794,13 +803,14 @@ export default function App() {
 
   // 直接结束：先摘界面再杀窗口，term:exit 到达时标签已不在
   const killTab = (id: string) => {
+    if (disconnected.current) return
     removeTabs([id])
     api.kill(id)
   }
 
   // 开关打开且标签正在跑 → 问移到后台还是直接关。否则干净退出，不弹窗
   const closeTab = (id: string) => {
-    if (choiceRef.current) return
+    if (disconnected.current || choiceRef.current) return
     const tab = tabsRef.current.find((t) => t.id === id)
     if (!tab) return
     if (!settingsRef.current.keepSessionOnExit) {
@@ -808,7 +818,7 @@ export default function App() {
       return
     }
     void api.tabBusy(id).catch(() => true).then((busy) => {
-      if (!tabsRef.current.some((t) => t.id === id) || choiceRef.current) return
+      if (disconnected.current || !tabsRef.current.some((t) => t.id === id) || choiceRef.current) return
       if (!busy) {
         killTab(id)
         return
@@ -1027,9 +1037,10 @@ export default function App() {
   const pasteText = (source: string, raw: string) => {
     // 不允许粘贴内容自行终止 bracketed paste 或注入控制按键。
     const text = raw.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '')
-    if (!text || choiceRef.current || !terms.current.has(source)) return
-    const targets = targetIds(source)
-    if (targets.length > 1 || (settingsRef.current.confirmMultiline && /[\r\n]/.test(text))) {
+    if (!text || disconnected.current || choiceRef.current || !terms.current.has(source)) return
+    const targets = targetIds(source).filter((id) => terms.current.has(id) && !exitedRef.current.has(tabOfPane(id) ?? id))
+    if (!targets.includes(source)) return
+    if (targets.length > 1 || (settingsRef.current.confirmMultiline && (/[\r\n]/.test(text) || text.length > 4096))) {
       setPaste({ source, text, targets })
     } else deliver(text, targets, terms.current)
   }
@@ -1038,7 +1049,8 @@ export default function App() {
     setPaste(null)
     if (paste && ids.length) {
       const current = targetIds(paste.source)
-      if (ids.every((id) => current.includes(id) && terms.current.has(id))) {
+      if (!disconnected.current && resolveActiveTermId() === paste.source &&
+          ids.every((id) => current.includes(id) && terms.current.has(id) && !exitedRef.current.has(tabOfPane(id) ?? id))) {
         deliver(paste.text, ids, terms.current)
       } else setCreateError('粘贴目标已变化，已取消发送')
     }
@@ -1083,7 +1095,12 @@ export default function App() {
       void api
         .replayTerm(id)
         .then((text) => {
-          if (text && terms.current.get(id) === t) t.write(text)
+          if (terms.current.get(id) !== t) return
+          const hit = pendingHit.current
+          if (hit?.pane === id) pendingHit.current = undefined
+          if (text) t.write(text, () => {
+            if (hit?.pane === id && terms.current.get(id) === t && activeRef.current === hit.tab) highlightHit(t, hit)
+          })
         })
         .catch((e) => console.error('[term] replay failed:', e))
         .finally(() => {
@@ -1380,7 +1397,10 @@ export default function App() {
           ))}
           {connection !== 'ready' && (
             <div className="connection-notice" role="status">
-              {connection === 'connecting' ? '正在重连 tmux，已暂停输入…' : '未能恢复 tmux 连接，请检查会话后重新打开应用'}
+              {connection === 'connecting' ? '正在重连 tmux，已暂停输入…' : <>
+                连接中断，任务可能仍在运行。已暂停输入，将自动重试。
+                <button className="perm-btn" onClick={() => { api.retryConnection(); focusActiveTerm() }}>立即重连</button>
+              </>}
             </div>
           )}
           {broadcastTargets > 1 && (
@@ -1410,7 +1430,7 @@ export default function App() {
               onClose={closeTermSearch}
             />
           )}
-          {createError && <div className="create-error">新建终端失败：{createError}</div>}
+          {createError && connection === 'ready' && <div className="create-error" role="alert">{createError}</div>}
           {settingsOpen && (
             <SettingsPage
               settings={settings}
@@ -1478,7 +1498,10 @@ export default function App() {
       {tool === 'global' && <GlobalSearch tabs={tabs} terms={terms.current}
         close={() => { setTool(null); focusActiveTerm() }}
         jump={(hit, restored) => {
-          if (restored) adoptUnparked([restored])
+          if (restored) {
+            pendingHit.current = hit
+            adoptUnparked([restored])
+          }
           setTool(null)
           activateTab(hit.tab)
           requestAnimationFrame(() => {
@@ -1486,10 +1509,7 @@ export default function App() {
             focusPane(hit.pane)
             const t = terms.current.get(hit.pane)
             t?.focus()
-            if (t && hit.line !== undefined && t.buffer.active.type === hit.screen) {
-              t.scrollToLine(Math.max(0, hit.line - Math.floor(t.rows / 3)))
-              t.selectLines(hit.line, hit.line)
-            }
+            if (t && !restored) highlightHit(t, hit)
           })
         }} />}
       {tool === 'workspaces' && <Workspaces tabs={tabs} groups={groups} settings={settings}
@@ -1563,7 +1583,7 @@ export default function App() {
           }}
         />
       )}
-      {bgOpen && <BackgroundList onClose={() => setBgOpen(false)} onRestored={adoptUnparked} />}
+      {bgOpen && <BackgroundList onClose={() => { setBgOpen(false); focusActiveTerm() }} onRestored={adoptUnparked} />}
       {ctxMenu && (
         <ContextMenu
           x={ctxMenu.x}
