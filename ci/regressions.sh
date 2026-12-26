@@ -8,10 +8,10 @@ unset TMUX TMUX_PANE
 tmux -L termmgr-99999999 new-session -d -s neighbor 'sleep 600'
 trap 'tmux -L termmgr-99999999 kill-session -t neighbor || true' EXIT
 run_suite() {
-  timeout 120 node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-quit "$@"
+  timeout 120 node_modules/.bin/electron "${TM_ENTRY:-out/main/index.js}" --no-sandbox --e2e-quit "$@"
   tmux -L termmgr-99999999 has-session -t neighbor
 }
-for suite in search input cli workflow resilience productivity efficiency recovery protocol scroll ime drop splits zoom links sidebar palette files plugins code-plugins agents webgl-fallback; do
+for suite in profile-refresh themes search input cli workflow resilience productivity efficiency recovery workbench protocol scroll ime drop splits zoom links sidebar palette files plugins code-plugins agents webgl-fallback; do
   run_suite "--e2e-$suite"
 done
 run_suite --use-angle=swiftshader --enable-unsafe-swiftshader --e2e-webgl
@@ -36,3 +36,12 @@ session.groups.push({name: 'missing-id'})
 fs.writeFileSync(file, JSON.stringify(session))
 JS
 run_suite --e2e-park=yes --e2e-user-data="$root/long"
+run_suite --e2e-keep=seed --e2e-user-data="$root/keep"
+run_suite --e2e-keep=open --e2e-user-data="$root/keep" --open-dir="$root/keep"
+run_suite --e2e-keep=prune --e2e-user-data="$root/prune"
+for phase in seed no again; do
+  run_suite --e2e-park="$phase" --e2e-user-data="$root/no"
+done
+for phase in front stay; do
+  run_suite --e2e-park="$phase" --e2e-user-data="$root/front"
+done

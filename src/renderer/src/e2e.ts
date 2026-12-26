@@ -43,6 +43,7 @@ export function setupE2E(ctx: E2ECtx): void {
   const state: E2EState = { created: 0, latencies: [], errors: [], done: true, activeId: '' }
   w.__e2e = state
 
+  w.__e2eHeld = () => [...ctx.terms.current.values()].some((t) => t.buffer.normal.viewportY < t.buffer.normal.baseY)
   w.__e2eBudgets = () => [...ctx.terms.current.values()].map((t) => t.options.scrollback)
   w.__e2eTabIds = () => ctx.getTabs().map((t) => t.id)
   w.__e2eCloseTab = (index: number) => {
@@ -115,6 +116,34 @@ export function setupE2E(ctx: E2ECtx): void {
       last?.focus()
       state.done = true
     })()
+  }
+
+  // 持续输出期间，从 xterm 输入到同一 xterm 解析出回显后的往返延迟。
+  w.__e2eLatency = async (id: string, count: number) => {
+    const term = ctx.terms.current.get(id)!
+    const samples: number[] = []
+    for (let i = 0; i < count; i++) {
+      const text = 'KEY_' + Math.random().toString(36).slice(2, 10)
+      const start = performance.now()
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => { sub.dispose(); reject(Error('按键回显超时')) }, 2500)
+        const sub = term.onWriteParsed(() => {
+          const b = term.buffer.active
+          for (let j = b.baseY + b.cursorY; j >= Math.max(b.baseY, b.baseY + b.cursorY - 4); j--) {
+            if (b.getLine(j)?.translateToString(true).includes(text)) {
+              samples.push(performance.now() - start)
+              clearTimeout(timer)
+              sub.dispose()
+              resolve()
+              return
+            }
+          }
+        })
+        term.input('echo ' + text + '\r', true)
+      })
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    return samples
   }
 
   w.__e2eFocus = () => {

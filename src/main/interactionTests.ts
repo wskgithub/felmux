@@ -6,7 +6,7 @@ import type { EventEmitter } from 'node:events'
 import type { TmuxBackend } from './tmux'
 import type { SettingsStore } from './settings'
 
-interface InteractionTest {
+export interface InteractionTest {
   backend: TmuxBackend
   hub: EventEmitter
   settingsStore: SettingsStore
@@ -597,8 +597,12 @@ export async function runProtocol(win: BrowserWindow, ctx: InteractionTest) {
   const streams = new Map<string, string>()
   const collect = (id: string, text: string) => streams.set(id, (streams.get(id) ?? '') + text)
   hub.on('term:data', collect)
+  // sendInputEvent queues Escape. Do not let it close the following shell menu.
+  const historyClosed = () => until("!document.querySelector('[data-dialog=history]')")
+  check('history-closed', await historyClosed())
   for (const shell of ['zsh', 'fish']) {
-    const menu = await js<{ items: { name: string; disabled: boolean }[] }>('window.__e2eNewTabToggle()')
+    const menu = await js<{ open: boolean; items: { name: string; disabled: boolean }[] }>('window.__e2eNewTabToggle()')
+    check(shell + '-menu-open', menu.open)
     const i = menu.items.findIndex((e) => e.name.trim() === shell && !e.disabled)
     if (i < 0) {
       console.log('E2E_PROTOCOL_SKIP', shell)
@@ -617,6 +621,7 @@ export async function runProtocol(win: BrowserWindow, ctx: InteractionTest) {
     check(shell + '-history', await until("[...document.querySelectorAll('.history-row code')].some(e=>e.textContent===" + JSON.stringify(cmd) + ")"),
       JSON.stringify(streams.get(id)?.slice(-500)))
     await pressKey(win, 'Escape')
+    check(shell + '-history-closed', await historyClosed())
   }
   await js('window.__e2eStart(1)')
   check('bash', await until('window.__e2e.done && window.__e2e.created===1'))

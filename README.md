@@ -192,33 +192,68 @@ The app checks all profiles and local directories before opening any tabs.
 Enter a replacement absolute path for this restore or skip affected tabs.
 Repairs, skips and partial failures suppress the startup command.
 
+### Reading output and managing SSH connections
+
+Use Ctrl+wheel to change terminal font size. Right-click a pane or press
+`Ctrl+Shift+P` to make it read-only for the current app run, pause following
+output, copy the last command's output, or export the current text buffer.
+Read-only panes reject broadcast input too. Pausing keeps a reading position
+while the program runs. Older output can still be trimmed. Copying requires
+OSC 133 command markers in the buffer. Check exported logs for sensitive data.
+
+Double-click the pane title to toggle zoom or a separator to balance neighboring
+panes. Use the palette to undo the last layout adjustment. Tab previews are
+opt-in under Terminal settings. The shortcuts editor imports and exports JSON.
+
+Under SSH settings, enter a host or an alias from `~/.ssh/config`. Leave user and
+port empty to use OpenSSH defaults. Keepalives default to 30 seconds with three
+unanswered probes. Connection names, hosts, users, ports and keepalive settings
+are stored in `settings.json`. OpenSSH handles authentication. The status strip
+tracks the local client. After exit, reconnect in a new tab to keep the old output.
+
 ### Recovery and resource limits
 
 After an interrupted session, the startup notice opens the recovery center
 (`Ctrl+Shift+O`). It shows how many live tabs reattached and which were missing.
 Connect to a background terminal to continue a running process. Reopening a
 recently closed directory creates a new local shell. Up to 20 entries are kept
-for the current run. You can retry skipped or failed workspace tabs individually.
+for the current run. Preview captured layouts and select tabs or individual panes.
+Partial selections use a tiled layout for affected tabs and skip startup commands.
+If the renderer crashes, the app tries to reattach to live tasks up to three times
+per minute. You can retry skipped or failed workspace tabs individually.
 Any partially restored terminals stay open.
 
 Enable automatic snapshots in Terminal settings to save the layout after an
-initial delay and then once a minute. The current and previous snapshots include
-paths and titles in plain text. Disabling the option deletes both snapshots.
+initial delay and then once a minute. Keep the last 2, 5 or 10 snapshots. Identical
+consecutive snapshots share one slot. Paths and titles are stored in plain text.
+Disabling the option deletes all automatic snapshots.
 JSON import and export support local Bash, Zsh, Fish and PowerShell layouts
 up to 2 MiB. Only import trusted files, review paths before restoring and check
 the exported paths before sharing. Startup commands are omitted.
 
 The optional window scrollback budget divides the line limit among mounted
-xterm panes. Adding panes may trim older lines. The separate tmux limit remains
+xterm panes. Active tabs may optionally receive double weight. Adding or switching
+panes can trim older lines. The separate tmux limit remains
 fixed when each pane is created. The background list samples Linux process trees
 while open. RSS totals can count shared pages more than once. CPU percentages
-sum the lifetime averages of individual processes.
+sum the lifetime averages of individual processes. Open the resource monitor from
+the palette to see individual panes and their output rates. Optional idle sleep
+unmounts inactive terminal views, excluding pinned, grouped, busy and paused tabs.
+Selecting a tab or starting global search rebuilds views from tmux. Selections
+and command markers are lost. A process exiting during sleep leaves no screen to replay.
 
 After `npm run build`, use `xvfb-run -a bash ci/stress.sh` for 20, 50 and 100 tabs.
 Each run streams 100,000 lines into each of two hidden terminals and checks X11
-typing in the active tab. Echo latency is measured during tab creation. Memory
-figures cover Electron processes after the stream. Use `ci/real-cli.sh` under Xvfb
-to test Vim, htop and nested tmux.
+typing in the active tab. `E2E_STRESS` separately samples 32 xterm input-to-parse
+round trips under load. `E2E_RESULT` records tab creation latencies and Electron
+memory after the stream. Run `TM_SOAK_SECONDS=86400 xvfb-run -a bash ci/stress.sh 20`
+for 24 hours of periodic background writes and foreground echo checks. Run
+`npm run test:core` for state tests. Under Xvfb, use `bash ci/real-cli.sh` for Vim,
+htop, nested tmux and raw Ctrl+J after pane transfer, or `bash ci/ssh-local.sh`
+for local OpenSSH login and reconnection via stdio with disposable keys and no
+listening port. The latter requires OpenSSH and `/usr/sbin/sshd`.
+To check an upgrade under Xvfb, run `bash ci/check-release.sh NEW_DIR OLD_DIR`
+with unpacked app directories. The old build seeds a live tmux session for the new one.
 
 ## Custom themes
 

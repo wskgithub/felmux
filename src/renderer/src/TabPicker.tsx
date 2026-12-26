@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
+import type { Workspace } from './workspaceData'
 import type { PaneSummary } from '../../shared/types'
 import { api, type TermInfo } from './api'
 
-export type ClosedTab = { title: string; cwd: string; profileId: string }
+export type ClosedTab = { title: string; cwd: string; profileId: string; layout?: Workspace }
 
-export function TabPicker({ tabs, closed, open, reopen, close }: {
+export function TabPicker({ tabs, closed, open, reopen, layout, close }: {
   tabs: TermInfo[]
   closed: ClosedTab[]
+  layout: (item: Workspace) => void
   open: (id: string) => void
   reopen: (t: ClosedTab) => void
   close: () => void
@@ -50,7 +52,7 @@ export function TabPicker({ tabs, closed, open, reopen, close }: {
       {!!closed.length && !query && <>
         <div className="perm-text">最近关闭 · 在原目录新建 Shell，不恢复进程</div>
         <div className="utility-results closed-tabs">{closed.map((t, i) =>
-          <button key={i} title={t.cwd} onClick={() => reopen(t)}><span>{t.title}</span><code>{t.cwd}</code></button>)}</div>
+          <div key={i} className="closed-item"><button title={t.cwd} onClick={() => reopen(t)}><span>{t.title}</span><code>{t.cwd}</code></button>{t.layout && <button onClick={() => layout(t.layout!)}>布局…</button>}</div>)}</div>
       </>}
     </div>
   </div>

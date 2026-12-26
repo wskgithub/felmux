@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type AppSettings, type UnparkedTab } from './api'
 
+import { WorkspacePreview, selection } from './WorkspacePreview'
 import { capture, load, portable, readFile, shell, snapshots, store,
   type WindowState, type Workspace, type SavedTab } from './workspaceData'
 
 interface Props extends WindowState {
+  initial?: Workspace
   interrupted?: { attached: number; missing: string[] }
   showBackground: () => void
   showClosed: () => void
@@ -23,7 +25,21 @@ export function Workspaces(props: Props) {
   const [list, setList] = useState(load)
   const [name, setName] = useState('')
   const [command, setCommand] = useState('')
-  const [selected, select] = useState<Workspace>()
+  const [selected, select] = useState<Workspace | undefined>(props.initial)
+  const [excluded, exclude] = useState(new Set<string>())
+  const partial = useRef(new Map<string, { id: string; panes: string[] }>())
+  const toggle = (key: string) => {
+    if (busy || !selected || summary || retry) return
+    const next = new Set(excluded)
+    const tab = selected.tabs.find((item) => item.tab.id === key)
+    const keys = tab ? tab.directories.map((_, i) => key + ':' + i) : [key]
+    const all = keys.every((k) => next.has(k))
+    for (const k of keys) if (all) next.delete(k); else next.add(k)
+    exclude(next)
+    setInvalid([])
+    setError('')
+    setRun(false)
+  }
   const [run, setRun] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -37,6 +53,8 @@ export function Workspaces(props: Props) {
     if (!busy && (summary || error)) (firstPath.current ?? closeButton.current)?.focus()
   }, [busy, summary, error])
   const choose = (entry?: Workspace) => {
+    exclude(new Set())
+    partial.current.clear()
     setRetries([])
     setRetry(undefined)
     setInfo('')
@@ -78,15 +96,16 @@ export function Workspaces(props: Props) {
     setInfo('已导入本地 Shell 布局，启动命令已移除。请核对目录后再恢复。')
   }
   const restore = async (w: Workspace, skip = false) => {
-    const candidates = retry ? [retry] : w.tabs.filter((t) => !skip || !invalid.includes(t))
+    const picked = selection(w.tabs, excluded)
+    const candidates = retry ? [retry] : picked.filter((t) => !skip || !invalid.some((bad) => bad.tab.id === t.tab.id))
     if (!candidates.length) throw Error('没有可恢复的标签')
     const dirs = [...new Set(candidates.flatMap((t) => t.directories))]
     const { paths, unavailable } = await api.checkWorkspace(
-      [...new Set(candidates.map((t) => t.tab.profileId))], dirs.map((d) => replacements.get(d) ?? d), w.localOnly)
+      [...new Set(candidates.flatMap((t) => t.profiles ?? [t.tab.profileId]))], dirs.map((d) => replacements.get(d) ?? d), w.localOnly)
     const resolved = new Map(dirs.map((d, i) => [d, paths[i]]))
     const missing = dirs.filter((d) => !resolved.get(d))
     const blocked = candidates.filter((t) =>
-      unavailable.includes(t.tab.profileId) || t.directories.some((d) => !resolved.get(d)))
+      (t.profiles ?? [t.tab.profileId]).some((p) => unavailable.includes(p)) || t.directories.some((d) => !resolved.get(d)))
     if (blocked.length) {
       setInvalid(blocked)
       setReplacements(new Map([...replacements, ...missing.map((d) => [d, replacements.get(d) ?? d] as const)]))
@@ -107,29 +126,46 @@ export function Workspaces(props: Props) {
       const { tab, renamed } = saved
       const directories = saved.directories.map((d) => resolved.get(d)!)
       try {
-        const created = await api.createTerm(tab.profileId, directories[0])
-        const group = tab.groupId ? mapped.get(tab.groupId) : undefined
-        const title = renamed || directories[0] === saved.directories[0] ? tab.title : created.title
-        items.push({ tab: { ...created, groupId: group?.id, pinned: tab.pinned, title }, renamed, group })
-        if (w.active === tab.id) activeTab = created.id
-        const paneIds = [created.id]
-        for (const dir of directories.slice(1)) {
-          paneIds.push(await api.splitPane(created.id, paneIds.at(-1)!, 'h', dir))
+        let progress = partial.current.get(tab.id)
+        if (progress) {
+          const current = (await api.paneIndex()).filter((p) => p.tabId === progress!.id)
+          if (!current.length) progress = undefined
+          else if (current.length !== progress.panes.length || progress.panes.some((id, i) =>
+            !current.some((p) => p.id === id && !p.parked && p.cwd === directories[i]))) {
+            throw Error('部分恢复的窗格已变化，请先核对或关闭后重试')
+          }
         }
-        paneIds.forEach((id, i) => { if (saved.captions?.[i]) captions[id] = saved.captions[i] })
-        if (paneIds.length > 1) await api.restoreLayout(created.id, saved.layout)
-        activePanes[created.id] = paneIds[saved.active] ?? created.id
+        if (!progress) {
+          const created = await api.createTerm(saved.profiles?.[0] ?? tab.profileId, directories[0])
+          const group = tab.groupId ? mapped.get(tab.groupId) : undefined
+          const title = renamed || directories[0] === saved.directories[0] ? tab.title : created.title
+          items.push({ tab: { ...created, groupId: group?.id, pinned: tab.pinned, title }, renamed, group })
+          progress = { id: created.id, panes: [created.id] }
+          partial.current.set(tab.id, progress)
+        }
+        const { id, panes: paneIds } = progress
+        if (w.active === tab.id || retry) activeTab = id
+        for (const dir of directories.slice(paneIds.length)) {
+          paneIds.push(await api.splitPane(id, paneIds.at(-1)!, 'h', dir, saved.profiles?.[paneIds.length] ?? tab.profileId))
+        }
+        paneIds.forEach((id, i) => { if (saved.captions?.[i]) {
+          captions[id] = saved.captions[i]
+          api.namePane(id, captions[id])
+        } })
+        if (paneIds.length > 1 && saved.layout) await api.restoreLayout(id, saved.layout)
+        activePanes[id] = paneIds[saved.active] ?? id
         const actual = await Promise.all(paneIds.map((id) => api.termCwd(id)))
         const mismatch = actual.findIndex((dir, i) => dir !== directories[i])
         if (mismatch >= 0) {
-          const item = items[items.length - 1]
-          item.tab.title = '请核对目录 · ' + item.tab.title
+          const item = items.find((item) => item.tab.id === id)
+          if (item) item.tab.title = '请核对目录 · ' + item.tab.title
           throw Error(`分屏 ${mismatch + 1} 预期目录 ${directories[mismatch]}，实际目录 ${actual[mismatch] || '未知'}`)
         }
+        partial.current.delete(tab.id)
       } catch (e) { failed.push(saved); errors.push(tab.title + ' · ' + String(e)) }
     }
     // 部分恢复失败也要接管已创建的终端，不留下无入口的进程。
-    if (items.length) {
+    if (items.length || Object.keys(activePanes).length) {
       api.restoreSize(w.width, w.height)
       apply({ fontFamily: w.fontFamily, fontSize: w.fontSize })
       for (const pane of Object.values(activePanes)) api.selectPane(pane)
@@ -139,11 +175,11 @@ export function Workspaces(props: Props) {
       setRun(false)
       setRetry(undefined)
       setRetries(failed)
-      setSummary(`完整恢复 ${candidates.length - errors.length} 个标签，跳过 ${skip ? w.tabs.length - candidates.length : 0} 个，失败或部分恢复 ${errors.length} 个。未执行启动命令。`)
+      setSummary(`完整恢复 ${candidates.length - errors.length} 个标签，跳过 ${skip ? picked.length - candidates.length : 0} 个，失败或部分恢复 ${errors.length} 个。未执行启动命令。`)
       setError(errors.join('，'))
       return
     }
-    if (run && w.command && shell(items[0].tab.profileId) && !/[\x00-\x1f\x7f]/.test(w.command)) {
+    if (!excluded.size && run && w.command && shell(items[0].tab.profileId) && !/[\x00-\x1f\x7f]/.test(w.command)) {
       if (await api.termCwd(items[0].tab.id) !== w.tabs[0].directories[0]) throw Error('目录已变化，未执行启动命令')
       api.write(items[0].tab.id, w.command + '\r')
     }
@@ -200,8 +236,9 @@ export function Workspaces(props: Props) {
         </button>)}
       </div>}
       {selected && <>
-        <pre className="paste-preview">{selected.tabs.map((t) => t.tab.title + ' [' + t.tab.profileId + '] ' + t.directories.join(' · ')).join('\n')}</pre>
-        {selected.command && !retry && <label><input type="checkbox" disabled={busy || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />
+        <WorkspacePreview tabs={retry ? [retry] : selected.tabs} excluded={excluded} toggle={toggle} />
+        {excluded.size > 0 && <p>仅恢复勾选的窗格，部分布局将平铺。不会执行启动命令。</p>}
+        {selected.command && !retry && <label><input type="checkbox" disabled={busy || !!excluded.size || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />
           本次执行 <code>{selected.command}</code></label>}
       </>}
       {error && <p role="alert">{error}</p>}
@@ -220,7 +257,7 @@ export function Workspaces(props: Props) {
       </div>}
       {summary && <p role="status">{summary}</p>}
       {!!retries.length && summary && <>
-        <p>重试只新建所选标签。部分恢复的终端仍会保留，请核对后关闭多余项。</p>
+        <p>重试会复用仍在原目录的已创建窗格，补齐缺失项。</p>
         <div className="utility-results">{retries.map((entry) =>
           <button key={entry.tab.id} data-retry disabled={busy} onClick={() => {
             setRetry(entry)
@@ -238,7 +275,7 @@ export function Workspaces(props: Props) {
             persist(list.filter((w) => w !== selected))
             choose()
           })}>删除模板</button>}
-          {!retry && invalid.length > 0 && invalid.length < selected.tabs.length &&
+          {!retry && invalid.length > 0 && invalid.length < selection(selected.tabs, excluded).length &&
             <button className="perm-btn" data-skip disabled={busy}
               onClick={() => void action(() => restore(selected, true))}>跳过 {invalid.length} 个标签</button>}
           <button className="perm-btn primary" data-restore disabled={busy}

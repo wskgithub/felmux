@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "0.8.0",
+  "version": "1.0.0-rc.1",
   "description": "Linux 终端管理器：标签页重命名/分组/排序 + 多 profile，类似 Windows Terminal",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -19,6 +19,7 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc -b",
+    "test:core": "esbuild ci/core-tests.ts --bundle --platform=node --define:window=globalThis --outfile=node_modules/.tmp/term-core.cjs && node node_modules/.tmp/term-core.cjs",
     "rebuild": "electron-rebuild",
     "postinstall": "electron-rebuild",
     "smoke": "electron-vite build && electron out/main/index.js --smoke --no-sandbox",
@@ -122,6 +123,7 @@
     "electron": "^44.4.1",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
+    "esbuild": "^0.25.12",
     "typescript": "^5.6.3",
     "vite": "^7.3.6"
   }

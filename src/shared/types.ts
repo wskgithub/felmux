@@ -460,6 +460,11 @@ export interface AppSettings {
   // 3) 会话回放 capture-pane 行数（TmuxBackend.takeReplay）
   scrollbackLines: number
   scrollbackBudget: number
+  idleMinutes: number
+  preferActive: boolean
+  tabPreview: boolean
+  connections: import('./ssh').SshConnection[]
+  snapshotCount: number
   autoWorkspace: boolean
   // 自定义 AI Agent 条目（设置页增删）：id 由渲染层生成（c- 前缀），与内置
   // 注册表合并后进「启动 AI Agent」子菜单；Nautilus 右键子菜单也会读它
@@ -483,6 +488,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontSize: 14,
   scrollbackLines: 2000,
   scrollbackBudget: 0,
+  idleMinutes: 0,
+  preferActive: false,
+  tabPreview: false,
+  connections: [],
+  snapshotCount: 2,
   autoWorkspace: false,
   defaultProfileId: '',
   theme: 'dark',
@@ -536,6 +546,9 @@ export type SplitDir = 'h' | 'v'
 // 首个 pane 的 termId 恒等于 tabId（与 term:data/term:exit 通道协议一致）。
 // x/y/left、cols/rows 为 window 内的绝对 cell 坐标（含 1-cell 分隔缝的占位）
 export interface PaneGeom {
+  profileId?: string
+  readOnly?: boolean
+  caption?: string
   active?: boolean
   id: string
   x: number
@@ -563,6 +576,7 @@ export interface SessionTab {
 
 // 后台终端列表的一行：标题来自停泊时的标签，命令与工作目录是打开列表时向 tmux 现查的
 export interface PaneSummary {
+  profileId?: string
   id: string
   tabId: string
   command: string
@@ -577,6 +591,15 @@ export interface CommandStatus {
   started?: number
   code?: number
   seconds?: number
+}
+
+export interface ResourceRow {
+  id: string
+  tabId: string
+  title: string
+  parked: boolean
+  bytes: number
+  stats: BackgroundTerm['resources']
 }
 
 export interface BackgroundTerm {
@@ -661,7 +684,11 @@ export interface Api {
   projectInfo(id: string, git: boolean): Promise<{ cwd: string; root?: string; branch?: string }>
   transferPane(from: string, to?: string): Promise<{ id: string; dest: string; created?: TermInfo; removed?: string }>
   swapPanes(from: string, to: string): Promise<void>
-  arrangePanes(id: string, layout: 'tiled' | 'even-horizontal' | 'even-vertical' | 'main-vertical' | 'main-horizontal'): Promise<void>
+  arrangePanes(id: string, layout: 'tiled' | 'even-horizontal' | 'even-vertical' | 'main-vertical' | 'main-horizontal' | 'undo'): Promise<void>
+  snooze(id: string): void
+  resources(): Promise<ResourceRow[]>
+  protectPane(id: string, value: boolean): Promise<void>
+  saveText(kind: 'keys' | 'log', text: string): Promise<boolean>
   exportWorkspace(json: string): Promise<boolean>
   checkWorkspace(profiles: string[], directories: string[], localOnly?: boolean): Promise<{ unavailable: string[]; paths: (string | null)[] }>
   backgroundRows(id: string): Promise<string[]>
@@ -712,7 +739,8 @@ export interface Api {
   resize(id: string, cols: number, rows: number): void
   kill(id: string): void
   // 分屏：在 fromId pane 旁分出新 pane（同 tab 的 profile），返回新 pane 的 termId
-  splitPane(tabId: string, fromId: string, dir: SplitDir, cwd?: string): Promise<string>
+  namePane(id: string, name: string): void
+  splitPane(tabId: string, fromId: string, dir: SplitDir, cwd?: string, profileId?: string): Promise<string>
   // 把手拖拽落点：pane 级尺寸（resize-pane，window 总尺寸不变）
   resizePane(id: string, cols: number, rows: number): void
   // 同步 tmux 侧 active pane（点击/键盘导航后）
@@ -730,6 +758,7 @@ export interface Api {
   pathForFiles(files: File[]): string[]
   // 终端里点击的链接交给系统浏览器（主进程 http/https 白名单）
   openExternal(url: string): void
-  onData(cb: (id: string, data: string) => void): () => void
+  parsed(id: string, token: number): void
+  onData(cb: (id: string, data: string, token?: number) => void): () => void
   onExit(cb: (id: string, code: number) => void): () => void
 }

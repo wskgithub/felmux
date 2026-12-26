@@ -1,5 +1,7 @@
+import { lastOutput, transcript, holdPosition } from './transcript'
+import { Resources, useIdleTabs } from './Resources'
 import { GlobalSearch, highlightHit, type Hit } from './GlobalSearch'
-import { capture, clearSnapshots, rotateSnapshot, saveSnapshot, type WindowState } from './workspaceData'
+import { capture, clearSnapshots, rotateSnapshot, saveSnapshot, type Workspace, type WindowState } from './workspaceData'
 import { Workspaces } from './Workspaces'
 import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from './TaskStatus'
 import { PastePrompt, deliver, type Paste } from './PastePrompt'
@@ -148,10 +150,6 @@ export default function App() {
     const zoom = currentPanes?.find((p) => p.zoomed)
     api.visiblePanes(zoom ? [zoom.id] : currentPanes?.map((p) => p.id) ?? [activeId])
   }, [activeId, currentPanes])
-  const paneCount = tabs.reduce((n, t) => n + (paneGeoms[t.id]?.length || 1), 0)
-  const scrollback = settings.scrollbackBudget && paneCount
-    ? Math.min(settings.scrollbackLines, Math.floor(settings.scrollbackBudget / paneCount))
-    : settings.scrollbackLines
   const gpuPanes = settings.gpuRendering ? recentPanes : new Set<string>()
   const [paste, setPaste] = useState<Paste | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
@@ -168,6 +166,17 @@ export default function App() {
   const settingsOpenRef = useRef(false)
   settingsOpenRef.current = settingsOpen
   const [exited, setExited] = useState<Set<string>>(() => new Set())
+  const [paused, setPaused] = useState(new Set<string>())
+  const { asleep, sweep } = useIdleTabs(tabs, activeId, settings.idleMinutes, tool === 'global', paused)
+  const dormant = new Set(tabs.filter((t) => asleep.has(t.id) && !exited.has(t.id) && t.id !== activeId && !t.groupId && !t.pinned && tool !== 'global').map((t) => t.id))
+  const dormantIds = useRef(new Set<string>())
+  dormantIds.current = new Set([...dormant].flatMap((id) => paneGeoms[id]?.map((p) => p.id) ?? [id]))
+  const weight = (id: string) => settings.preferActive && activeId === id ? 2 : 1
+  const units = tabs.reduce((sum, tab) => dormant.has(tab.id) ? sum :
+    sum + weight(tab.id) * (paneGeoms[tab.id]?.length || 1), 0)
+  const budget = (id: string) => settings.scrollbackBudget && units
+    ? Math.min(settings.scrollbackLines, Math.floor(settings.scrollbackBudget * weight(id) / units))
+    : settings.scrollbackLines
   // e2e 快照用（--e2e-keep=prune 断言被裁标签的「会话已退出」态）
   const exitedRef = useRef(exited)
   exitedRef.current = exited
@@ -207,7 +216,7 @@ export default function App() {
     void api.listAgents().then(setAgents)
   }
   // 「管理 AI Agent…」入口带出的设置页定位区块（打开时消费；关闭即清回默认）
-  const [settingsSection, setSettingsSection] = useState<'agents' | null>(null)
+  const [settingsSection, setSettingsSection] = useState<'agents' | 'ssh' | null>(null)
   // 新建终端失败提示（tmux 死了/profile 失效等），下次成功即清除
   const [createError, setCreateError] = useState('')
   // 命令面板开关（Ctrl+Shift+P；纯运行时态，不持久化）
@@ -243,15 +252,12 @@ export default function App() {
   const renamed = useRef(new Set<string>())
   const currentWindow = useRef<WindowState>()
   currentWindow.current = { tabs, active: activeId, groups, renamed: renamed.current, settings, names: paneNames }
-  const initializedSnapshot = useRef(false)
+  const [closedLayout, setClosedLayout] = useState<Workspace>()
   useEffect(() => {
     if (settings === DEFAULT_SETTINGS) return
     try {
       if (!settings.autoWorkspace) { clearSnapshots(); return }
-      if (!initializedSnapshot.current) {
-        rotateSnapshot()
-        initializedSnapshot.current = true
-      }
+      rotateSnapshot(settings.snapshotCount)
     } catch { setCreateError('自动快照存储不可用'); return }
     let stopped = false
     let saving = false
@@ -262,7 +268,7 @@ export default function App() {
       try {
         const entry = await capture(state, new Date().toLocaleString())
         if (!stopped && !disconnected.current && currentWindow.current?.tabs.length === state.tabs.length &&
-          state.tabs.every((tab, i) => tab.id === currentWindow.current?.tabs[i]?.id)) saveSnapshot(entry)
+          state.tabs.every((tab, i) => tab.id === currentWindow.current?.tabs[i]?.id)) saveSnapshot(entry, settings.snapshotCount)
       } catch (err) {
         if (!stopped && !disconnected.current) setCreateError('自动快照未保存 · ' + String(err))
       } finally { saving = false }
@@ -270,7 +276,7 @@ export default function App() {
     const first = setTimeout(snapshot, 2500)
     const timer = setInterval(snapshot, 60000)
     return () => { stopped = true; clearTimeout(first); clearInterval(timer) }
-  }, [settings.autoWorkspace, settings === DEFAULT_SETTINGS])
+  }, [settings.autoWorkspace, settings.snapshotCount, settings === DEFAULT_SETTINGS])
   // 单点分发：所有终端实例注册在这里，一个 onData 订阅服务全部标签
   const terms = useRef(new Map<string, Terminal>())
   useEffect(() => {
@@ -288,12 +294,15 @@ export default function App() {
   // 注册，届时 terms.get(id) 为空、直接 write 会静默丢数据（交互 shell 提示符
   // 到得晚所以从未暴露；插件快捷命令让它成一等场景）。按 id 暂存，注册时冲刷
   const earlyData = useRef(new Map<string, string[]>())
-  const writeTerm = (id: string, d: string) => {
+  const writeTerm = (id: string, d: string, token?: number) => {
+    const ack = token ? () => api.parsed(id, token) : undefined
+    if (dormantIds.current.has(id)) { ack?.(); return }
     const t = terms.current.get(id)
     if (t && !replaying.current.has(id)) {
-      t.write(d)
+      t.write(d, ack)
       return
     }
+    ack?.()
     const buf = earlyData.current.get(id) ?? []
     if (t || buf.length < 400) buf.push(d) // 上限防永不注册的 id 泄漏
     earlyData.current.set(id, buf)
@@ -540,14 +549,16 @@ export default function App() {
       // RIS 与旧输出排在同一解析队列内，避免异步 write 越过重置。
       writeTerm(id, '\x1bc' + text)
     })
-    const offData = api.onData((id, d) => {
-      writeTerm(id, d)
+    const offData = api.onData((id, d, token) => {
+      writeTerm(id, d, token)
       const tabId = tabOfPane(id)
       if (tabId && tabId !== activeRef.current && terms.current.has(id)) markOutput(tabId, true)
       dispatchTermData(tabId ?? id, d)
     })
     // pane 布局权威推送（split/resize/pane 死亡塌缩后的 %layout-change 对账）
     const offPanes = api.onPanes((tabId, panes) => {
+      const labels = panes.filter((p) => p.caption)
+      if (labels.length) setPaneNames((prev) => ({ ...Object.fromEntries(labels.map((p) => [p.id, p.caption!])), ...prev }))
       setPaneGeoms((prev) => ({ ...prev, [tabId]: panes }))
       setActivePanes((prev) => {
         const id = activePane(tabId, panes, prev[tabId])
@@ -575,7 +586,9 @@ export default function App() {
         )
         return
       }
-      writeTerm(id, '\r\n\x1b[90m[会话已退出]\x1b[0m\r\n')
+      if (dormantIds.current.has(id)) {
+        earlyData.current.set(id, ['\x1b[90m[休眠期间会话已退出，未保留屏幕内容]\x1b[0m\r\n'])
+      } else writeTerm(id, '\r\n\x1b[90m[会话已退出]\x1b[0m\r\n')
       setExited((s) => {
         const next = new Set(s)
         next.add(tabId)
@@ -603,9 +616,10 @@ export default function App() {
       // 无显式 profile 的新建（+ 直建、Ctrl+Shift+T、Nautilus/CLI 打开目录）优先用默认终端；
       // 默认未设置、已删除或未安装时回退原有规则（首个可用 profile）
       const def = settingsRef.current.defaultProfileId
+      const local = ps.filter((p) => !settingsRef.current.connections.some((c) => c.id === p.id))
       pid =
         (def ? ps.find((p) => p.id === def && p.available !== false) : undefined)?.id ??
-        (ps.find((p) => p.available !== false) ?? ps[0])?.id
+        (local.find((p) => p.available !== false) ?? local[0])?.id
     }
     if (!pid) return undefined
     let info: TermInfo
@@ -944,13 +958,17 @@ export default function App() {
   const killTab = (id: string) => {
     if (disconnected.current) return
     const tab = tabsRef.current.find((t) => t.id === id)
-    if (tab && !exitedRef.current.has(id)) {
-      void api.termCwd(activePaneOf(id)).then((cwd) => {
-        if (cwd) setClosedTabs((prev) => [{ title: tab.title, profileId: tab.profileId, cwd }, ...prev].slice(0, 20))
-      }).catch(() => {})
-    }
+    const state = currentWindow.current
+    const save = tab && state && !exitedRef.current.has(id)
+      ? capture({ ...state, tabs: [tab], active: id }, tab.title.slice(0, 60)) : null
     removeTabs([id])
-    api.kill(id)
+    if (!tab || !save) { api.kill(id); return }
+    void save.then((layout) => {
+      const entry = layout.tabs[0]
+      const cwd = entry.directories[entry.active]
+      const profileId = entry.profiles?.[entry.active] ?? tab.profileId
+      if (cwd) setClosedTabs((prev) => [{ title: tab.title, profileId, cwd, layout }, ...prev].slice(0, 20))
+    }).catch(() => {}).finally(() => api.kill(id))
   }
 
   // 开关打开且标签正在跑 → 问移到后台还是直接关。否则干净退出，不弹窗
@@ -1171,8 +1189,9 @@ export default function App() {
     pruneGroups(next)
   }
 
-  const targetIds = (paneId: string) => settingsRef.current.groupBroadcast
-    ? inputTargets(paneId, tabsRef.current, paneGeomsRef.current, activePanesRef.current, broadcastRef.current)
+  const locked = (id: string) => !!paneGeomsRef.current[tabOfPane(id) ?? id]?.find((p) => p.id === id)?.readOnly
+  const targetIds = (paneId: string) => locked(paneId) ? [] : settingsRef.current.groupBroadcast
+    ? inputTargets(paneId, tabsRef.current, paneGeomsRef.current, activePanesRef.current, broadcastRef.current).filter((id) => !locked(id))
     : [paneId]
 
   const sendInput = (paneId: string, data: string) => {
@@ -1270,6 +1289,9 @@ export default function App() {
           }
         })
     } else {
+      if (dormantIds.current.has(id)) api.snooze(id)
+      holds.current.get(id)?.()
+      if (holds.current.delete(id)) setPaused(new Set(holds.current.keys()))
       detachStatus(id)
       terms.current.delete(id)
       replaying.current.delete(id)
@@ -1335,6 +1357,60 @@ export default function App() {
     return out
   }
 
+  const holds = useRef(new Map<string, () => void>())
+  const follow = (id: string) => {
+    holds.current.get(id)?.()
+    holds.current.delete(id)
+    setPaused(new Set(holds.current.keys()))
+    terms.current.get(id)?.scrollToBottom()
+  }
+  const toggleHold = (id: string) => {
+    const t = terms.current.get(id)
+    if (holds.current.has(id)) follow(id)
+    else if (t && t.buffer.active.type === 'normal') {
+      holds.current.set(id, holdPosition(t))
+      setPaused(new Set(holds.current.keys()))
+    } else setCreateError('仅普通屏幕可以暂停跟随')
+    focusActiveTerm()
+  }
+  const protect = (id: string) => {
+    void api.protectPane(id, !locked(id)).catch((e) => setCreateError(String(e)))
+    focusActiveTerm()
+  }
+  const copyOrExport = async (id: string, save: boolean) => {
+    const t = terms.current.get(id)
+    if (!t) return
+    try {
+      const text = save ? transcript(t) : lastOutput(t)
+      if (!text) throw Error('没有可用的输出')
+      if (save) await api.saveText('log', text + '\n')
+      else api.writeClipboard(text)
+      setCreateError('')
+    } catch (e) { setCreateError(String(e)) }
+    focusActiveTerm()
+  }
+  const readingActions = (id: string) => [
+    { key: 'read-only', label: locked(id) ? '关闭窗格只读' : '开启窗格只读', keywords: 'readonly lock', action: () => protect(id) },
+    { key: 'hold-output', label: paused.has(id) ? '继续跟随输出' : '暂停跟随输出', keywords: 'pause follow', action: () => toggleHold(id) },
+    { key: 'copy-output', label: '复制上一条命令输出', keywords: 'copy output', action: () => void copyOrExport(id, false) },
+    { key: 'save-log', label: '导出当前缓冲区日志…', keywords: 'export log', action: () => void copyOrExport(id, true) },
+    { key: 'undo-layout', label: '撤销上次布局调整', keywords: 'undo layout', action: () => void arrange('undo') }
+  ]
+  useEffect(() => {
+    let size = 0
+    let timer: ReturnType<typeof setTimeout>
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.altKey || e.shiftKey || !e.deltaY || !(e.target instanceof Element) || !e.target.closest('.term-pane')) return
+      e.preventDefault()
+      e.stopPropagation()
+      size = Math.min(48, Math.max(8, (size || settingsRef.current.fontSize) - Math.sign(e.deltaY)))
+      clearTimeout(timer)
+      timer = setTimeout(() => { applySettings({ fontSize: size }); size = 0 }, 70)
+    }
+    window.addEventListener('wheel', wheel, { passive: false, capture: true })
+    return () => { clearTimeout(timer); window.removeEventListener('wheel', wheel, true) }
+  }, [])
+
   const copySelection = () => {
     const t = terms.current.get(resolveActiveTermId())
     if (t?.hasSelection()) api.writeClipboard(t.getSelection())
@@ -1370,7 +1446,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsOpen, paletteOpen])
 
-  const profile = tabs.find((t) => t.id === activeId)?.profileId ?? ''
+  const profile = paneGeoms[activeId]?.find((p) => p.id === resolveActiveTermId())?.profileId ?? tabs.find((t) => t.id === activeId)?.profileId ?? ''
+  const sshConnection = settings.connections.find((c) => c.id === profile)
   const shortcuts = Object.hasOwn(settings.profileShortcuts, profile) ? settings.profileShortcuts[profile] : settings.shortcuts
   const [directPane, setDirectPane] = useState('')
   const focusedId = resolveActiveTermId()
@@ -1433,7 +1510,7 @@ export default function App() {
           break
         case 'copy': case 'copyAlt': copySelection(); break
         case 'paste': case 'primary': pasteClipboard(action === 'primary'); break
-        case 'bottom': term?.scrollToBottom(); break
+        case 'bottom': follow(id); break
         case 'earlier': case 'later': {
           if (!term || term.buffer.active.type !== 'normal') break
           const line = term.buffer.active.viewportY
@@ -1528,6 +1605,11 @@ export default function App() {
       <div className="app-body">
         {!settings.sidebarVisible && (
           <TabBar
+            sleeping={dormant}
+            preview={settings.tabPreview ? (id) => {
+              const t = terms.current.get(activePaneOf(id))
+              return t && !exited.has(id) ? transcript(t, true) : ''
+            } : undefined}
             directories={tabDirectories}
             tabs={tabs}
             activeId={activeId}
@@ -1568,8 +1650,12 @@ export default function App() {
           <button onClick={() => { setNotice(false); setTool('workspaces') }}>查看恢复中心</button>
           <button onClick={() => { setNotice(false); focusActiveTerm() }}>关闭</button>
         </div>}
+        {sshConnection && !settingsOpen && connection === 'ready' && <div className="recovery-notice" data-ssh-state>
+          SSH · {sshConnection.name} · {exited.has(activeId) ? '会话已结束' : '客户端运行中'}
+          {exited.has(activeId) && <button onClick={() => void newTab(sshConnection.id)}>在新标签重连</button>}
+        </div>}
         <div className="content">
-          {tabs.map((t) => (
+          {tabs.map((t) => dormant.has(t.id) ? null : (
             <PaneLayout
               key={t.id}
               tabId={t.id}
@@ -1578,7 +1664,7 @@ export default function App() {
               activePaneId={activePaneOf(t.id)}
               fontFamily={settings.fontFamily}
               fontSize={settings.fontSize}
-              scrollback={scrollback}
+              scrollback={budget(t.id)}
               gpuPanes={gpuPanes}
               osc52={settings.osc52Copy}
               scheme={scheme}
@@ -1593,9 +1679,12 @@ export default function App() {
               names={paneNames}
               onDetach={transfer}
               onMerge={mergeTab}
-              onEqualize={(v) => void arrange(v ? 'even-horizontal' : 'even-vertical')}
             />
           ))}
+          {(locked(focusedId) || paused.has(focusedId)) && <div className="reader-actions">
+            {locked(focusedId) && <button onClick={() => protect(focusedId)}>只读 · 解除</button>}
+            {paused.has(focusedId) && <button onClick={() => toggleHold(focusedId)}>已暂停跟随 · 回到底部</button>}
+          </div>}
           {direct && <button className="direct-keys" onClick={toggleDirect}>
             快捷键透传中 · 点击退出 {combo(shortcuts, 'passthrough')}
           </button>}
@@ -1642,6 +1731,12 @@ export default function App() {
               themes={themeDefs}
               pluginInfos={pluginInfos}
               initialSection={settingsSection ?? undefined}
+              saveConnections={async (connections) => {
+                const next = await api.setSettings({ connections })
+                setSettings(next)
+                refreshProfiles()
+              }}
+              connect={(id) => { setSettingsSection(null); void newTab(id) }}
               onPluginsChanged={refreshProfiles}
               onChange={applySettings}
               onClose={() => {
@@ -1705,6 +1800,7 @@ export default function App() {
         <form className="perm-card utility-card" onSubmit={(e) => {
           e.preventDefault()
           const name = String(new FormData(e.currentTarget).get('caption')).trim()
+          api.namePane(naming, name)
           setPaneNames((prev) => ({ ...prev, [naming]: name }))
           setNaming('')
           focusActiveTerm()
@@ -1721,14 +1817,23 @@ export default function App() {
           </div>
         </form>
       </div>}
+      {tool === 'resources' && <Resources tabs={tabs} asleep={dormant} close={() => { setTool(null); focusActiveTerm() }}
+        open={(id) => {
+          setTool(null)
+          const tab = tabOfPane(id)
+          if (!tab) return
+          activateTab(tab)
+          focusPane(id)
+          requestAnimationFrame(() => terms.current.get(id)?.focus())
+        }} />}
       {tool === 'tabs' && <TabPicker tabs={[...tabs].sort((a, b) => recentIds.current.indexOf(a.id) - recentIds.current.indexOf(b.id))}
-        closed={closedTabs} close={() => { setTool(null); focusActiveTerm() }}
+        closed={closedTabs} layout={(item) => { setClosedLayout(item); setTool('workspaces') }} close={() => { setTool(null); focusActiveTerm() }}
         open={(id) => { setTool(null); activateTab(id) }} reopen={reopen} />}
       {tool === 'history' && <CommandHistory id={resolveActiveTermId()} days={settings.historyDays} enabled={settings.commandHistory}
         change={(commandHistory) => applySettings({ commandHistory })}
         insert={(id, text) => {
           const term = terms.current.get(id)
-          if (!term || disconnected.current || resolveActiveTermId() !== id || exitedRef.current.has(activeRef.current) ||
+          if (!term || locked(id) || disconnected.current || resolveActiveTermId() !== id || exitedRef.current.has(activeRef.current) ||
             term.buffer.active.type !== 'normal' || replaying.current.has(id)) return false
           deliver(text, [id], terms.current)
           return true
@@ -1751,18 +1856,18 @@ export default function App() {
             if (t && !restored) highlightHit(t, hit)
           })
         }} />}
-      {tool === 'workspaces' && <Workspaces tabs={tabs} groups={groups} settings={settings}
+      {tool === 'workspaces' && <Workspaces initial={closedLayout} tabs={tabs} groups={groups} settings={settings}
         active={activeId} renamed={renamed.current} apply={applySettings}
         names={paneNames} interrupted={interruption}
-        showBackground={() => { setTool(null); setBgOpen(true) }}
-        showClosed={() => setTool('tabs')}
+        showBackground={() => { setClosedLayout(undefined); setTool(null); setBgOpen(true) }}
+        showClosed={() => { setClosedLayout(undefined); setTool('tabs') }}
         adopt={(items, active, panes, names) => {
           setPaneNames((prev) => ({ ...prev, ...names }))
           adoptUnparked(items)
           setActivePanes((prev) => ({ ...prev, ...panes }))
           if (active) setActiveId(active)
         }}
-        close={() => { setTool(null); focusActiveTerm() }} />}
+        close={() => { setClosedLayout(undefined); setTool(null); focusActiveTerm() }} />}
       {paste && !choice && <PastePrompt paste={paste} finish={finishPaste}
         names={paste.targets.map((id) => {
           const tabId = tabOfPane(id)
@@ -1848,6 +1953,7 @@ export default function App() {
               icon: PasteIcon,
               action: () => pasteClipboard()
             },
+            { key: 'reading', label: '阅读与日志', children: readingActions(ctxMenu.termId) },
             { key: 'sep-split', sep: true },
             {
               key: 'term-split-h',
@@ -1930,6 +2036,10 @@ export default function App() {
               toggleZoomPane: zoomToggle
             }
           }),
+            ...readingActions(focusedId),
+            { key: 'ssh-manager', label: 'SSH 连接管理', keywords: 'ssh remote 远程', action: () => { setSettingsSection('ssh'); setSettingsOpen(true) } },
+            { key: 'resources', label: '资源监视器', keywords: 'resources cpu memory', action: () => setTool('resources') },
+            { key: 'sleep-tabs', label: '立即休眠其他空闲标签', keywords: 'sleep idle', action: () => void sweep(true) },
             { key: 'global-search', label: '全局搜索', keywords: 'global search', hint: combo(shortcuts, 'global'), action: () => setTool('global') },
             { key: 'history', label: '命令历史与收藏', keywords: 'history favorites', hint: combo(shortcuts, 'history'), action: () => setTool('history') },
             { key: 'passthrough', label: direct ? '退出当前窗格快捷键透传' : '启用当前窗格快捷键透传', keywords: 'passthrough keyboard', hint: combo(shortcuts, 'passthrough'), action: toggleDirect },

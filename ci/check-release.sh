@@ -27,7 +27,9 @@ unset TMUX TMUX_PANE
 data="$XDG_CONFIG_HOME/term-manager"
 mkdir -p "$data" "$root/second"
 printf '%s\n' '{"version":1,"disabled":["files"]}' > "$data/plugin-state.json"
-app="$package/term-manager"
+# 可选第二个目录用于升级回归，先用旧版创建会话，恢复时启动本次候选包。
+seed_package=${2:-$package}
+app="$seed_package/term-manager"
 # 仅阻断测试应用的 attach。保留真正的 tmux 服务器和 shell，验证存档能跨进程恢复。
 export TM_TEST_TMUX="$(command -v tmux)"
 mkdir "$root/bin"
@@ -95,7 +97,7 @@ wait_for_tabs 2
 xdotool key ctrl+shift+q
 wait "$pid"
 test "$(node -p 'require(process.argv[1]).socketName' "$record")" = "$socket"
-"$app" --no-sandbox &
+"$package/term-manager" --no-sandbox &
 pid=$!
 wait_for_failure 4
 mv "$root/offline" "$root/online"

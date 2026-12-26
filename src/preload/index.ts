@@ -49,6 +49,10 @@ const api = {
   transferPane: (from: string, to?: string) => ipcRenderer.invoke('pane:transfer', from, to),
   swapPanes: (from: string, to: string) => ipcRenderer.invoke('pane:swap', from, to),
   arrangePanes: (id: string, layout: string) => ipcRenderer.invoke('pane:arrange', id, layout),
+  snooze: (id: string) => ipcRenderer.send('pane:snooze', id),
+  resources: () => ipcRenderer.invoke('pane:resources'),
+  protectPane: (id: string, value: boolean) => ipcRenderer.invoke('pane:protect', id, value),
+  saveText: (kind: string, text: string) => ipcRenderer.invoke('text:save', kind, text),
   exportWorkspace: (json: string) => ipcRenderer.invoke('workspace:export', json),
   checkWorkspace: (profiles: string[], directories: string[], localOnly?: boolean) =>
     ipcRenderer.invoke('workspace:check', profiles, directories, localOnly),
@@ -127,8 +131,9 @@ const api = {
     ipcRenderer.send('term:resize', id, cols, rows),
   kill: (id: string): void => ipcRenderer.send('term:kill', id),
   // 分屏：在 fromId pane 旁分出新 pane（同 tab 的 profile），返回新 pane 的 termId
-  splitPane: (tabId: string, fromId: string, dir: SplitDir, cwd?: string): Promise<string> =>
-    ipcRenderer.invoke('pane:split', tabId, fromId, dir, cwd),
+  namePane: (id: string, name: string) => ipcRenderer.send('pane:name', id, name),
+  splitPane: (tabId: string, fromId: string, dir: SplitDir, cwd?: string, profileId?: string): Promise<string> =>
+    ipcRenderer.invoke('pane:split', tabId, fromId, dir, cwd, profileId),
   // 把手拖拽落点：pane 级尺寸（resize-pane，window 总尺寸不变）
   resizePane: (id: string, cols: number, rows: number): void =>
     ipcRenderer.send('pane:resize', id, cols, rows),
@@ -153,8 +158,9 @@ const api = {
   pathForFiles: (files: File[]): string[] => files.map((f) => webUtils.getPathForFile(f)),
   // 终端里点击的链接交给系统浏览器（主进程 http/https 白名单，file:// 等拒绝）
   openExternal: (url: string): void => ipcRenderer.send('shell:openExternal', url),
-  onData: (cb: (id: string, data: string) => void): (() => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, id: string, data: string): void => cb(id, data)
+  parsed: (id: string, token: number) => ipcRenderer.send('term:parsed', id, token),
+  onData: (cb: (id: string, data: string, token?: number) => void): (() => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, id: string, data: string, token?: number): void => cb(id, data, token)
     ipcRenderer.on('term:data', handler)
     return () => ipcRenderer.removeListener('term:data', handler)
   },

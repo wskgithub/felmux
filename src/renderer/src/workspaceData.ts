@@ -6,6 +6,7 @@ export interface SavedTab {
   directories: string[]
   active: number
   renamed: boolean
+  profiles?: string[]
   captions?: string[]
 }
 
@@ -44,12 +45,13 @@ export async function capture(state: WindowState, name: string, command = ''): P
     const row = panes.filter((p) => p.tabId === tab.id && !p.parked)
     if (!row.length) continue
     saved.push({ tab, layout: row[0].layout, directories: row.map((p) => p.cwd),
+      profiles: row.map((p) => p.profileId || tab.profileId),
       captions: row.map((p) => names[p.id] ?? ''),
       active: Math.max(0, row.findIndex((p) => p.active)), renamed: renamed.has(tab.id) })
   }
   if (!saved.length) throw Error('没有可保存的前台终端')
   if (saved.length > 100 || saved.some((t) => t.directories.length > 64)) throw Error('工作区超过 100 标签或单个标签超过 64 个分屏')
-  if (command && !shell(saved[0].tab.profileId)) throw Error('启动命令仅支持首个标签使用本地 Shell 的工作区')
+  if (command && !shell(saved[0].profiles?.[0] ?? saved[0].tab.profileId)) throw Error('启动命令仅支持首个标签使用本地 Shell 的工作区')
   return { name, tabs: saved, groups, active, command, fontFamily: settings.fontFamily,
     fontSize: settings.fontSize, width: window.outerWidth, height: window.outerHeight }
 }
@@ -77,13 +79,18 @@ function validate(w: Workspace, imported: boolean): Workspace {
       !Number.isInteger(t.active) || t.active < 0 || t.active >= t.directories.length ||
       !plain(t.layout, 8192) || !/^[0-9a-f]{4},[\d,x{}\[\]]+$/.test(t.layout)) invalid()
     ids.add(tab.id)
+    const profiles = t.directories.map((_, i) => {
+      const id = t.profiles?.[i] ?? tab.profileId
+      if (!id || !plain(id, 256) || (imported && !shell(id))) invalid()
+      return id
+    })
     const captions = t.directories.map((_, i) => {
       const text = t.captions?.[i]
       return text && plain(text, 40) ? text : ''
     })
     return { tab: { id: tab.id, title: tab.title, profileId: tab.profileId, pinned: !!tab.pinned,
       groupId: groups.find((g) => g.id === tab.groupId)?.id }, directories: t.directories,
-      layout: t.layout, active: t.active, renamed: !!t.renamed, captions }
+      layout: t.layout, profiles, active: t.active, renamed: !!t.renamed, captions }
   })
   const localOnly = imported || !!w.localOnly
   return { name: w.name.trim(), tabs, groups, active: ids.has(w.active) ? w.active : tabs[0].tab.id,
@@ -109,18 +116,19 @@ export function load(key = store): Workspace[] {
     })
   } catch { return [] }
 }
-export function rotateSnapshot() {
-  const last = load(automatic)
-  if (last.length) {
-    localStorage.setItem(previous, JSON.stringify(last))
-    localStorage.removeItem(automatic)
-  }
+export function rotateSnapshot(count: number) {
+  const all = snapshots().slice(0, count)
+  if (all.length) localStorage.setItem(automatic, JSON.stringify(all))
+  localStorage.removeItem(previous)
 }
-export function saveSnapshot(snapshot: Workspace) {
-  localStorage.setItem(automatic, JSON.stringify([snapshot]))
+export function saveSnapshot(snapshot: Workspace, count: number) {
+  const entry = validate(snapshot, false)
+  const prior = snapshots()
+  const same = prior[0] && JSON.stringify({ ...prior[0], name: '' }) === JSON.stringify({ ...entry, name: '' })
+  localStorage.setItem(automatic, JSON.stringify([entry, ...prior.slice(same ? 1 : 0)].slice(0, count)))
 }
 export function snapshots() {
-  return [...load(previous), ...load(automatic)]
+  return [...load(automatic), ...load(previous)]
 }
 export function clearSnapshots() {
   localStorage.removeItem(previous)

@@ -6,7 +6,8 @@ import { prepareTests, filesProbe } from './testRunner'
 import { constants, statSync } from 'fs'
 import { access, readFile, realpath, stat, writeFile } from 'fs/promises'
 import { extname, isAbsolute, join, resolve, sep } from 'path'
-import { ProfileRegistry, type Profile } from './profiles'
+import { sshProfile } from '../shared/ssh'
+import { findOnPath, ProfileRegistry, type Profile } from './profiles'
 import { SettingsStore, listMonospaceFonts } from './settings'
 import { agentName, listAgents, resolveAgent } from './agents'
 import { SessionStore } from './session'
@@ -39,7 +40,9 @@ const fsDeps: PluginFsDeps = {
 const hub = new EventEmitter()
 hub.setMaxListeners(200)
 const output = new OutputQueue((channel, ...args) => {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
+  if (!mainWindow || mainWindow.isDestroyed() || restoringView) return
+  const contents = mainWindow.webContents
+  if (!contents.isDestroyed() && !contents.isCrashed()) contents.send(channel, ...args)
 })
 const backend = new TmuxBackend(
   (channel, ...args) => {
@@ -64,6 +67,7 @@ let mainWindow: BrowserWindow | null = null
 // agentId 存在 = 在该目录启动指定 agent（Nautilus 子菜单 / CLI --agent=）
 const pendingOpenDirs: OpenDirRequest[] = []
 let rendererReady = false
+let restoringView = false
 
 // ── tmplug://：代码级插件（L3）的资源协议 ──
 // tmplug://<pluginId>/<相对路径> → 插件目录内白名单类型文件。standard 使 URL
@@ -312,6 +316,32 @@ function createWindow(): void {
   // 夺走后续按键。移除菜单，仅保留常用缩放键，Ctrl+Shift+- (Ctrl+_) 留给 shell。
   mainWindow.removeMenu()
   const contents = mainWindow.webContents
+  let failures: number[] = []
+  contents.on('render-process-gone', (_e, details) => {
+    if (closeFinished || finishing || details.reason === 'clean-exit' || contents.isDestroyed()) return
+    rendererReady = false
+    restoringView = true
+    output.reset()
+    failures = failures.filter((at) => Date.now() - at < 60000)
+    if (failures.length >= 3) {
+      dialog.showErrorBox('终端界面连续中断', '已停止自动重载。原 tmux 任务仍可能存活，请检查本机资源后重新打开应用。')
+      return
+    }
+    failures.push(Date.now())
+    persistSession()
+    const live = backend.restartView()
+    const byId = new Map(live.map((t) => [t.id, t]))
+    const ordered: TermInfo[] = []
+    for (const t of lastSync?.tabs ?? []) {
+      const item = byId.get(t.id)
+      if (item) ordered.push({ ...item, title: t.title, pinned: t.pinned, groupId: t.groupId })
+      byId.delete(t.id)
+    }
+    restoredTabs = [...ordered, ...byId.values()]
+    interruptedTabs = sessionStore.get()?.tabs ?? []
+    if (!interruptedTabs.length) interruptedTabs = restoredTabs.map((t) => ({ ...t, windowId: backend.windowIds().get(t.id)! }))
+    setTimeout(() => { if (!contents.isDestroyed() && !finishing && !closeFinished) contents.reload() }, failures.length * 250)
+  })
   contents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || !input.control || input.alt || input.meta || input.isComposing) return
     if (!['+', '=', '-', '0'].includes(input.key)) return
@@ -502,6 +532,8 @@ function agentProfile(agentId: string): Profile | undefined {
 }
 
 function resolveProfile(id: string): Profile | undefined {
+  const connection = settingsStore.get().connections.find((c) => c.id === id)
+  if (connection) return sshProfile(connection, findOnPath('ssh'))
   return registry.get(id) ?? plugins.getProfile(id) ??
     (id.startsWith('agent:') ? agentProfile(id.slice(6)) : undefined)
 }
@@ -538,7 +570,9 @@ function registerIpc(): void {
   // 运行中安装的 shell 无需重启立即可选（补齐/翻灰都由 registry.refresh 做）
   ipcMain.handle('profiles:list', () => {
     registry.refresh()
-    return registry.list()
+    const available = findOnPath('ssh')
+    const ssh = settingsStore.get().connections.map((c) => sshProfile(c, available))
+    return [...registry.list().filter((p) => !ssh.some((c) => c.id === p.id)), ...ssh]
   })
 
   ipcMain.handle('settings:get', () => settingsStore.get())
@@ -614,6 +648,7 @@ function registerIpc(): void {
   // 管理 UI：插件根目录路径（纯查询，无副作用——设置页只展示不打开）
   ipcMain.handle('plugins:dir-path', () => plugins.rootDir())
 
+  ipcMain.on('term:parsed', (_e, id, token) => output.parsed(id, token))
   ipcMain.on('term:visible', (_e, ids) => {
     if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) output.setVisible(ids)
   })
@@ -623,6 +658,22 @@ function registerIpc(): void {
   ipcMain.handle('pane:transfer', (_e, from, to) => backend.transferPane(from, to))
   ipcMain.handle('pane:swap', (_e, from, to) => backend.swapPanes(from, to))
   ipcMain.handle('pane:arrange', (_e, id, layout) => backend.arrangePanes(id, layout))
+  ipcMain.on('pane:snooze', (_e, id) => { output.flush(); backend.snooze(id) })
+  ipcMain.handle('pane:resources', () => backend.resources())
+  ipcMain.handle('pane:protect', (_e, id, value) => backend.protectPane(id, value))
+  ipcMain.handle('text:save', async (_e, kind, text) => {
+    const keys = kind === 'keys'
+    if ((!keys && kind !== 'log') || typeof text !== 'string' || Buffer.byteLength(text) > (keys ? 65536 : 16 << 20))
+      throw Error('导出内容超过大小限制')
+    const result = await dialog.showSaveDialog({
+      title: keys ? '导出快捷键方案' : '导出当前缓冲区 · 请留意敏感信息',
+      defaultPath: keys ? 'shortcuts.json' : 'terminal.log',
+      filters: [{ name: keys ? '快捷键' : '纯文本', extensions: keys ? ['json'] : ['log', 'txt'] }]
+    })
+    if (result.canceled || !result.filePath) return false
+    await writeFile(result.filePath, text, { mode: 0o600 })
+    return true
+  })
   ipcMain.handle('workspace:export', async (_e, json: string) => {
     if (typeof json !== 'string' || Buffer.byteLength(json) > 2 * 1024 * 1024) throw Error('工作区超过 2 MiB')
     const { filePath, canceled } = await dialog.showSaveDialog({
@@ -723,6 +774,7 @@ function registerIpc(): void {
 
   // 渲染层完成 onOpenDir 订阅后调用：取走排队中的目录并放开后续推送
   ipcMain.handle('cli:ready', (): OpenDirRequest[] => {
+    restoringView = false
     rendererReady = true
     return pendingOpenDirs.splice(0)
   })
@@ -877,10 +929,11 @@ function registerIpc(): void {
 
   // 分屏：在 fromId pane 的右侧（h）/下方（v）分出新 pane。profile 沿 tab 的
   // 记录由主进程侧注册表解析（渲染层只传 id 引用，命令面与 term:create 一致）
-  ipcMain.handle('pane:split', async (_e, tabId: string, fromId: string, dir: string, cwd?: unknown) => {
+  ipcMain.on('pane:name', (_e, id, name) => backend.namePane(id, name))
+  ipcMain.handle('pane:split', async (_e, tabId: string, fromId: string, dir: string, cwd?: unknown, profileId?: string) => {
     const info = backend.tabInfo(tabId)
     if (!info) throw new Error(`tab not found: ${tabId}`)
-    const profile = resolveProfile(info.profileId)
+    const profile = resolveProfile(profileId ?? backend.paneProfile(fromId) ?? info.profileId)
     if (!profile) throw new Error(`profile not found: ${info.profileId}`)
     return backend
       .splitPane(tabId, fromId, dir === 'h' ? 'h' : 'v', profile, cwd === undefined ? undefined : await requiredDir(cwd))

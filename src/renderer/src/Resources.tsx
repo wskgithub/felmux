@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ResourceRow } from '../../shared/types'
+import { api, type TermInfo } from './api'
+
+export function Resources({ tabs, asleep, open, close }: {
+  tabs: TermInfo[]; asleep: Set<string>; open: (id: string) => void; close: () => void
+}) {
+  const [rows, setRows] = useState<(ResourceRow & { rate?: number })[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let previous = new Map<string, number>()
+    let last = 0
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = async () => {
+      try {
+        const next = await api.resources()
+        if (stopped) return
+        const now = performance.now()
+        setRows(next.map((item) => ({ ...item, rate: previous.has(item.id)
+          ? Math.max(0, item.bytes - previous.get(item.id)!) * 1000 / (now - last) : undefined })))
+        previous = new Map(next.map((item) => [item.id, item.bytes]))
+        last = now
+        setError('')
+      } catch { if (!stopped) setError('暂时无法读取资源信息') }
+      if (!stopped) timer = setTimeout(refresh, 2000)
+    }
+    void refresh()
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [])
+  return <div className="perm-overlay utility-overlay" role="dialog" aria-modal="true" aria-label="资源监视器"
+    onKeyDown={(e) => { if (e.key === 'Escape') close() }} onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
+    <div className="perm-card utility-card">
+      <div className="perm-title">资源监视器 · {rows.length} 个窗格</div>
+      <p>按进程树统计。CPU 为存活期平均值，内存为 RSS 之和，可能包含共享页。每两秒刷新。</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="monitor-row"><span>终端与进程</span><span>CPU</span><span>内存 MiB</span><span>输出 KiB/s</span></div>
+      <div className="utility-results">{rows.map((r) => <button className="monitor-row" key={r.id}
+        disabled={r.parked} onClick={() => open(r.id)}>
+        <span>{r.parked ? '后台' : tabs.find((t) => t.id === r.tabId)?.title}
+          {asleep.has(r.tabId) ? ' · 休眠' : ''} · {r.title}</span>
+        <span>{r.stats ? r.stats.percent.toFixed(1) + '%' : '—'}</span>
+        <span>{r.stats ? (r.stats.kib / 1024).toFixed(1) : '—'}</span>
+        <span>{r.rate === undefined ? '—' : (r.rate / 1024).toFixed(1)}</span>
+      </button>)}</div>
+      <div className="perm-actions"><button autoFocus className="perm-btn" onClick={close}>关闭</button></div>
+    </div>
+  </div>
+}
+
+export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, wake: boolean, protectedIds: Set<string>) {
+  const [asleep, setAsleep] = useState(new Set<string>())
+  const lastActive = useRef(active)
+  const seen = useRef(new Map<string, number>())
+  const latest = useRef({ tabs, active, protectedIds, wake })
+  latest.current = { tabs, active, protectedIds, wake }
+  useEffect(() => {
+    const ids = new Set(tabs.map((t) => t.id))
+    for (const id of seen.current.keys()) if (!ids.has(id)) seen.current.delete(id)
+    for (const id of ids) {
+      if (!seen.current.has(id) || id === active || id === lastActive.current || wake) seen.current.set(id, Date.now())
+    }
+    lastActive.current = active
+    setAsleep((prev) => {
+      const next = new Set([...prev].filter((id) => id !== active && tabs.some((t) => t.id === id && !t.pinned && !t.groupId) && !wake))
+      return prev.size === next.size ? prev : next
+    })
+  }, [tabs, active, wake])
+  const sweep = async (immediate = false) => {
+    const index = await api.paneIndex(true).catch(() => [])
+    const { tabs, active, protectedIds, wake } = latest.current
+    if (wake) return
+    const eligible = tabs.filter((t) => {
+      if (t.id === active || t.pinned || t.groupId) return false
+      const panes = index.filter((p) => p.tabId === t.id)
+      return panes.length && panes.every((p) => !p.running && !protectedIds.has(p.id)) &&
+        (immediate || Date.now() - (seen.current.get(t.id) ?? Date.now()) >= minutes * 60000)
+    })
+    if (eligible.length) setAsleep((prev) => new Set([...prev, ...eligible.map((t) => t.id)]))
+  }
+  useEffect(() => {
+    if (!minutes) { setAsleep(new Set()); return }
+    const timer = setInterval(() => void sweep(), 15000)
+    return () => clearInterval(timer)
+  }, [minutes])
+  return { asleep, sweep }
+}

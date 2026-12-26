@@ -8,6 +8,8 @@ import { buildSegs } from './segs'
 import { type Profile, type TabGroup, type TermInfo } from './api'
 
 interface Props {
+  sleeping: Set<string>
+  preview?: (id: string) => string
   directories: Record<string, string>
   tabs: TermInfo[]
   activeId: string
@@ -105,6 +107,7 @@ export function TabBar(props: Props) {
   // 标签/组右键菜单（portal 浮层，坐标 + 目标 id）
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; tabId: string } | null>(null)
   const [groupMenu, setGroupMenu] = useState<{ x: number; y: number; groupId: string } | null>(null)
+  const [preview, showPreview] = useState<{ id: string; title: string; text: string; left: number }>()
   const dragFromRef = useRef<number | null>(null)
 
   const commitRename = (id: string) => {
@@ -134,8 +137,16 @@ export function TabBar(props: Props) {
         (t.id === activeId ? ' active' : '') +
         (exited.has(t.id) ? ' exited' : '')
       }
+      onMouseEnter={(e) => {
+        if (!props.preview || dragFromRef.current !== null) return
+        const text = props.preview(t.id)
+        const left = Math.min(e.currentTarget.getBoundingClientRect().left, window.innerWidth - 380)
+        if (text) showPreview({ id: t.id, title: t.title, text, left })
+      }}
+      onMouseLeave={() => showPreview(undefined)}
       draggable={editingId !== t.id}
       onDragStart={(e) => {
+        showPreview(undefined)
         dragFromRef.current = i
         e.dataTransfer.setData('application/x-term-manager-tab', t.id)
       }}
@@ -161,6 +172,8 @@ export function TabBar(props: Props) {
       }}
       title={`${t.title}（双击重命名）`}
     >
+      {preview && props.preview && preview.id === t.id &&
+        <div className="tab-peek" style={{ left: preview.left }}><strong>{preview.title}</strong><pre>{preview.text}</pre></div>}
       {t.pinned ? (
         <span className="pin-mark">{PinIcon}</span>
       ) : (
@@ -186,6 +199,7 @@ export function TabBar(props: Props) {
       ) : (
         <span className="title">{counts.get(t.title)! > 1 && [i + 1, props.directories[t.id]?.split('/').at(-1), ''].filter((v) => v !== undefined).join(' · ')}{t.title}</span>
       )}
+      {props.sleeping.has(t.id) && <span title="已休眠，点击唤醒">☾</span>}
       {!exited.has(t.id) && <TaskStatus tab={t.id} />}
       {/* 固定标签不渲染关闭钮（防误关），关闭走右键菜单的显式动作。
           mousedown 阻止默认（按钮夺焦）：点击后焦点保持在终端，不必再点回终端 */}

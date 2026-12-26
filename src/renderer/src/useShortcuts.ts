@@ -4,7 +4,7 @@ import { actions, combo, type Action, type Overrides } from '../../shared/shortc
 import type { AppSettings } from './api'
 import { enhanced } from './keyboard'
 
-export type Tool = 'tabs' | 'global' | 'workspaces' | 'history'
+export type Tool = 'tabs' | 'global' | 'workspaces' | 'history' | 'resources'
 type Tools = { keys: Overrides; open: (tool: Tool) => void }
 export const ShortcutContext = createContext<Tools>({ keys: {}, open: () => {} })
 

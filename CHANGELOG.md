@@ -7,6 +7,12 @@ All notable changes to Term Manager are documented in this file.
 
 ### English
 
+- **1.0.0-rc.1** Separate screen replay from tmux transport. Reset queued output on renderer loss. Extend regression coverage across session phases, OpenSSH, X11 input, snapshots and sustained load.
+- **0.12.0** Manage SSH hosts and aliases, configure keepalives, and reconnect manually in a new tab.
+- **0.11.0** Preview and selectively restore layouts, retain multiple automatic snapshots, retry partial restores and recover live tasks after renderer failure.
+- **0.10.0** Add idle tab sleep, per-pane resource monitoring, weighted scrollback and paced background output.
+- **0.9.0** Add read-only panes, paused following, command output copy, text export, Ctrl+wheel font sizing, optional tab previews, layout undo and shortcut exchange.
+- **0.8.1** Preserve negotiated keyboard modes and per-pane profiles on moves. Balance adjacent panes on separator double-click.
 - **0.8.0** Coalesce hidden terminal output, share Git lookups, limit window scrollback and show background resource usage. Add session recovery, periodic workspace snapshots, JSON layout exchange and per-tab retries. Keep the final output of short-lived plugin commands.
 - **0.7.0** Tab search and recent directories, live pane transfers, pane titles and layout controls, filtered history, opt-in retention and favorite templates.
 - **0.6.0** Kitty keyboard negotiation, temporary shortcut passthrough, per-profile bindings, optional Unicode 15 graphemes, Zsh and Fish shell integration and real TUI checks.
@@ -163,6 +169,12 @@ All notable changes to Term Manager are documented in this file.
 
 ### 中文
 
+- **1.0.0-rc.1** 独立处理屏幕回放，界面进程退出时清理待发送数据。扩充多阶段会话、OpenSSH、X11 输入、快照和持续负载验证。
+- **0.12.0** 管理 SSH 主机与别名，支持保活和在新标签中手动重连。
+- **0.11.0** 新增布局预览、按窗格恢复、多版本自动快照、部分恢复重试和界面崩溃后的任务接管。
+- **0.10.0** 新增空闲标签休眠、窗格资源监视器、按权重分配回滚行数和后台输出节流。
+- **0.9.0** 支持窗格只读、暂停跟随、复制上条命令输出、导出日志、Ctrl 加滚轮调字号、可选标签预览、布局撤销和快捷键方案导入导出。
+- **0.8.1** 修复移动窗格后键盘协议与终端配置丢失、混合 Shell 工作区恢复异常和双击分隔线影响其他区域的问题。
 - **0.8.0** 合并隐藏终端输出，共享 Git 查询，支持窗口回滚总行数与后台资源查看。新增恢复中心、定时快照、JSON 布局导入导出和失败标签单独重试。修复部分插件短命令丢失末尾输出的问题。
 - **0.7.0** 新增标签搜索和最近关闭目录、分屏拆出合并与布局调整、窗格命名、历史过滤与可选保留期限、分组收藏及命令模板。
 - **0.6.0** 支持 Kitty 键盘协商、临时快捷键透传、按配置编辑快捷键、可选 Unicode 15 组合字符、Zsh 与 Fish 命令标记，增加真实 TUI 回归。

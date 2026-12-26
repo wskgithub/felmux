@@ -1,3 +1,5 @@
+import { SshManager } from './SshManager'
+import type { SshConnection } from '../../shared/ssh'
 import { ShortcutEditor } from './ShortcutEditor'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type AgentEntry, type AppSettings, type PluginInfo, type Profile, type ThemeDef } from './api'
@@ -25,6 +27,7 @@ const NAV_ITEMS = [
   { key: 'terminal', label: '终端', icon: TerminalIcon },
   { key: 'shortcuts', label: '快捷键', icon: TerminalIcon },
   { key: 'agents', label: 'AI Agent', icon: BotIcon },
+  { key: 'ssh', label: 'SSH 连接', icon: TerminalIcon },
   { key: 'plugins', label: '插件', icon: PackageIcon }
 ] as const
 
@@ -128,6 +131,8 @@ interface Props {
   // 打开时定位到的区块（「管理 AI Agent…」入口带出 agents）；组件随关闭卸载，
   // 状态每次打开重置，此 prop 只在挂载/变更时生效
   initialSection?: SectionKey
+  saveConnections: (entries: SshConnection[]) => Promise<void>
+  connect: (id: string) => void
   // 插件节动作（禁用/重批权限）后的回流刷新（= App 的 refreshProfiles：重拉
   // profiles+plugins 并重挂/拆除代码帧）
   onPluginsChanged: () => void
@@ -142,6 +147,8 @@ export function SettingsPage({
   themes,
   pluginInfos,
   initialSection,
+  saveConnections,
+  connect,
   onPluginsChanged,
   onChange,
   onClose
@@ -542,6 +549,14 @@ export function SettingsPage({
                     {[0, 20000, 50000, 100000, 200000].map((n) => <option key={n} value={n}>{n || '不限'}</option>)}
                   </select>
                 </Row>
+                <ToggleRow name="优先保留当前标签的回滚" desc="设置总行数上限后，活跃窗格权重加倍。切换标签可能裁掉旧行。"
+                  input={toggleInput('preferActive', settings.preferActive, (v) => onChange({ preferActive: v }))} />
+                <Row name="空闲标签休眠" desc="释放未选中标签的显示缓冲，保留进程。固定、分组和运行任务的标签不自动休眠。唤醒时从 tmux 重建，选择和命令标记不保留。">
+                  <select data-setting="idleMinutes" value={settings.idleMinutes}
+                    onChange={(e) => onChange({ idleMinutes: Number(e.target.value) })}>
+                    {[0, 1, 5, 15, 30].map((m) => <option key={m} value={m}>{m ? m + ' 分钟' : '关闭'}</option>)}
+                  </select>
+                </Row>
               </Group>
               <Group title="输入与任务">
                 <ToggleRow name="粘贴多行或长文本前预览" desc="包含换行或超过 4096 字符时确认。广播到多个终端时始终确认。"
@@ -562,8 +577,16 @@ export function SettingsPage({
                   <input data-setting="historyExclusions" maxLength={512} value={settings.historyExclusions}
                     onChange={(e) => onChange({ historyExclusions: e.target.value })} />
                 </Row>
-                <ToggleRow name="定时保存工作区" desc="每分钟将路径和布局以明文保存在本机，保留本次与上次快照。关闭即删除自动快照。不会记录启动命令。"
+                <ToggleRow name="定时保存工作区" desc="每分钟将路径和布局以明文保存在本机，仅在布局或路径变化时增加版本。关闭即删除自动快照。不会记录启动命令。"
                   input={toggleInput('autoWorkspace', settings.autoWorkspace, (v) => onChange({ autoWorkspace: v }))} />
+                {settings.autoWorkspace && <Row name="自动快照数量" desc="达到上限时移除最早的版本。">
+                  <select data-setting="snapshotCount" value={settings.snapshotCount}
+                    onChange={(e) => onChange({ snapshotCount: Number(e.target.value) })}>
+                    {[2, 5, 10].map((n) => <option key={n} value={n}>{n} 份</option>)}
+                  </select>
+                </Row>}
+                <ToggleRow name="标签悬停预览" desc="悬停后显示当前分屏末尾的文本，可能包含敏感内容。"
+                  input={toggleInput('tabPreview', settings.tabPreview, (v) => onChange({ tabPreview: v }))} />
                 <ToggleRow name="任务完成通知" desc="窗口失焦、标签未激活或移入后台时，为运行至少 10 秒的 OSC 133 命令发送完成通知。"
                   input={toggleInput('taskNotifications', settings.taskNotifications, (v) => onChange({ taskNotifications: v }))} />
               </Group>
@@ -634,6 +657,16 @@ export function SettingsPage({
                 <Note>
                   关闭此选项后，关标签和关窗口不再询问。关闭分屏和使用退出快捷键时仍会检查运行中的任务。
                 </Note>
+              </Group>
+            </div>
+          </div>
+        )}
+        {section === 'ssh' && (
+          <div className="settings-panel">
+            <div className="settings-content">
+              <Group title="SSH 连接管理">
+                <SshManager entries={settings.connections} save={saveConnections} connect={connect}
+                  missing={profiles.some((p) => p.command === 'ssh' && p.available === false)} />
               </Group>
             </div>
           </div>

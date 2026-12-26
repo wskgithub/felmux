@@ -1,3 +1,5 @@
+import { runSoak } from './soakTest'
+import { runWorkbench } from './workbenchTests'
 import { runCliSequence, runProductivity, runEfficiency, runRecovery, runProtocol, runResilience, runWorkflow } from './interactionTests'
 import { app, BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import { execFile } from 'child_process'
@@ -37,6 +39,7 @@ export function prepareTests(ctx: TestContext) {
   const { backend, hub, registry, plugins, settingsStore, sessionStore, pluginState,
     fsDeps, cliOpenDir, persistSession, parkPatch, finishForegroundQuit } = ctx
   const suites: Record<string, (win: BrowserWindow) => Promise<void>> = {
+    workbench: (win) => runWorkbench(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     input: runInputSequence,
     cli: (win) => runCliSequence(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     workflow: (win) => runWorkflow(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
@@ -202,8 +205,11 @@ export function prepareTests(ctx: TestContext) {
     // 真实键盘注入（外部 xdotool 盯 E2E_XDO_MARKER 行动作），验证 GUI 输入链路
     const xdoMarker = `XDO_${randomUUID().slice(0, 8)}`
     let seen = false
+    let keyboardTail = ''
     const tap = (id: string, d: string) => {
-      if (d.includes(xdoMarker)) seen = true
+      if (id !== st.activeId) return
+      keyboardTail = (keyboardTail + d).slice(-1024)
+      if (keyboardTail.includes(xdoMarker)) seen = true
     }
     hub.on('term:data', tap)
     await win.webContents.executeJavaScript('window.__e2eFocus && window.__e2eFocus()', true)
@@ -233,13 +239,19 @@ export function prepareTests(ctx: TestContext) {
     await snap('04-after-typing')
 
     if (stress) {
+      const samples: number[] = await win.webContents.executeJavaScript(
+        'window.__e2eLatency(' + JSON.stringify(st.activeId) + ',32)')
+      const echo = { count: samples.length, p50: percentile(samples, 50), p95: percentile(samples, 95), max: Math.max(...samples) }
       const finished = await waitUntil(() => win.webContents.executeJavaScript(
         "[0,1].every(i => window.__e2ePaneHas(i,'LOAD_DONE_100000'))"), 60000, 100)
       const after = await diagnostics()
       const chunks = after.dataChunks - before.dataChunks
       const messages = after.dataMessages - before.dataMessages
-      console.log('E2E_STRESS', JSON.stringify({ tabs: n + 1, lines: 200000, chunks, messages, ms: Date.now() - began, finished }))
+      console.log('E2E_STRESS', JSON.stringify({ tabs: n + 1, lines: 200000, echo, chunks, messages, ms: Date.now() - began, finished }))
       if (!finished || messages >= chunks || guiMethod !== 'xtest') throw Error('压力测试未完成或 X11 输入未到达')
+      const seconds = Number(argvFlag('--soak-seconds') ?? 0)
+      if (!Number.isSafeInteger(seconds) || seconds < 0) throw Error('invalid soak duration')
+      if (seconds) await runSoak(win, backend, st.activeId, n + 1, seconds, snapshotMetrics)
     }
 
     // 设置页截图（--e2e-settings）：打开 → 外观/终端两页截图 → 关闭

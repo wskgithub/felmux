@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { trackOutput } from './transcript'
 import { beginCommand } from './history'
 import type { IMarker, Terminal } from '@xterm/xterm'
 import { api } from './api'
@@ -57,6 +58,7 @@ export function attachStatus(id: string, tab: string, t: Terminal, hidden: () =>
   t.parser.registerOscHandler(133, (data) => {
     if (t.buffer.active.type !== 'normal') return false
     const event = data.split(';', 1)[0]
+    trackOutput(t, event)
     if (event === 'A') {
       pane.command?.dispose()
       pane.command = undefined

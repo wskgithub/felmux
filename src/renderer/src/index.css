@@ -2366,9 +2366,38 @@ body,
   cursor: pointer;
 }
 
+.tab-peek {
+  position: fixed; z-index: 110; top: 42px; width: 336px; padding: 12px 15px;
+  pointer-events: none; background: var(--bg-deep); border: 1px solid var(--hairline);
+  border-radius: 10px; box-shadow: var(--shadow-lg); color: var(--text); text-align: left;
+  animation: peek-in .42s both;
+}
+.tab-peek pre { margin: 8px 0 0; font: 12px/1.5 monospace; white-space: pre; overflow: hidden }
+@keyframes peek-in { 0%,85% { opacity: 0 } 100% { opacity: 1 } }
+.reader-actions { position: absolute; left: 12px; bottom: 12px; z-index: 8; display: flex; gap: 6px }
+.reader-actions button { background: var(--bg-deep); color: var(--warn); border: 1px solid currentColor; border-radius: 6px; padding: 6px; cursor: pointer }
+.shortcut-editor input[hidden] { display: none }
+.monitor-row, .utility-results button.monitor-row {
+  display: grid; grid-template-columns: minmax(135px,1fr) 76px 92px 98px;
+  text-align: right; gap: 6px; font-variant-numeric: tabular-nums; padding: 8px 10px
+}
+.utility-results .monitor-row span { width: auto; color: inherit }
+.utility-results .monitor-row span:first-child { color: var(--accent) }
+.monitor-row span:first-child { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.closed-item { display: flex; align-items: center }
+.closed-item button:last-child { flex: 0 0 auto; width: auto }
+.layout-list { max-height: 24vh; overflow: auto; margin: 10px 0 }
+.layout-line { display: flex; align-items: center; gap: 12px; padding: 7px; border-top: 1px solid var(--hairline) }
+.layout-map { width: 98px; height: 57px; flex: none; position: relative; background: var(--bg-inset); border-radius: 4px }
+.layout-map i { position: absolute; background: var(--hover-wash); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+  font: 11px monospace; overflow: hidden; display: grid; place-items: center }
+.layout-map i[data-off=true], .layout-line button[aria-pressed=false] { opacity: .45 }
+.layout-line button { display: block; color: var(--text); font: inherit; padding: 3px; text-align: left; background: none;
+  border: none; cursor: pointer; overflow-wrap: anywhere }
+.layout-line button:hover, .layout-line .layout-title { color: var(--accent) }
 .closed-tabs { max-height: 17vh }
 .pane-caption {
-  position: absolute; z-index: 4; right: 32px; top: 3px; max-width: 46%; pointer-events: none;
+  position: absolute; z-index: 4; right: 32px; top: 3px; max-width: 46%; cursor: zoom-in; border: none;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px;
   padding: 2px 6px; color: var(--accent); background: var(--bg); font-size: 11px;
 }
@@ -2385,3 +2414,14 @@ body,
 .recovery-notice button { color: var(--accent); background: transparent; border: none; cursor: pointer }
 .recovery-notice button:first-child { margin-left: auto }
 .recovery-actions input[hidden] { display: none }
+
+.ssh-editor { padding: 0 16px 16px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere }
+.ssh-editor p { color: var(--text) }
+.ssh-editor [role=alert] { color: var(--warn) }
+.ssh-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--hairline) }
+.ssh-row > div { flex: 1; min-width: 120px }
+.ssh-editor form { display: grid; gap: 12px; margin-top: 16px }
+.ssh-editor label { display: flex; gap: 8px; align-items: center }
+.ssh-editor input.settings-select {
+  margin-left: auto; width: 65%; max-width: none; background-image: none; padding-right: 10px; cursor: text
+}

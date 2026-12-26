@@ -33,6 +33,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Check replay, SSH settings, output order and workspace snapshots
+        run: npm run test:core
+
       - name: Smoke (windowless backend round-trip)
         run: xvfb-run -a npm run smoke
 

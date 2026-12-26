@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { api } from './api'
+import { useRef, useState } from 'react'
 import { actions, bindings, combo, sanitizeKeys, type Overrides, type Action } from '../../shared/shortcuts'
 
 import { keyChord } from './useShortcuts'
@@ -6,6 +7,19 @@ import { keyChord } from './useShortcuts'
 export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (keys: Overrides) => void }) {
   const [editing, edit] = useState<Action>()
   const [error, warn] = useState('')
+  const file = useRef<HTMLInputElement>(null)
+  const read = async (f: File) => {
+    try {
+      if (f.size > 65536) throw Error()
+      const data = JSON.parse(await f.text())
+      const parsed = sanitizeKeys(data.keys)
+      if (data.version !== 1 || !data.keys || typeof data.keys !== 'object' || Array.isArray(data.keys) ||
+        Object.entries(data.keys).some(([name, value]) => typeof value !== 'string' || parsed[name] !== value ||
+          /^Shift\+.$/.test(value) || ['Ctrl+0', 'Ctrl+-'].includes(value))) throw Error()
+      update(parsed)
+      warn('')
+    } catch { warn('快捷键方案无效、过大或存在冲突，未修改设置。') }
+  }
   const change = (a: Action, key: string) => {
     const other = actions.find((b) => b !== a && key && combo(keys, b) === key)
     if (['Ctrl+0', 'Ctrl+-', 'Ctrl+='].includes(key)) {
@@ -39,6 +53,16 @@ export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (key
   }
   return <div className="shortcut-editor">
     <p>点击快捷键后按下新组合。Esc 取消录入，禁用后按键交给终端处理。</p>
+    <div>
+      <input ref={file} hidden type="file" accept=".json" onChange={(e) => {
+        const f = e.currentTarget.files?.[0]
+        e.currentTarget.value = ''
+        if (f) void read(f)
+      }} />
+      <button className="perm-btn" onClick={() => file.current?.click()}>导入并替换当前方案</button>
+      <button className="perm-btn" onClick={() => void api.saveText('keys', JSON.stringify({ version: 1, keys }, null, 2))
+        .catch((e) => warn(String(e)))}>导出当前方案</button>
+    </div>
     <label title="开启后终端将收不到 Ctrl+2 等控制键">
       <input type="checkbox" data-numbered checked={numbered} onChange={toggleNumbers} />
       Ctrl+1 至 Ctrl+9 切换标签（默认透传给终端）

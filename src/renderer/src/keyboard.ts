@@ -1,3 +1,4 @@
+import { setKeyMode } from '../../shared/keyModes'
 import type { Terminal } from '@xterm/xterm'
 
 // https://sw.kovidgoyal.net/kitty/keyboard-protocol/  扩展仅在程序协商后生效。
@@ -57,18 +58,7 @@ export function keyboard(t: Terminal, reply: (data: string) => void) {
       const stack = current()
       const value = typeof bits === 'number' ? bits : 0
       if (prefix === '?') reply('\x1b[?' + flags() + 'u')
-      if (prefix === '>') {
-        if (stack.length >= 32) stack.shift()
-        stack.push(value & 31)
-      }
-      if (prefix === '<') {
-        stack.length = Math.max(0, stack.length - (value || 1))
-        if (!stack.length) stack.push(0)
-      }
-      if (prefix === '=') {
-        const next = mode === 2 ? flags() | value : mode === 3 ? flags() & ~value : value
-        stack[stack.length - 1] = next & 31
-      }
+      setKeyMode(stack, prefix, value, typeof mode === 'number' ? mode : 1)
       return true
     })
   }

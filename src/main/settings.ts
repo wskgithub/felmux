@@ -1,7 +1,8 @@
+import { connections } from '../shared/ssh'
 import { sanitizeKeys } from '../shared/shortcuts'
 import { app } from 'electron'
 import { execFile } from 'child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import {
   DEFAULT_SETTINGS,
@@ -82,7 +83,7 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
     out.keepSessionOnExit = raw.keepSessionOnExit
   }
   for (const key of ['confirmMultiline', 'shiftEnterCsi', 'taskNotifications', 'shellIntegration',
-    'autoWorkspace', 'graphemes', 'commandHistory', 'statusBar', 'statusDirectory', 'statusGit', 'statusTask'] as const) {
+    'preferActive', 'tabPreview', 'autoWorkspace', 'graphemes', 'commandHistory', 'statusBar', 'statusDirectory', 'statusGit', 'statusTask'] as const) {
     if (typeof raw[key] === 'boolean') out[key] = raw[key]
   }
   if ([0, 1, 7, 30].includes(Number(raw.historyDays))) out.historyDays = Number(raw.historyDays)
@@ -137,6 +138,9 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
     }
     out.hiddenAgents = [...seen].slice(0, 64)
   }
+  if (Array.isArray(raw.connections)) out.connections = connections(raw.connections)
+  if ([2, 5, 10].includes(Number(raw.snapshotCount))) out.snapshotCount = Number(raw.snapshotCount)
+  if ([0, 1, 5, 15, 30].includes(Number(raw.idleMinutes))) out.idleMinutes = Number(raw.idleMinutes)
   if (raw.fontSize !== undefined) {
     const n = Math.round(Number(raw.fontSize))
     if (Number.isFinite(n)) out.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, n))
@@ -176,15 +180,18 @@ export class SettingsStore {
   }
 
   set(patch: unknown): AppSettings {
-    this.settings = sanitize(patch, this.settings)
-    this.save()
+    const next = sanitize(patch, this.settings)
+    this.save(next)
+    this.settings = next
     return this.get()
   }
 
-  private save(): void {
+  private save(next = this.settings): void {
     mkdirSync(app.getPath('userData'), { recursive: true })
-    const cfg: ConfigFile = { version: CONFIG_VERSION, ...this.settings }
-    writeFileSync(this.file, JSON.stringify(cfg, null, 2))
+    const cfg: ConfigFile = { version: CONFIG_VERSION, ...next }
+    const temp = this.file + '.' + process.pid + '.tmp'
+    writeFileSync(temp, JSON.stringify(cfg, null, 2), { mode: 0o600 })
+    renameSync(temp, this.file)
   }
 }
 

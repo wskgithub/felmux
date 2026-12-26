@@ -41,7 +41,6 @@ interface Props {
   names: Record<string, string>
   onDetach: (id: string) => void
   onMerge: (tab: string, pane: string) => void
-  onEqualize: (vertical: boolean) => void
   onSwap: (from: string, to: string) => void
 }
 
@@ -63,7 +62,7 @@ export function PaneLayout({
   onInput,
   onPasteText,
   onPaneFocus,
-  names, onDetach, onMerge, onEqualize, onSwap
+  names, onDetach, onMerge, onSwap
 }: Props) {
   const { hint } = useShortcutHints()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -244,6 +243,18 @@ export function PaneLayout({
     return { pct: false as const, boxes: list, rects, grips, zoomedId: null as string | null }
   }, [panes, cell, size, tabId])
 
+  // 仅移动当前分隔线，保留邻居内部嵌套。tmux 处理最小宽高约束。
+  const equalize = (grip: Grip) => {
+    const p = panesRef.current.find((item) => item.id === grip.paneId)
+    if (!p) return
+    const v = grip.vertical
+    const q = panesRef.current.find((n) => v
+      ? n.x + n.cols + 1 === p.x && n.y < p.y + p.rows && p.y < n.y + n.rows
+      : n.y + n.rows + 1 === p.y && n.x < p.x + p.cols && p.x < n.x + n.cols)
+    if (q) api.resizePane(p.id, v ? Math.floor((p.cols + q.cols) / 2) : p.cols,
+      v ? p.rows : Math.floor((p.rows + q.rows) / 2))
+  }
+
   // 把手拖拽：pointer capture + window 级 move/up（合成事件与真实输入管线都
   // 可驱动）；拖拽中只显示指示线，松手一次性按 delta cells 落点（resize-pane
   // → %layout-change 权威刷新，不做乐观布局）
@@ -277,6 +288,7 @@ export function PaneLayout({
       dragRef.current = null
       setDragLine(null)
       if (!d || ev.type === 'pointercancel') return
+      if (!cell || !Math.round(d.grip.vertical ? (ev.clientX - d.startX) / cell.w : (ev.clientY - d.startY) / cell.h)) return
       const cur = panesRef.current.find((p) => p.id === d.grip.paneId)
       // cell 取拖拽启动时的渲染值（拖拽期间字体不会变）
       if (d.grip.vertical) {
@@ -389,7 +401,9 @@ export function PaneLayout({
                   onInput={(d) => onInput(p.id, d)}
                   onPasteText={onPasteText}
                 />
-                {names[p.id] && !p.zoomed && <span className="pane-caption">{names[p.id]}</span>}
+                {(names[p.id] || p.readOnly) && <button className="pane-caption" title="双击放大或还原"
+                  onDoubleClick={() => { if (panes.length > 1) api.zoomPane(p.id) }}>
+                  {p.readOnly ? '只读 · ' : ''}{names[p.id] || '当前窗格'}</button>}
                 {!layout.zoomedId && layout.boxes.length > 1 && (
                   <button className="pane-swap" tabIndex={-1} title="拖到另一个窗格交换位置，拖到标签栏拆出，Esc 取消"
                     aria-label="拖动交换窗格" data-moving={moving === p.id || undefined}
@@ -420,8 +434,8 @@ export function PaneLayout({
           style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
           data-grip={g.vertical ? 'v' : 'h'}
           data-target={g.paneId}
-          title="双击均分所有窗格"
-          onDoubleClick={() => onEqualize(g.vertical)}
+          title="双击均分相邻窗格"
+          onDoubleClick={() => equalize(g)}
           onPointerDown={startDrag(g)}
         />
       ))}

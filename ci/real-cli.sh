@@ -10,7 +10,7 @@ mkdir -p "$config"
 echo '{"version":1,"disabled":["files"]}' > "$config/plugin-state.json"
 echo '{"version":1,"commandHistory":true}' > "$config/settings.json"
 app=node_modules/electron/dist/electron
-"$app" out/main/index.js --user-data-dir="$config" --no-sandbox --open-dir="$root" >"$root/app.log" 2>&1 &
+"$app" "${TM_ENTRY:-out/main/index.js}" --user-data-dir="$config" --no-sandbox --open-dir="$root" >"$root/app.log" 2>&1 &
 pid=$!
 wid=$(timeout 12 xdotool search --onlyvisible --sync --pid "$pid" | head -1)
 xdotool windowfocus --sync "$wid"
@@ -54,5 +54,31 @@ wait_mode 0
 send_line 'echo back > outer-result'
 grep -qx back "$root/outer-result"
 echo 'NESTED_TMUX_OK'
+# 同一个 PTY 拆出前后只协商一次，比较查询结果和真实 Ctrl+J 字节。
+xdotool key ctrl+shift+d
+sleep .5
+split=$(tmux -L "$sock" list-panes -F '#{pane_id} #{pane_active}' | awk '$2==1 {print $1}')
+test "$split" != "$pane"
+ttyfile=$(tmux -L "$sock" display-message -p -t "$split" '#{pane_tty}')
+tmux -L "$sock" send-keys -t "$split" -l 'stty raw -echo; printf "\033[>1u\033[?u"; exec stdbuf -o0 od -An -tx1 -w1 -v > bytes'
+tmux -L "$sock" send-keys -t "$split" Enter
+sleep .5
+xdotool key ctrl+j
+sleep .3
+xdotool key ctrl+alt+shift+d
+sleep .7
+[[ $(tmux -L "$sock" display-message -p -t "$split" '#{pane_tty}') == "$ttyfile" ]]
+[[ $(tmux -L "$sock" list-windows | wc -l) -eq 2 ]]
+printf '\033[?u' > "$ttyfile"
+sleep .3
+xdotool key ctrl+j
+sleep .4
+node - "$root/bytes" <<'JS'
+const hex = require('fs').readFileSync(process.argv[2], 'utf8').replace(/\s/g, '')
+if (Buffer.from(hex, 'hex').toString() !== '\x1b[?1u\x1b[106;5u'.repeat(2)) throw Error(hex)
+JS
+echo 'PANE_KEYS_OK'
+tmux -L "$sock" kill-pane -t "$split"
+sleep .3
 xdotool key ctrl+shift+q
 wait "$pid"
