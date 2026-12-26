@@ -1316,20 +1316,33 @@ export class TmuxBackend {
     const data = this.inputBuffers.get(id)
     this.inputBuffers.delete(id)
     if (!rec || rec.readOnly || this.recovering || !this.tabs.get(rec.tabId)?.alive || !data?.length) return
-    // -H 按字节直达 PTY，保留 Ctrl+J (LF)、Enter (CR) 和传统鼠标协议的高位坐标。
+    // Ctrl+J (LF)、Enter (CR) 和传统鼠标的高位坐标都要按原字节送入 PTY。
     // 文本粘贴的换行归一化在渲染层输入源完成。
     const bytes = data.length === 1 && Buffer.isBuffer(data[0]) ? data[0] : Buffer.concat(data)
     // 一次粘贴复用一个分块，避免为每个字节分配正则匹配项和短字符串。
-    const hex = Buffer.allocUnsafe(Math.min(bytes.length, FLUSH_CHUNK) * 3)
+    const encoded = Buffer.allocUnsafe(Math.min(bytes.length, FLUSH_CHUNK) * 4)
     for (let i = 0; i < bytes.length; i += FLUSH_CHUNK) {
       let n = 0
       const end = Math.min(bytes.length, i + FLUSH_CHUNK)
-      for (let j = i; j < end; j++) {
-        hex[n++] = 32
-        hex[n++] = HEX_DIGITS[bytes[j] >> 4]
-        hex[n++] = HEX_DIGITS[bytes[j] & 15]
+      // -H 每个字节是一个 tmux 参数。长块改用一个 -l 参数，内容全部编码成
+      // 固定三位八进制，避免命令分隔、引号和变量展开。NUL 会截断字符串，仍用 -H。
+      if (end - i >= 128 && !bytes.subarray(i, end).includes(0)) {
+        for (let j = i; j < end; j++) {
+          const b = bytes[j]
+          encoded[n++] = 0x5c
+          encoded[n++] = 0x30 + (b >> 6)
+          encoded[n++] = 0x30 + ((b >> 3) & 7)
+          encoded[n++] = 0x30 + (b & 7)
+        }
+        this.fire('send-keys -t ' + rec.pane + ' -l -- "' + encoded.toString('ascii', 0, n) + '"')
+      } else {
+        for (let j = i; j < end; j++) {
+          encoded[n++] = 32
+          encoded[n++] = HEX_DIGITS[bytes[j] >> 4]
+          encoded[n++] = HEX_DIGITS[bytes[j] & 15]
+        }
+        this.fire('send-keys -t ' + rec.pane + ' -H' + encoded.toString('ascii', 0, n))
       }
-      this.fire(`send-keys -t ${rec.pane} -H${hex.toString('ascii', 0, n)}`)
     }
   }
 

@@ -12,7 +12,7 @@ suite covers fragmented CSI, OSC, UTF-8 and tmux frames, pane isolation, replay 
 `npm run bench:transport` measures frame assembly and 512 KiB paste encoding in the main process.
 Each case reports the median of 11 measurements after three warmups. Compare builds on the same machine and Node.js version.
 The benchmark excludes tmux, PTY and rendering time. See `E2E_STRESS` for echo latency.
-`ci/regressions.sh` checks read-only transitions and modifier release order through a raw PTY.
+`ci/regressions.sh` checks large pastes byte for byte, read-only transitions and modifier release order through a raw PTY.
 It also verifies that workspace retries preserve tab groups after a missing directory is repaired.
 
 ## E2E tests

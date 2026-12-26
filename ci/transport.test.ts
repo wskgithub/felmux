@@ -180,6 +180,19 @@ test('跨块粘贴按字节保留 NUL、CR/LF、高位坐标与非 ASCII 字符'
   }
 })
 
+test('大段输入只使用固定宽度的八进制转义，不把内容交给 tmux 解析', () => {
+  const { backend, sent, flush } = fixture()
+  const bytes = Buffer.from(Uint8Array.from({ length: 4096 }, (_, i) => (i % 255) + 1))
+  backend.write('a', bytes)
+  flush('a')
+  assert.equal(sent.length, 2)
+  for (const [i, line] of sent.entries()) {
+    assert.match(line, /^send-keys -t %1 -l -- "(?:\\[0-3][0-7]{2}){2048}"$/)
+    const data = Buffer.from([...line.matchAll(/\\([0-3][0-7]{2})/g)].map((m) => parseInt(m[1], 8)))
+    assert.deepEqual(data, bytes.subarray(i * 2048, (i + 1) * 2048))
+  }
+})
+
 // 只测主进程协议处理和写入前的编码。保留字节数断言，不把机器速度当作 CI 门槛。
 if (process.env.TM_BENCH_TRANSPORT === '1') {
   test('tmux 控制帧与输入编码基准', () => {
@@ -215,7 +228,11 @@ if (process.env.TM_BENCH_TRANSPORT === '1') {
       sent = 0
       backend.write('a', input)
       flush('a')
-      assert.equal(sent, input.length * 3 + Math.ceil(input.length / 2048) * 'send-keys -t %1 -H\n'.length)
+      const chunks = Math.ceil(input.length / 2048)
+      assert.ok(
+        sent === input.length * 4 + chunks * 'send-keys -t %1 -l -- ""\n'.length ||
+          sent === input.length * 3 + chunks * 'send-keys -t %1 -H\n'.length
+      )
     })
   })
 }

@@ -37,6 +37,19 @@ export async function runCliSequence(win: BrowserWindow, ctx: InteractionTest): 
   backend.write(id, "printf '\\033'; sleep .12; printf 'kCHUNK_%s\\033' TITLE; sleep .12; printf '\\\\AFTER_%s\\r\\n' TITLE\r")
   check('fragmented-title', await waitUntil(() => has('AFTER_TITLE'), 3000, 50) && !(await has('CHUNK_TITLE')))
 
+  // 真实 tmux 接收完整粘贴，混合跨分块的 UTF-8、控制字符和命令行特殊字符。
+  const paste = Buffer.alloc(512 * 1024).fill('-l -- ; "$HOME" \\ \r\n\t\x1b[200~中文👩‍💻\x1b[201~')
+  const binary = Buffer.from(Uint8Array.from({ length: 4097 }, (_, i) => i % 256))
+  const expected = Buffer.concat([paste, binary])
+  backend.write(id, "stty raw -echo; printf 'BULK_%d' 42; head -c " + expected.length +
+    " > \"$HOME/bulk-input\"; stty sane; printf 'DONE_%d\\n' 42\r")
+  if (!await waitUntil(() => has('BULK_42'), 3000, 50)) throw Error('bulk PTY not ready')
+  const started = Date.now()
+  backend.write(id, expected)
+  if (!await waitUntil(() => has('DONE_42'), 15000, 30)) throw Error('bulk PTY timeout')
+  check('bulk-input', expected.equals(readFileSync(join(app.getPath('home'), 'bulk-input'))))
+  console.log('E2E_BULK', JSON.stringify({ bytes: expected.length, ms: Date.now() - started }))
+
   let output = ''
   const collect = (pane: string, data: string) => { if (pane === id) output += data }
   hub.on('term:data', collect)
