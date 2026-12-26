@@ -4,7 +4,9 @@ set -euo pipefail
 root=$(mktemp -d)
 export HOME="$root" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache"
 export XDG_DATA_HOME="$root/share" TMUX_TMPDIR="$root"
-unset TMUX TMUX_PANE
+unset TMUX TMUX_PANE ZDOTDIR
+# Ubuntu 的全局 zsh 补全会检查宿主机目录并交互提问。测试只使用隔离的 shell 集成。
+export skip_global_compinit=1
 tmux -L termmgr-99999999 new-session -d -s neighbor 'sleep 600'
 trap 'tmux -L termmgr-99999999 kill-session -t neighbor || true' EXIT
 run_suite() {

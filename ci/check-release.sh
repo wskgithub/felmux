@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 在独立的 Xvfb 上运行。验证真实分发物的会话保存、单实例投递和测试代码剔除。
 set -euo pipefail
+trap 'echo "Release check failed at line $LINENO" >&2' ERR
 package=${1:-dist/linux-unpacked}
 node - "$package/resources" <<'JS'
 const fs = require('node:fs')
@@ -56,9 +57,16 @@ wait_for_tabs() {
   echo "Unexpected session for $1 tabs" >&2
   return 1
 }
+# sessions.json 可能早于窗口映射到 X11，特别是首次启动时。
+wait_for_window() {
+  timeout 15 xdotool search --sync --onlyvisible --limit 1 --pid "$pid" || {
+    echo "No visible application window for pid $pid" >&2
+    return 1
+  }
+}
 wait_for_tabs 1
 # Alt+F 可被原生菜单截走。CDP 键盘输入绕过这层，用 X11 验证后续按键仍可编辑并提交。
-window=$(xdotool search --onlyvisible --pid "$pid" | head -1)
+window=$(wait_for_window)
 xdotool windowfocus --sync "$window"
 xdotool type --delay 12 'echo readline'
 xdotool key alt+b alt+f
@@ -71,7 +79,7 @@ done
 grep -qx readline "$root/alt-result"
 timeout 15 "$app" --no-sandbox --e2e-tabs=20 --open-dir="$root/second"
 wait_for_tabs 2
-window=$(xdotool search --onlyvisible --pid "$pid" | head -1)
+window=$(wait_for_window)
 record="$data/sessions.json"
 socket=$(node -p 'require(process.argv[1]).socketName' "$record")
 session=$(node -p 'require(process.argv[1]).sessionName' "$record")
@@ -106,7 +114,7 @@ test "$(node -p 'require(process.argv[1]).socketName' "$record")" = "$socket"
 test "$(tmux -L "$socket" list-panes -s -F '#{pane_pid} #{pane_current_command}')" = "$before"
 tmux -L "$socket" send-keys -t "=$session:" C-c
 sleep 0.4
-window=$(xdotool search --onlyvisible --pid "$pid" | head -1)
+window=$(wait_for_window)
 xdotool windowfocus --sync "$window" key ctrl+shift+q
 wait "$pid"
 node -e 'if (require(process.argv[1]).tabs.length) process.exit(1)' "$data/sessions.json"

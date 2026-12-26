@@ -1,3 +1,4 @@
+import { singleDeviceReplies } from './testSuites/deviceReplies'
 import { app, clipboard, dialog, type BrowserWindow } from 'electron'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -57,8 +58,8 @@ export async function runCliSequence(win: BrowserWindow, ctx: InteractionTest): 
     return bytes
   }
   const reports = await readBytes()
-  check('single-device-replies', reports === '\x1b[1;1R\x1b[0n\x1b[?1;2cz'
-    && ctx.inputCount() === before + 1, JSON.stringify(reports))
+  const inputs = ctx.inputCount() - before
+  check('single-device-replies', singleDeviceReplies(reports, inputs), JSON.stringify({ reports, inputs }))
 
   const dbg = win.webContents.debugger
   dbg.attach('1.3')

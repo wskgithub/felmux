@@ -6,6 +6,16 @@ import { replayScreen } from '../src/main/replayScreen'
 import { clearSnapshots, portable, rotateSnapshot, saveSnapshot, snapshots, type Workspace } from '../src/renderer/src/workspaceData'
 import { selection } from '../src/renderer/src/WorkspacePreview'
 
+import { singleDeviceReplies } from '../src/main/testSuites/deviceReplies'
+
+const reply = '\x1b[1;1R\x1b[0n\x1b[?1;2'
+assert.ok(singleDeviceReplies(reply + 'cz', 1))
+assert.ok(singleDeviceReplies(reply + ';4cz', 1))
+assert.ok(!singleDeviceReplies(reply + ';4c', 1))
+assert.ok(!singleDeviceReplies(reply + 'c\x1b[?1;2cz', 1))
+assert.ok(!singleDeviceReplies(reply + ';4cz', 2))
+assert.ok(!singleDeviceReplies(reply + ';cz', 1))
+
 const keys = new KeyModes('0,1:0,2')
 setKeyMode(keys.normal, '=', 4, 2)
 assert.equal(keys.encode(), '0,5:0,2')
