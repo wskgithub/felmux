@@ -87,8 +87,9 @@ sudo dpkg -r term-manager              # uninstall
   (update-alternatives), handles chrome-sandbox permissions (SUID when no user namespaces),
   registers desktop databases; Ubuntu 24+ also installs an apparmor profile.
 - Desktop entry `/usr/share/applications/term-manager.desktop` (Name=Term Manager,
-  Categories=Utility;TerminalEmulator) with hicolor icons 24x24…512x512 (source:
-  `build/icons/`, generated once by script).
+  Categories=Utility;TerminalEmulator) with hicolor icons from 16×16 to 512×512.
+  Edit [the vector mark](../build/mark.svg), then run `npm run icons` with `gdk-pixbuf-thumbnailer` and the SVG loader installed.
+  Commit `build/icon.png` and all sizes in `build/icons/` together. Normal builds use the checked-in icons.
 - `Depends` always includes **tmux** besides the Electron runtime libraries.
 - The Electron binary is taken directly from `node_modules/electron/dist` (`electronDist`)
   instead of being downloaded again; builder tools use the upstream source by default. Set

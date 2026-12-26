@@ -13,7 +13,7 @@ run_suite() {
   timeout 120 node_modules/.bin/electron "${TM_ENTRY:-out/main/index.js}" --no-sandbox --e2e-quit "$@"
   tmux -L termmgr-99999999 has-session -t neighbor
 }
-for suite in profile-refresh themes search input cli workflow resilience productivity efficiency recovery workbench protocol scroll ime drop splits zoom links sidebar palette files plugins code-plugins agents webgl-fallback; do
+for suite in profile-refresh themes brand search input cli workflow resilience productivity efficiency recovery workbench protocol scroll ime drop splits zoom links sidebar palette files plugins code-plugins agents webgl-fallback; do
   run_suite "--e2e-$suite"
 done
 run_suite --use-angle=swiftshader --enable-unsafe-swiftshader --e2e-webgl

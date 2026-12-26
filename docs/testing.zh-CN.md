@@ -14,6 +14,9 @@
 
 ## E2E 测试
 
+构建后可单独运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`，
+检查「关于」页、键盘焦点、窄窗口与减少动态效果设置。追加 `--e2e-out=/tmp/term-manager-brand` 可保存截图。
+
 先运行 `npm run build`。冒烟和 E2E 运行器会自动隔离 `HOME`、应用配置和
 `TMUX_TMPDIR`。只有文件和代码插件套件启用文件面板的授权弹窗。跨启动测试
 为每组阶段创建独立的 `mktemp -d` 目录，同一组通过 `--e2e-user-data` 共享

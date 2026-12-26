@@ -18,12 +18,20 @@ for format in deb rpm image; do
   echo "Checking $format"
   if [[ "$format" == image ]]; then
     app="$root/image/squashfs-root"
+    prefix="$app"
+    cmp build/icon.png "$app/term-manager.png"
   else
-    app="$root/$format/opt/term-manager"
+    prefix="$root/$format"
+    app="$prefix/opt/term-manager"
     ext="$root/$format/usr/share/nautilus-python/extensions"
     cmp "$ext/term_manager_nautilus.py" build/nautilus-python/term_manager_nautilus.py
     cmp "$ext/term-manager-agents.json" src/shared/agents.json
   fi
+  for size in 16 24 32 48 64 128 256 512; do
+    dims="${size}x${size}"
+    cmp "build/icons/$dims.png" "$prefix/usr/share/icons/hicolor/$dims/apps/term-manager.png"
+  done
+  echo "Launcher icons verified for $format"
   cmp "$app/resources/app.asar" "$dir/linux-unpacked/resources/app.asar"
   timeout 90 xvfb-run -a bash ci/check-release.sh "$app"
 done

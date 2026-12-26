@@ -3,4 +3,5 @@
 // smoke/e2e 编排分支摇掉，测试钩子不进分发物。两侧 tsconfig 都 include 本目录。
 declare const __E2E__: boolean
 
+declare const __APP_VERSION__: string
 declare const __BUILD_INFO__: { revision: string; utc: string }

@@ -89,6 +89,8 @@ shortcuts in this guide are the defaults. Disabled bindings pass through to xter
   list, plus custom agent entries (see [AI Agent launching](#ai-agent-launching-auto-discovery)
   below).
 
+Settings → About Term Manager shows the version, build information and links to the repository, issue tracker and license. Try lighting up the stars on the rooftop.
+
 Settings persist in `settings.json`. Terminal → Version and diagnostics shows the
 version, revision and build time. Its JSON export includes display scaling,
 runtime versions and pane counts. It excludes terminal contents, paths and command lines.

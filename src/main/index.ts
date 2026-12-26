@@ -1,5 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, screen, shell } from 'electron'
 import { execFile } from 'child_process'
+import appIcon from '../../build/icon.png?asset'
 import { OutputQueue } from './outputQueue'
 import { EventEmitter } from 'events'
 import { prepareTests } from './testRunner'
@@ -183,6 +184,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
+    icon: appIcon,
     minWidth: 720,
     minHeight: 480,
     backgroundColor: dark ? '#1e1e2e' : '#eff1f5',
@@ -604,7 +606,7 @@ function registerIpc(): void {
         resolve(err ? 'unavailable' : version.trim())))
     const panes = await backend.paneIndex().catch(() => [])
     return JSON.stringify({
-      version: app.getVersion(), build: __BUILD_INFO__, tmux, platform: process.platform,
+      version: __APP_VERSION__, build: __BUILD_INFO__, tmux, platform: process.platform,
       arch: process.arch, electron: process.versions.electron, chrome: process.versions.chrome,
       session: process.env.XDG_SESSION_TYPE ?? 'unknown',
       scaleFactors: screen.getAllDisplays().map((d) => d.scaleFactor),

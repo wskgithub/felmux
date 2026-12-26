@@ -1,4 +1,4 @@
-# Term Manager
+<h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Term Manager</h1>
 
 [![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)

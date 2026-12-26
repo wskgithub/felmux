@@ -50,6 +50,7 @@
 
 .settings-nav {
   flex: none;
+  overflow: auto;
   width: 192px;
   padding: 12px 10px;
   background: var(--bg-deep);
@@ -61,6 +62,10 @@
 
 .settings-nav-item {
   display: flex;
+  flex: none;
+  border: none;
+  background: none;
+  font: inherit;
   align-items: center;
   gap: 10px;
   height: 34px;
@@ -72,6 +77,19 @@
   transition:
     background 0.1s ease,
     opacity 0.1s ease;
+}
+
+.settings-nav-item[data-key='nav-about'] {
+  margin-top: auto;
+  opacity: 1;
+}
+
+.settings-nav-item[data-key='nav-about'] .nav-icon {
+  opacity: 1;
+}
+
+.settings-nav-item:focus-visible {
+  outline: 2px solid var(--accent);
 }
 
 .settings-nav-item:hover {

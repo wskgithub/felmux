@@ -5,6 +5,13 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.0.0-rc.5 — 2026-12-26
+
+- Give the launcher, app window and settings a shared cat-shaped terminal mark. Add a rooftop night scene and a small surprise under Settings → About Term Manager.
+- Make settings navigation keyboard accessible. Check narrow windows, reduced motion, terminal focus and the icons shipped in each Linux package.
+- 桌面启动器、应用窗口和设置页启用猫耳终端图标。「设置 → 关于 Term Manager」新增像素夜景和一个小彩蛋。
+- 设置导航支持键盘操作。新增窄窗口、减少动态效果、终端焦点恢复和 Linux 安装包图标校验。
+
 ## 1.0.0-rc.4 — 2026-12-26
 
 - Fix fragmented tmux titles, stale bytes after screen replay, and missing early output when many panes start. Cancel queued input on read-only and background transitions. Preserve negotiated key releases when a modifier is released first.

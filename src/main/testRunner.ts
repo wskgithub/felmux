@@ -27,6 +27,7 @@ import { runSidebarSequence, runPaletteSequence } from './testSuites/navigation'
 import { runProfileRefreshSequence, runThemesSequence, runAgentsSequence } from './testSuites/profiles'
 import { runPluginsSequence, runCodePluginsSequence } from './testSuites/plugins'
 import { runFilesSequence } from './testSuites/files'
+import { runBrand } from './testSuites/brand'
 import { runWebglSequence } from './testSuites/webgl'
 import {
   runSessionPhase1,
@@ -69,6 +70,7 @@ export function prepareTests(ctx: TestContext) {
     palette: runPaletteSequence,
     'profile-refresh': runProfileRefreshSequence,
     themes: runThemesSequence,
+    brand: runBrand,
     plugins: runPluginsSequence,
     'code-plugins': runCodePluginsSequence,
     agents: runAgentsSequence,

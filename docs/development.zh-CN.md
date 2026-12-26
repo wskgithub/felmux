@@ -84,7 +84,9 @@ sudo dpkg -r term-manager              # 卸载
 - 布局：应用装到 `/opt/term-manager/`；postinst 建 `/usr/bin/term-manager`（update-alternatives）、
   处理 chrome-sandbox 权限（无 user namespace 时置 SUID）、注册桌面数据库，Ubuntu 24+ 会装 apparmor profile。
 - 桌面入口 `/usr/share/applications/term-manager.desktop`（Name=Term Manager，
-  Categories=Utility;TerminalEmulator），hicolor 图标集 24x24…512x512（源：`build/icons/`，脚本一次性生成）。
+  Categories=Utility;TerminalEmulator），hicolor 图标集覆盖 16×16 至 512×512。
+  修改[矢量图标](../build/mark.svg)后，使用带 SVG 加载器的 `gdk-pixbuf-thumbnailer` 运行 `npm run icons`，
+  一并提交 `build/icon.png` 和 `build/icons/` 下的各尺寸图标。常规构建直接使用已提交的图标。
 - `Depends` 除 Electron 运行库外固定含 **tmux**（后端为 tmux Control Mode）。
 - Electron 二进制直接取 `node_modules/electron/dist`（`electronDist`），不重复下载；fpm 等工具默认从上游下载，
   可用 `ELECTRON_BUILDER_BINARIES_MIRROR` 指定镜像，缓存位于 `.cache/`。

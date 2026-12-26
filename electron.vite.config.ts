@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { version } from './package.json'
 
 // 生产打包剔除 smoke/e2e 编排（安全加固：测试钩子不进分发物）。
 // dist/dist:dir 置 TERM_MGR_E2E=0 → __E2E__=false；默认构建（smoke/e2e 回归用）
@@ -46,16 +47,23 @@ function buildInfo() {
   return { revision, utc: new Date().toISOString() }
 }
 
+// 两个进程使用同一次构建的版本信息。打开设置不需要启动 tmux 或查询窗格。
+const defines = {
+  __E2E__: JSON.stringify(keepE2E),
+  __BUILD_INFO__: JSON.stringify(buildInfo()),
+  __APP_VERSION__: JSON.stringify(version)
+}
+
 export default defineConfig({
   main: {
-    define: { __E2E__: JSON.stringify(keepE2E), __BUILD_INFO__: JSON.stringify(buildInfo()) },
+    define: defines,
     // 默认配置下 rollup 不会摇掉 __E2E__=false 分支里失去引用的函数声明，
     // 'smallest' 把它们连同死分支一起剔除（入口模块顶层语句始终保留，安全）
     build: { rollupOptions: { treeshake: 'smallest' } }
   },
   preload: {},
   renderer: {
-    define: { __E2E__: JSON.stringify(keepE2E) },
+    define: defines,
     plugins: [react(), strictCsp()]
   }
 })

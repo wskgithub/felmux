@@ -1,3 +1,5 @@
+import { About, buildLabel } from './About'
+import mark from '../../../build/mark.svg'
 import { SshManager } from './SshManager'
 import type { SshConnection } from '../../shared/ssh'
 import { ShortcutEditor } from './ShortcutEditor'
@@ -52,7 +54,8 @@ const NAV_ITEMS = [
   { key: 'shortcuts', label: '快捷键', icon: TerminalIcon },
   { key: 'agents', label: 'AI Agent', icon: BotIcon },
   { key: 'ssh', label: 'SSH 连接', icon: TerminalIcon },
-  { key: 'plugins', label: '插件', icon: PackageIcon }
+  { key: 'plugins', label: '插件', icon: PackageIcon },
+  { key: 'about', label: '关于 Term Manager', icon: <img alt="" src={mark} width={21} height={21} /> }
 ] as const
 
 export type SectionKey = (typeof NAV_ITEMS)[number]['key']
@@ -180,14 +183,6 @@ export function SettingsPage({
   const [section, setSection] = useState<SectionKey>(initialSection ?? 'appearance')
   const [keyProfile, setKeyProfile] = useState('')
   const personal = !!keyProfile && Object.hasOwn(settings.profileShortcuts, keyProfile)
-  const [version, setVersion] = useState('')
-  useEffect(() => {
-    if (section !== 'terminal' || version) return
-    void api.diagnostics().then((text) => {
-      const { version, build } = JSON.parse(text)
-      setVersion(`${version} · ${build.revision} · ${new Date(build.utc).toLocaleString()}`)
-    }).catch(() => setVersion('暂时无法读取构建信息'))
-  }, [section, version])
   const [fonts, setFonts] = useState<string[]>([])
   const [sizeDraft, setSizeDraft] = useState(String(settings.fontSize))
   const [sbDraft, setSbDraft] = useState(String(settings.scrollbackLines))
@@ -330,8 +325,10 @@ export function SettingsPage({
       <div className="settings-body">
         <nav className="settings-nav">
           {NAV_ITEMS.map((item) => (
-            <div
+            <button
+              type="button"
               key={item.key}
+              aria-current={section === item.key ? 'page' : undefined}
               className={'settings-nav-item' + (section === item.key ? ' active' : '')}
               data-key={`nav-${item.key}`}
               onClick={() => setSection(item.key)}
@@ -340,9 +337,10 @@ export function SettingsPage({
                 {item.icon}
               </span>
               {item.label}
-            </div>
+            </button>
           ))}
         </nav>
+        {section === 'about' && <About />}
         {section === 'appearance' && (
           <div className="settings-panel">
             <div className="settings-content">
@@ -635,7 +633,7 @@ export function SettingsPage({
                 <Note>单次上限 1MB；读取剪贴板（OSC 52 查询）一律不响应，剪贴板内容不外流</Note>
               </Group>
               <Group title="版本与诊断">
-                <Row name="版本 · 源码版本 · 构建时间"><small>{version}</small></Row>
+                <Row name="版本 · 源码版本 · 构建时间"><small>{buildLabel}</small></Row>
                 <Row name="导出诊断信息" desc="含构建版本、运行环境与窗格统计，不包含命令、目录、终端内容或环境变量列表。">
                   <button className="perm-btn" onClick={async () => {
                     const data = await api.diagnostics()

@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.0.0-rc.4",
+  "version": "1.0.0-rc.5",
   "description": "Linux 终端工作区，支持 tmux 会话保持、分屏、SSH 和 AI 命令行工具",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -16,6 +16,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
+    "icons": "bash ci/icons.sh",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc -b",

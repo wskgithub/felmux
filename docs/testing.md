@@ -17,6 +17,9 @@ It also verifies that workspace retries preserve tab groups after a missing dire
 
 ## E2E tests
 
+After building, run `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`
+to check the About page, keyboard focus, compact layout and reduced motion. Append `--e2e-out=/tmp/term-manager-brand` to save screenshots.
+
 Run `npm run build` first. Smoke and E2E runs isolate `HOME`, app configuration
 and `TMUX_TMPDIR` automatically. Only the files and code plugin suites enable the
 files permission prompt. For multi-phase tests, pass the same fresh `mktemp -d`
