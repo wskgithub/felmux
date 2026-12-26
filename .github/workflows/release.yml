@@ -27,15 +27,16 @@ jobs:
       - name: Match tag, release notes and tested files
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
-          node ci/check-docs.mjs --notes > "$RUNNER_TEMP/notes.md"
+          node ci/check-docs.mjs --notes --checksums dist/SHA256SUMS > "$RUNNER_TEMP/notes.md"
           cd dist
           sha256sum --check --strict SHA256SUMS
       - name: Publish verified binaries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          mapfile -t packages < <(awk '{print "dist/" $2}' dist/SHA256SUMS)
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease --latest=false); fi
           gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
             --title "Term Manager $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" \
-            dist/*.deb dist/*.AppImage dist/*.rpm dist/SHA256SUMS
+            "${packages[@]}" dist/SHA256SUMS

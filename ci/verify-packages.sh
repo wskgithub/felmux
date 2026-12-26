@@ -41,3 +41,4 @@ for format in deb rpm image; do
 done
 
 (cd "$dir" && sha256sum "$deb" "$rpm" "$image" > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
+node ci/check-docs.mjs --checksums "$dir/SHA256SUMS"

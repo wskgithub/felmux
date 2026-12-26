@@ -19,6 +19,14 @@ Run `xvfb-run -a bash ci/stress.sh` after building to exercise 20, 50 and 100 ta
 In each run the renderer checks the pane and sequence number of every load row.
 Each entry in `E2E_STRESS.streams` must report 100,000 rows and zero errors.
 
+## Package and upgrade checks
+
+After `npm run dist`, run `bash ci/verify-packages.sh` to extract and launch all three
+formats, check their icons and bundled Files translations, and generate `dist/SHA256SUMS`.
+To test an upgrade with a live session, run
+`xvfb-run -a bash ci/check-release.sh dist/linux-unpacked /path/to/old/linux-unpacked`.
+The old build starts a job. The new build must recover the same tmux server and pane processes.
+
 ## E2E tests
 
 With Weston and xdotool installed, run `xvfb-run -a bash ci/wayland.sh` after building.
@@ -28,9 +36,14 @@ first launch, clipboard transfers, screenshots and links using native Wayland.
 After building, run `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`
 to check the About page, keyboard focus, compact layout and reduced motion. Append `--e2e-out=/tmp/term-manager-brand` to save screenshots.
 
-Run `npm run build` first. Smoke and E2E runs isolate `HOME`, app configuration
-and `TMUX_TMPDIR` automatically. Only the files and code plugin suites enable the
-files permission prompt. For multi-phase tests, pass the same fresh `mktemp -d`
+Run `npm run build` first. For the bilingual UI, run
+`xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-language --e2e-quit`.
+It checks live language switching, saved preferences, the terminal input label,
+a running shell and job, the Files iframe and the seven settings sections at 720 × 480.
+
+Smoke and E2E runs isolate `HOME`, app configuration
+and `TMUX_TMPDIR` automatically. The files, language and code plugin suites enable the
+Files permission prompt. For multi-phase tests, pass the same fresh `mktemp -d`
 directory to each phase via `--e2e-user-data`. The phases share its `.tm-test`
 subdirectory. Release builds omit the test runner.
 
@@ -221,7 +234,9 @@ npx electron out/main/index.js --e2e-webgl --e2e-quit --no-sandbox
 npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 ```
 
-### Measured performance (20 hosted tabs, 2026-09-09, i5/integrated graphics)
+### Historical measurements (20 hosted tabs, 2026-09-09, i5/integrated graphics)
+
+These figures predate 1.0. For current measurements, compare the same workload, renderer and host using the stress commands above.
 
 | Metric | Value |
 |---|---|

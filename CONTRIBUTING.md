@@ -13,7 +13,7 @@ and create a topic branch from `master`. The following commands use Ubuntu.
 
 ```sh
 sudo apt update
-sudo apt install tmux fontconfig xvfb xauth xdotool vim htop zsh fish rpm cpio
+sudo apt install tmux fontconfig xvfb xauth xdotool weston vim htop zsh fish rpm cpio
 git clone https://github.com/wskgithub/term-manager.git
 cd term-manager
 npm ci
@@ -33,14 +33,15 @@ and prints `SMOKE_OK` after a real shell round trip.
 npm run check
 npm run audit:deps
 xvfb-run -a npm run smoke
+xvfb-run -a bash ci/wayland.sh
 xvfb-run -a bash ci/real-cli.sh
 xvfb-run -a bash ci/regressions.sh
 xvfb-run -a bash ci/stress.sh 20
 ```
 
 - `npm run check` runs TypeScript, ESLint, incremental Prettier checks,
-  the standalone `npm run test:unit` terminal protocol suite, core checks and
-  documentation validation. Formatting covers the RC3 modules and check scripts.
+  the standalone `npm run test:unit` protocol and localization tests, core checks and
+  documentation validation. See `format:check` for the current file list.
   Add new modules to the list in `format:check` as coverage grows.
 - Audit the full lockfile, including Electron and packaging dependencies.
   CI blocks high and critical advisories. Revisit the build-tool overrides in

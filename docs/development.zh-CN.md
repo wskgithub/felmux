@@ -28,6 +28,7 @@ src/
 │   ├── themes.ts    # 配色方案目录加载器（themes/*.json，只读；校验在 shared/themes.ts 单源）
 │   ├── plugins.ts   # 插件注册表（plugins/*/manifest.json；含 L3 entry 校验）
 │   └── session.ts   # 会话持久化（sessions.json：附着候选判定 + 标签元数据落盘）
+├── shared/          # IPC 类型、快捷键、校验、i18n.ts 和 locales/en.json
 ├── preload/         # contextBridge API
 └── renderer/src/
     ├── App.tsx      # 标签状态机 + 单点数据分发 + 快捷键 + 设置状态
@@ -48,7 +49,7 @@ src/
     ├── SettingsPage.tsx # 设置页（外观 → 字体/字号 + 预览；终端 → 默认终端等）
     ├── fonts.ts     # 字体栈解析（自动模式 / CJK 回退）
     ├── pluginHost.ts # 代码级插件宿主（沙箱 iframe + postMessage RPC 服务端/注册表/事件扇出）
-    ├── PluginPermissionModal.tsx # 网络权限批准弹窗（允许/拒绝，Esc=拒绝）
+    ├── PluginPermissionModal.tsx # 网络和文件权限弹窗（焦点在弹窗内时可按 Esc 拒绝）
     ├── PluginManager.tsx # 设置页「插件」节：卡片（启用开关 + 权限查看/重新询问）
     └── e2e.ts       # E2E 驱动钩子
 ```
@@ -101,7 +102,7 @@ chmod +x dist/term-manager-*.AppImage
 ./dist/term-manager-*.AppImage --appimage-extract-and-run
 ```
 
-- 单文件自包含：无需 root、无需安装，放哪都能跑，删除即卸载。
+- AppImage 可直接运行，无需安装系统软件包。删除 AppImage 后仍保留用户配置。
 - **tmux 不随包携带**（AppImage 不声明系统依赖）——请自行安装（`apt install tmux` /
   `dnf install tmux`）；缺失时应用会显示错误条。
 - 在限制非特权 user namespace 的系统上（如 Ubuntu 24.04 的 AppArmor 限制），squashfs 内的

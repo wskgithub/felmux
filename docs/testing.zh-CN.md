@@ -12,6 +12,11 @@
 比较版本时请使用相同设备和 Node.js 版本。该基准不计 tmux、PTY 和界面绘制耗时。实际回显延迟请看压力测试的 `E2E_STRESS`。
 `ci/regressions.sh` 还通过原始 PTY 逐字节核对大段粘贴、只读切换和修饰键释放顺序，检查工作区跳过失效目录后重试时的标签分组。
 
+## 安装包与升级检查
+
+执行 `npm run dist` 后运行 `bash ci/verify-packages.sh`。脚本逐个解包启动三种格式，检查图标和文件插件译文，生成 `dist/SHA256SUMS`。
+跨版本验证使用旧包启动任务，检查新包能否接回原有 tmux 服务器和窗格进程。命令见下方测试清单。
+
 ## E2E 测试
 
 安装 Weston 和 xdotool 后，在构建完成的目录执行 `xvfb-run -a bash ci/wayland.sh`。
@@ -20,8 +25,12 @@
 构建后可单独运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`，
 检查「关于」页、键盘焦点、窄窗口与减少动态效果设置。追加 `--e2e-out=/tmp/term-manager-brand` 可保存截图。
 
-先运行 `npm run build`。冒烟和 E2E 运行器会自动隔离 `HOME`、应用配置和
-`TMUX_TMPDIR`。只有文件和代码插件套件启用文件面板的授权弹窗。跨启动测试
+先运行 `npm run build`。要单独检查双语界面，运行
+`xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-language --e2e-quit`。
+该套件验证语言即时切换、偏好保存、终端输入标签、运行中的 Shell 和后台任务、文件插件及 720 × 480 窗口中的七个设置页。
+
+冒烟和 E2E 运行器会自动隔离 `HOME`、应用配置和
+`TMUX_TMPDIR`。文件、多语言和代码插件套件会启用文件面板的授权弹窗。跨启动测试
 为每组阶段创建独立的 `mktemp -d` 目录，同一组通过 `--e2e-user-data` 共享
 其中的 `.tm-test` 子目录。发布构建不包含这些测试入口。
 
@@ -53,7 +62,7 @@ xvfb-run -a bash ci/ssh-local.sh
 # 可选的 24 小时测试。每五秒在后台写 1000 行并检查前台回显
 TM_SOAK_SECONDS=86400 xvfb-run -a bash ci/stress.sh 20
 # 跨版接管验证，两个参数依次是新包、旧包的解包目录
-xvfb-run -a bash ci/check-release.sh dist/local-1.0.0-rc.1/linux-unpacked dist/local-0.8.0/linux-unpacked
+xvfb-run -a bash ci/check-release.sh dist/linux-unpacked /path/to/old/linux-unpacked
 ```
 
 ```bash
@@ -208,7 +217,9 @@ npx electron out/main/index.js --e2e-webgl --e2e-quit --no-sandbox
 npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 ```
 
-### 实测性能（20 标签托管，2026-09-09，i5/集成显卡）
+### 历史数据（20 标签托管，2026-09-09，i5/集成显卡）
+
+以下数据来自 1.0 之前的构建。验证当前版本时，请用上文的压力测试命令，在相同主机、渲染方式和负载下比较。
 
 | 指标 | 数值 |
 |---|---|

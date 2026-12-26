@@ -30,6 +30,7 @@ src/
 │   ├── themes.ts    # color-scheme directory loader (themes/*.json, read-only; validation shared in shared/themes.ts)
 │   ├── plugins.ts   # plugin registry (plugins/*/manifest.json; incl. L3 entry validation)
 │   └── session.ts   # session persistence (sessions.json: attach candidate + tab metadata)
+├── shared/          # IPC types, shortcuts, validation, i18n.ts and locales/en.json
 ├── preload/         # contextBridge API
 └── renderer/src/
     ├── App.tsx      # tab state machine + single-point data fan-out + hotkeys + settings state
@@ -50,7 +51,7 @@ src/
     ├── SettingsPage.tsx # settings page (appearance → font/size + preview; terminal → defaults)
     ├── fonts.ts     # font stack resolution (auto mode / CJK fallback)
     ├── pluginHost.ts # code-level plugin host (sandboxed iframes + postMessage RPC server / registries / event fan-out)
-    ├── PluginPermissionModal.tsx # network-permission approval dialog (allow / deny, Esc = deny)
+    ├── PluginPermissionModal.tsx # network and file access prompt (Esc denies while focused)
     ├── PluginManager.tsx # settings "Plugins" section: cards with enable toggle + permission view/re-ask
     └── e2e.ts       # E2E driving hooks
 ```
@@ -106,7 +107,7 @@ chmod +x dist/term-manager-*.AppImage
 ./dist/term-manager-*.AppImage --appimage-extract-and-run
 ```
 
-- Self-contained single file: no root, no install, runs from anywhere; delete to remove.
+- Run the AppImage without installing a system package. Removing it leaves your settings in place.
 - **tmux is not a packaged dependency** — install it yourself (`apt install tmux` /
   `dnf install tmux`); the app shows an error banner if it is missing.
 - On systems that restrict unprivileged user namespaces (e.g. Ubuntu 24.04's AppArmor

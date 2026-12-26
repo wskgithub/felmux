@@ -5,6 +5,34 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.0.0 — 2026-12-26
+
+### Term Manager 1.0 for Linux
+
+Run an editor, tests and logs side by side. Move a busy tab to the background, close the window and reconnect to the same processes on the same machine.
+
+- **Organize projects.** Save workspaces with tab groups, pinned tabs, split panes and local directories. Restore a selection or repair missing paths before opening terminals.
+- **Find output.** Search across terminals and parked tabs, pause scrolling, copy command output or export a text log. Command history is opt-in.
+- **Keep your tools.** Use system OpenSSH, launch installed AI CLIs from a project directory and browse files in the bundled panel. Switch between English and Simplified Chinese without restarting.
+- **Terminal behavior.** This release improves keyboard and mouse handling, large pastes, Unicode input, reconnects and output processing under load.
+
+**Install or upgrade** · Choose one x86-64 asset below. Download `SHA256SUMS` to the same directory and run `sha256sum --check --ignore-missing SHA256SUMS`. Check for `OK` beside your file. Choose deb for Debian or Ubuntu, rpm for Fedora, or AppImage with tmux installed separately. [Installation commands](https://github.com/wskgithub/term-manager/blob/v1.0.0/README.md) · [User guide](https://github.com/wskgithub/term-manager/blob/v1.0.0/docs/guide.md)
+
+Finish or move important jobs to the background and quit the old app before upgrading. A saved layout starts new shells. Live tasks require a running host and tmux session. On Wayland, primary selection paste depends on compositor support. Use `Ctrl+Shift+V` for the standard clipboard.
+
+### Term Manager 1.0 正式版
+
+在同一个窗口里写代码、跑测试、看日志。把忙碌的标签移到后台，关闭窗口，下次在同一台机器上接回原来的进程。
+
+- **按项目组织终端。** 工作区保存标签分组、固定标签、分屏和本地目录。恢复时可以选择部分窗格，或先修正失效路径。
+- **快速定位输出。** 跨标签和后台终端搜索，暂停滚动、复制命令输出或导出文本日志。跨终端命令历史需要手动开启。
+- **沿用常用工具。** 使用系统 OpenSSH，从项目目录启动已安装的 AI 命令行工具，在内置面板浏览文件。简体中文和英文界面即时切换。
+- **终端交互。** 改进组合键、鼠标操作、大段粘贴、中文输入、断线重连和高负载下的输出处理。
+
+**安装与升级** · 从下方选择一个 x86-64 安装包，将 `SHA256SUMS` 放在同一目录，运行 `sha256sum --check --ignore-missing SHA256SUMS` 并确认对应文件校验通过。Debian 和 Ubuntu 选 deb，Fedora 选 rpm，AppImage 需要单独安装 tmux。[安装命令](https://github.com/wskgithub/term-manager/blob/v1.0.0/README.zh-CN.md) · [使用指南](https://github.com/wskgithub/term-manager/blob/v1.0.0/docs/guide.zh-CN.md)
+
+升级前，请先完成重要任务或将其移到后台，再退出旧版应用。工作区布局会新建终端，保留进程需要主机和 tmux 会话持续运行。Wayland 主选区粘贴取决于合成器支持，可用 `Ctrl+Shift+V` 粘贴普通剪贴板内容。
+
 ## 1.0.0-rc.7 — 2026-12-26
 
 - Switch between English, Simplified Chinese and the system language in Settings → Appearance. Terminal jobs, shell locales and the Files panel stay intact.

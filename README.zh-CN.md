@@ -1,49 +1,68 @@
 <h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Term Manager</h1>
 
-[![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
+[![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases)
 
-**简体中文** | [English](README.md)
+[English](README.md) · **简体中文**　|　[下载 v1.0.0](https://github.com/wskgithub/term-manager/releases/tag/v1.0.0) · [使用指南](docs/guide.zh-CN.md) · [更新日志](CHANGELOG.md)
 
-Term Manager 是面向 Linux 桌面的终端管理器。你可以把项目 Shell、SSH 连接和长时间运行的任务放在同一个窗口里，分屏查看编辑器和编译输出。关窗后，编译任务可以留在 tmux 中继续运行，下次打开时再接回。
+**关掉窗口，编译继续。**
 
-![多标签与不同 Shell 配置](docs/screenshots/main-dark.png)
+Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，右上角跑测试，右下角看日志。
+本地 Shell、SSH 连接和 AI 编程工具都可以放在同一个窗口里。临时离开时，把正在运行的标签移到后台，
+回到同一台机器上重新打开应用，就能接回 tmux 中仍在运行的进程。
 
-按 `Ctrl+,` 打开**设置 → 外观 → 界面语言**，可以选择简体中文、English 或跟随系统。切换时终端和任务继续运行。
+![Term Manager 三窗格实拍，左侧 Vim 编辑代码，右上运行 Python 测试，右下查看示例项目的提交统计](docs/screenshots/workspace.zh-CN.png)
 
-## 在 Linux x86-64 上安装
+## 一个项目，一个工作区
 
-从 [Releases](https://github.com/wskgithub/term-manager/releases) 选择一种格式，下载到空目录。本文介绍当前分支的功能，已发布安装包的功能以对应版本说明为准。
+- **下次打开，少做重复操作。** 按项目分组标签、命名窗格并保存布局。下次可以只恢复需要的窗格，或直接接回后台任务。
+- **忘了报错出现在哪个标签？** 按 `Ctrl+Shift+H` 搜索多个终端的输出、命令和目录。暂停自动滚动后，可以慢慢读错误堆栈，程序仍在运行。
+- **双手留在键盘上。** 放大窗格、拆成独立标签，或把快捷键交给终端程序处理。记不住快捷键时，按 `Ctrl+Shift+P` 搜索操作。
+- **从当前目录继续。** 浏览和预览文件、粘贴带引号的路径，或就地启动已安装的 AI 命令行工具。SSH 连接沿用系统 OpenSSH 配置。
 
-如果该版本提供校验文件，把它下载到同一目录，运行 `sha256sum --check --ignore-missing SHA256SUMS*`。确认所选安装包显示 `OK` 后再安装。
+## 在 Linux x86-64 上安装 v1.0.0
 
-| 系统 | 在下载目录执行 |
+在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS)，运行
+`sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。
+
+| 下载 | 安装或运行 |
 | --- | --- |
-| Debian / Ubuntu | `sudo apt install ./term-manager_*_amd64.deb` |
-| Fedora | `sudo dnf install ./term-manager-*.x86_64.rpm` |
-| AppImage | 先安装 `tmux`，再运行 `chmod +x term-manager-*.AppImage && ./term-manager-*.AppImage` |
+| [Debian / Ubuntu（deb）](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager_1.0.0_amd64.deb) | `sudo apt install ./term-manager_1.0.0_amd64.deb` |
+| [Fedora（rpm）](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.0.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.AppImage) | 先安装 `tmux`，再运行 `chmod +x term-manager-1.0.0.AppImage && ./term-manager-1.0.0.AppImage` |
 
-安装 deb 或 rpm 后，从应用菜单打开 **Term Manager**，也可以运行 `term-manager`。系统没有 FUSE 时可尝试 `./term-manager-*.AppImage --appimage-extract-and-run`。如果系统限制 Chromium 沙箱启动，建议使用 deb 或 rpm。
+安装 deb 或 rpm 后，从应用菜单打开 **Term Manager**，也可以运行 `term-manager`。
+系统没有 FUSE 时可尝试 `./term-manager-1.0.0.AppImage --appimage-extract-and-run`。
+如果系统限制 Chromium 沙箱启动，建议使用 deb 或 rpm。
 
-## 第一次使用
+按 `Ctrl+,` 打开**设置 → 外观 → 界面语言**，可选择简体中文、English 或跟随系统。
+内置文件面板首次加载时会申请文件访问权限。拒绝授权后仍可使用终端，之后可在**设置 → 插件**中重新选择。
 
-1. 在终端进入项目目录，按 **Ctrl+Shift+D** 向右分屏。
-2. 在一个窗格运行 `sleep 120 && echo done`，按 **Ctrl+Alt+方向键** 切到另一个窗格继续工作。
-3. 任务运行时关闭窗口。保持默认的会话保留设置，选择将任务转到后台。在同一台机器上重新打开应用，按提示恢复会话。
-4. 按 **Ctrl+Shift+O** 保存并复用工作区布局。布局记录窗格的排列方式。进程能继续运行的前提是主机和对应的 tmux 会话仍在运行。
+## 试试关窗后接回任务
+
+1. 在 Shell 中进入项目目录，按 `Ctrl+Shift+D` 向右分屏。
+2. 在一个窗格运行 `sleep 120 && echo done`，按 `Ctrl+Alt+Left` 切回左侧窗格继续工作。
+3. 趁命令还在运行时关闭窗口。保持默认的会话设置，选择**移到后台**。
+4. 重新打开应用，选择**恢复**。计时结束时，原来的 Shell 会输出 `done`。
+
+**保存布局和保留进程是两件事。** 工作区布局用来新建终端。接回原进程需要主机和对应的 tmux 会话持续运行。
+重启主机会结束本地任务，SSH 连接还取决于网络和远端主机状态。
 
 ## 常用操作
 
 | 操作 | 默认快捷键 |
 | --- | --- |
-| 新建标签 / 关闭当前窗格或标签 | Ctrl+Shift+T / Ctrl+Shift+W |
-| 复制选区 / 粘贴 | Ctrl+Shift+C / Ctrl+Shift+V |
-| 当前终端搜索 / 全局搜索 | Ctrl+Shift+F / Ctrl+Shift+H |
-| 打开命令面板 | Ctrl+Shift+P |
-| 程序接管鼠标时选择文本 | 按住 Shift 拖动 |
+| 新建标签 / 关闭窗格或标签 | `Ctrl+Shift+T` / `Ctrl+Shift+W` |
+| 向右 / 向下分屏 | `Ctrl+Shift+D` / `Ctrl+Shift+E` |
+| 放大或还原窗格 | `Ctrl+Shift+Enter` |
+| 复制 / 粘贴 | `Ctrl+Shift+C` / `Ctrl+Shift+V` |
+| 当前终端搜索 / 全局搜索 | `Ctrl+Shift+F` / `Ctrl+Shift+H` |
+| 文件面板 / 工作区 | `Ctrl+Shift+G` / `Ctrl+Shift+O` |
+| 程序接管鼠标时选择文本 | 按住 `Shift` 拖动 |
 
-[使用指南](docs/guide.zh-CN.md) 介绍了 SSH 配置、标签分组、搜索、Shell 集成和剪贴板控制。跨终端命令历史需要手动开启。请留意插件申请的权限，分享诊断信息前先检查终端内容并脱敏。
+跨终端命令历史需要手动开启。分享日志和截图前，请先检查并移除敏感信息。
+更多快捷键、Shell 集成和剪贴板设置见[使用指南](docs/guide.zh-CN.md)。
 
 ## 源码运行与参与开发
 
@@ -58,4 +77,5 @@ npm run dev
 - [主题与插件](docs/customization.zh-CN.md) · [插件 API 与示例](docs/plugins.zh-CN.md)
 - [更新日志](CHANGELOG.md) · [路线图](ROADMAP.md) · [安全报告](SECURITY.md)
 
+如果 Term Manager 帮你省下了时间，欢迎点个 Star，或[分享使用场景、反馈问题](https://github.com/wskgithub/term-manager/issues/new/choose)。
 应用和内置插件采用 [MIT 许可](LICENSE)，社区插件保留各自的许可证。

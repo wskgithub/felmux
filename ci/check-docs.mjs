@@ -15,6 +15,35 @@ assert.equal(matches.length, 1, 'Expected exactly one changelog section for ' + 
 const notes = matches[0].split('\n').slice(1).join('\n').trim()
 assert.ok(notes, 'Missing release notes')
 
+// 正式版下载入口与实际分发文件保持一致。开发版 README 可继续指向上一正式版。
+const packages = [
+  `term-manager_${version}_amd64.deb`,
+  `term-manager-${version}.x86_64.rpm`,
+  `term-manager-${version}.AppImage`
+]
+if (!version.includes('-')) {
+  const prefix = `https://github.com/wskgithub/term-manager/releases/download/v${version}/`
+  for (const file of ['README.md', 'README.zh-CN.md']) {
+    const text = read(file)
+    for (const asset of [...packages, 'SHA256SUMS']) {
+      assert.ok(text.includes('](' + prefix + asset + ')'), file + ' missing download for ' + asset)
+    }
+  }
+}
+
+// 校验和文件同样决定发布附件清单，拒绝缺包、重名、旧版本或多余条目。
+const manifest = process.argv.indexOf('--checksums')
+if (manifest !== -1) {
+  const lines = read(process.argv[manifest + 1])
+    .trimEnd()
+    .split('\n')
+  const names = lines.map((line) => {
+    assert.match(line, /^[a-f0-9]{64}  [\w.-]+$/)
+    return line.slice(66)
+  })
+  assert.deepEqual(names.sort(), packages.sort(), 'Unexpected release assets')
+}
+
 const files = [
   ...readdirSync('.'),
   ...readdirSync('docs', { recursive: true }).map((name) => join('docs', name))

@@ -8,6 +8,7 @@
   `Ctrl+C` interrupts the running command.
 - `Ctrl+Shift+C` or `Ctrl+Insert` copies the selection. `Ctrl+Shift+V` pastes the
   clipboard. `Shift+Insert` and middle-click paste the Linux primary selection.
+  If your Wayland compositor does not expose that selection, use `Ctrl+Shift+V` with the standard clipboard.
 - When an application such as Vim requests mouse events, clicks and scrolling go to
   that application. Hold `Shift` to select text or right-click for the terminal menu.
 - `Ctrl++` and `Ctrl+-` zoom the interface. `Ctrl+0` resets the zoom.
@@ -275,7 +276,8 @@ If a job is running, you can move the tab to the background, end it, or cancel.
 All split panes in a tab move together.
 
 - When closing the window, choose **Move to background** to close idle tabs and
-  leave running jobs on tmux. The next launch asks once whether to restore them.
+  leave running jobs on tmux. The host and tmux server must keep running. Rebooting
+  ends local processes. The next launch asks once whether to restore surviving jobs.
   Deferring restoration leaves the jobs running in the background.
 - Choose **Close idle tabs only** to keep the window open. `Ctrl+Shift+Q` asks
   before quitting with busy foreground terminals. Closing a busy split offers
@@ -539,7 +541,7 @@ this path).
 
 ## Screenshots
 
-![Main view: multiple tabs + rename + mixed profiles](screenshots/main-dark.png)
+![Edit, test and run a sample project in one tab](screenshots/workspace.png)
 
 ![Tab groups & pinning](screenshots/tab-groups.png) ![New-tab dropdown: shell profile picker](screenshots/newtab-menu.png)
 
@@ -547,5 +549,5 @@ this path).
 
 ![Group sidebar tree view](screenshots/sidebar-tree.png) ![Settings page (light theme)](screenshots/settings-light.png)
 
-All screenshots are produced by the E2E infrastructure driving the real UI (CDP menu
-clicks, renames, pasted commands) — not staged mockups.
+The workspace screenshot shows a sample project in Term Manager.
+Some feature screenshots show earlier builds and may differ in appearance.

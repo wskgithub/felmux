@@ -1,66 +1,75 @@
 <h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Term Manager</h1>
 
-[![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
+[![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases)
 
-[简体中文](README.zh-CN.md) | **English**
+**English** · [简体中文](README.zh-CN.md)　|　[Download v1.0.0](https://github.com/wskgithub/term-manager/releases/tag/v1.0.0) · [User guide](docs/guide.md) · [What’s new](CHANGELOG.md)
 
-Term Manager is a Linux desktop terminal for keeping project shells, SSH connections
-and long-running jobs together. Split a tab to watch a build beside your editor.
-Leave the build running in tmux and reconnect when you reopen the window.
+**Close the window. Keep the build running.**
 
-![Term Manager with multiple shell profiles](docs/screenshots/main-dark.png)
+Term Manager is a Linux terminal workspace for developers who move between local shells,
+SSH sessions and AI coding tools. Edit in one pane, run tests in another and keep a log
+in view. When you leave, move the running tab to the background. Reopen Term Manager
+on the same machine to reconnect to the processes still running in tmux.
 
-Press `Ctrl+,` and open **Appearance → Language** to switch between English,
-简体中文 and System. Your terminals and tasks keep running.
+![Term Manager running Vim, Python tests and a sample activity chart in three panes](docs/screenshots/workspace.png)
 
-## Install on Linux x86-64
+## A workspace for each project
 
-Download **one** package from [Releases](https://github.com/wskgithub/term-manager/releases)
-into a clean directory. This branch describes the development version. Check the
-release notes for features available in a specific download.
+- **Pick up where you left off.** Group tabs by project, name your panes and save the layout. Restore only the panes you need or reconnect to a live background tab.
+- **Find the error you just saw.** Search across terminal buffers, commands and directories with `Ctrl+Shift+H`. Pause scrolling to read the trace while new output keeps arriving.
+- **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
+- **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-If the release includes a checksum file, download it alongside the package and run
-`sha256sum --check --ignore-missing SHA256SUMS*`. Confirm that your file reports
-`OK` before installing.
+## Install v1.0.0 on Linux x86-64
 
-| System | Command in the download directory |
+Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS) into an empty directory.
+Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
+
+| Download | Install or run |
 | --- | --- |
-| Debian / Ubuntu | `sudo apt install ./term-manager_*_amd64.deb` |
-| Fedora | `sudo dnf install ./term-manager-*.x86_64.rpm` |
-| AppImage | Install `tmux` first, then run `chmod +x term-manager-*.AppImage && ./term-manager-*.AppImage` |
+| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager_1.0.0_amd64.deb) | `sudo apt install ./term-manager_1.0.0_amd64.deb` |
+| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.0.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.AppImage) | Install `tmux` first, then run `chmod +x term-manager-1.0.0.AppImage && ./term-manager-1.0.0.AppImage` |
 
-Launch **Term Manager** from your desktop or run `term-manager` after installing
-a deb or rpm. For AppImage without FUSE, try `./term-manager-*.AppImage --appimage-extract-and-run`.
+Launch **Term Manager** from the desktop or run `term-manager` after installing a deb or rpm.
+Without FUSE, try `./term-manager-1.0.0.AppImage --appimage-extract-and-run`.
 If the desktop blocks the Chromium sandbox, use the native package.
 
-## First workspace
+Press `Ctrl+,` and choose **Appearance → Language** to switch between English, 简体中文 and System.
+The bundled Files panel asks for file access on first use. You can decline and still use the terminal.
+Review access again in **Settings → Plugins**.
 
-1. Open a shell, change into your project directory and press **Ctrl+Shift+D** to split it.
-2. Run `sleep 120 && echo done` in one pane. Use **Ctrl+Alt+Arrow** to work in the other.
-3. Close the window while the job runs. With session retention enabled, choose **Move to background**.
-   Reopen the app and restore the session on the same host.
-4. Use **Ctrl+Shift+O** for reusable workspace layouts. A layout saves how panes are arranged.
-   Keeping a process alive requires its tmux session and the host to stay up.
+## Try session recovery
+
+1. Open a shell in your project and press `Ctrl+Shift+D` to split it.
+2. Run `sleep 120 && echo done` in one pane. Press `Ctrl+Alt+Left` to work in the other.
+3. Close the window while the command runs. With the default session settings, choose **Move to background**.
+4. Reopen the app and choose **Restore**. The same shell will print `done` when the timer finishes.
+
+**Layouts and live jobs are separate.** A saved workspace opens new terminals.
+Live jobs require the host and tmux session to stay up. Rebooting the host ends local jobs.
+An SSH connection also depends on the network and remote host.
 
 ## Everyday controls
 
 | Action | Default |
 | --- | --- |
-| New tab / close active pane or tab | Ctrl+Shift+T / Ctrl+Shift+W |
-| Copy selection / paste | Ctrl+Shift+C / Ctrl+Shift+V |
-| Search this terminal / search across tabs | Ctrl+Shift+F / Ctrl+Shift+H |
-| Open command palette | Ctrl+Shift+P |
-| Select text while a program captures the mouse | Shift+drag |
+| New tab / close pane or tab | `Ctrl+Shift+T` / `Ctrl+Shift+W` |
+| Split right / below | `Ctrl+Shift+D` / `Ctrl+Shift+E` |
+| Zoom or restore a pane | `Ctrl+Shift+Enter` |
+| Copy / paste | `Ctrl+Shift+C` / `Ctrl+Shift+V` |
+| Search here / across tabs | `Ctrl+Shift+F` / `Ctrl+Shift+H` |
+| Open Files / workspaces | `Ctrl+Shift+G` / `Ctrl+Shift+O` |
+| Select text while a program captures the mouse | `Shift` + drag |
 
-Explore SSH profiles, tab groups, search, shell integration and clipboard controls
-in the [user guide](docs/guide.md). Command history across terminals is opt-in.
-Review plugin permissions and redact terminal contents before sharing diagnostics.
+Cross-terminal command history is opt-in. Check logs and screenshots for private data before sharing them.
+See the [user guide](docs/guide.md) for shortcuts, shell integration and clipboard controls.
 
 ## Build and contribute
 
-On Linux with Node.js 22.13+, npm and tmux installed, run the following in a checkout.
+From a checkout on Linux with Node.js 22.13+, npm and tmux installed, run
 
 ```sh
 npm ci
@@ -71,4 +80,5 @@ npm run dev
 - [Themes and plugins](docs/customization.md) · [Plugin API and examples](docs/plugins.md)
 - [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Security reports](SECURITY.md)
 
-[MIT](LICENSE) covers the application and bundled plugins. Community plugins have their own licenses.
+If Term Manager saves you time, give the project a star or [share a workflow or bug report](https://github.com/wskgithub/term-manager/issues/new/choose).
+The application and bundled plugins use the [MIT license](LICENSE). Community plugins have their own licenses.

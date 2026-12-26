@@ -7,6 +7,7 @@
 - `Alt+B` / `Alt+F` 在 Bash 中按词移动，`Ctrl+/` 撤销编辑，`Ctrl+C` 仍可中断命令。
 - `Ctrl+Shift+C` 或 `Ctrl+Insert` 复制选中文字，`Ctrl+Shift+V` 粘贴剪贴板。
   `Shift+Insert` 和鼠标中键粘贴 Linux 主选区，即最近用鼠标选中的文字。
+  如果 Wayland 合成器没有提供主选区，请用 `Ctrl+Shift+V` 粘贴普通剪贴板内容。
 - Vim 等程序启用鼠标时，点击和滚轮由程序接收。按住 `Shift` 拖动可选取文本，
   `Shift+右键` 可打开终端菜单。
 - `Ctrl++` / `Ctrl+-` 缩放界面，`Ctrl+0` 还原。
@@ -208,7 +209,7 @@ JSON 导入导出支持本地 Bash、Zsh、Fish 和 PowerShell 布局，最大 2
 关闭时可以选择**移到后台**、直接关闭或取消。一个标签内的分屏一起移到后台。
 
 - 关闭窗口时，选择「移到后台」会关闭空闲标签，保留运行中的标签并退出。
-  下次启动只询问一次是否恢复。选「暂不恢复」后，任务继续在后台运行。
+  主机和 tmux 服务器需要持续运行，重启主机会结束本地进程。下次启动只询问一次是否恢复。选「暂不恢复」后，任务继续在后台运行。
 - 选择「仅关闭未在运行的标签」会让窗口保持打开。`Ctrl+Shift+Q` 有前台任务时先询问。
   关闭忙碌分屏时可取消、只结束此分屏，或将整个标签移到后台。已经移到后台的任务不受影响。
 - tmux 控制连接意外中断时会保留画面、暂停输入和新建标签。三次快速重试失败后，
@@ -410,7 +411,7 @@ iFlow CLI），点击即在**该 pane 的当前工作目录**开新标签启动�
 
 ## 界面
 
-![主视图：多标签 + 重命名 + profile 混用](screenshots/main-dark.png)
+![在同一个标签中编辑、测试和运行示例程序](screenshots/workspace.zh-CN.png)
 
 ![标签分组与固定](screenshots/tab-groups.png) ![＋ 下拉菜单：shell profile 选择](screenshots/newtab-menu.png)
 
@@ -418,4 +419,4 @@ iFlow CLI），点击即在**该 pane 的当前工作目录**开新标签启动�
 
 ![分组侧栏树视图](screenshots/sidebar-tree.png) ![设置页（浅色主题）](screenshots/settings-light.png)
 
-截图由 E2E 基础设施真实驱动 UI 生成（CDP 点击菜单/重命名/粘贴命令，非摆拍拼图）。
+截图来自真实应用。工作区使用示例项目，部分功能示意图来自早期版本，界面细节可能有所不同。
