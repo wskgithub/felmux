@@ -835,7 +835,7 @@ export default function App() {
   // 重拉 profile/插件列表：主进程每次 list 都重扫（PATH 重探 + 插件目录重扫），
   // ＋ 菜单与命令面板打开时调用，运行中新增无需重启立即可选
   const refreshProfiles = () => {
-    void Promise.all([api.listProfiles(), api.listPlugins()]).then(([ps, infos]) => {
+    return Promise.all([api.listProfiles(), api.listPlugins()]).then(([ps, infos]) => {
       pluginInfosRef.current = infos
       profilesRef.current = [...ps, ...infos.flatMap((p) => p.profiles)]
       setProfiles(ps)

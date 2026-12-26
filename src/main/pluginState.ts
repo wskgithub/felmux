@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
 // 插件管理 UI 的禁用态存储：userData/plugin-state.json。
@@ -16,16 +16,15 @@ interface StateFile {
 
 export class PluginStateStore {
   private file = ''
-  private raw = ''
   private disabled = new Set<string>()
 
   load(): void {
     this.file = join(app.getPath('userData'), 'plugin-state.json')
-    this.raw = existsSync(this.file) ? readFileSync(this.file, 'utf-8') : ''
+    const raw = existsSync(this.file) ? readFileSync(this.file, 'utf-8') : ''
     this.disabled.clear()
-    if (this.raw) {
+    if (raw) {
       try {
-        const parsed = JSON.parse(this.raw) as StateFile
+        const parsed = JSON.parse(raw) as StateFile
         // 文件可被手工编辑：非字符串条目与重复项一律丢弃
         if (parsed && typeof parsed === 'object' && Array.isArray(parsed.disabled)) {
           for (const id of parsed.disabled) {
@@ -45,17 +44,16 @@ export class PluginStateStore {
   setDisabled(id: string, on: boolean): void {
     const had = this.disabled.has(id)
     if (on === had) return
-    if (on) this.disabled.add(id)
-    else this.disabled.delete(id)
-    this.save()
-  }
-
-  private save(): void {
-    const out: StateFile = { version: 1, disabled: [...this.disabled].sort() }
+    // 落盘成功后再更新内存。存储失败时 UI 可重试同一操作。
+    const disabled = new Set(this.disabled)
+    if (on) disabled.add(id)
+    else disabled.delete(id)
+    const out: StateFile = { version: 1, disabled: [...disabled].sort() }
     const next = JSON.stringify(out, null, 2)
-    if (next === this.raw) return
-    this.raw = next
     mkdirSync(app.getPath('userData'), { recursive: true })
-    writeFileSync(this.file, next)
+    const temp = this.file + '.' + process.pid + '.tmp'
+    writeFileSync(temp, next, { mode: 0o600 })
+    renameSync(temp, this.file)
+    this.disabled = disabled
   }
 }

@@ -61,6 +61,10 @@ export async function runLinksSequence(win: BrowserWindow, ctx: SuiteContext): P
     return ok
   }
 
+  // 脚本可以在未显示的窗口里运行。先确认首次启动已映射窗口，避免截图一直等待。
+  if (!(await waitUntil(() => win.isVisible(), 5000, 100))) throw Error('未显示初始窗口')
+  check('window-visible', true)
+
   // 裸启动的默认标签即测试标签（单 tab，idx 0）
   const ids = await json<string[]>('window.__e2eIds()')
   const tid = ids[0] ?? ''

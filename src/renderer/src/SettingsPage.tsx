@@ -162,7 +162,7 @@ interface Props {
   connect: (id: string) => void
   // 插件节动作（禁用/重批权限）后的回流刷新（= App 的 refreshProfiles：重拉
   // profiles+plugins 并重挂/拆除代码帧）
-  onPluginsChanged: () => void
+  onPluginsChanged: () => Promise<void>
   onChange: (patch: Partial<AppSettings>) => void
   onClose: () => void
 }

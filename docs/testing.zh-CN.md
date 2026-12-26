@@ -14,6 +14,9 @@
 
 ## E2E 测试
 
+安装 Weston 和 xdotool 后，在构建完成的目录执行 `xvfb-run -a bash ci/wayland.sh`。
+脚本在 Xvfb 中启动 Weston，清除应用的 `DISPLAY`，通过原生 Wayland 验证首次显示、剪贴板、截图和链接点击。
+
 构建后可单独运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`，
 检查「关于」页、键盘焦点、窄窗口与减少动态效果设置。追加 `--e2e-out=/tmp/term-manager-brand` 可保存截图。
 

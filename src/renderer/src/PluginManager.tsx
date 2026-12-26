@@ -4,7 +4,7 @@ import { api, type PluginInfo } from './api'
 interface Props {
   infos: PluginInfo[]
   /** 动作（禁用/重批权限）后的回流刷新（= App 的 refreshProfiles：重拉数据并重挂/拆除代码帧） */
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }
 
 /**
@@ -27,8 +27,21 @@ export function PluginManager({ infos, onChanged }: Props) {
     }
   }, [])
 
-  const setEnabled = (id: string, enabled: boolean) => {
-    void api.setPluginEnabled(id, enabled).then(onChanged)
+  // 开关是受控组件。等列表刷新后再接受下一次点击，避免沿用上一次的 checked。
+  const [saving, setSaving] = useState('')
+  const [error, setError] = useState('')
+  const setEnabled = async (id: string, enabled: boolean) => {
+    if (saving) return
+    setSaving(id)
+    setError('')
+    try {
+      await api.setPluginEnabled(id, enabled)
+      await onChanged()
+    } catch {
+      setError('无法更新插件状态，请检查配置目录是否可写后重试。')
+    } finally {
+      setSaving('')
+    }
   }
 
   const resetPerm = (id: string) => {
@@ -45,6 +58,7 @@ export function PluginManager({ infos, onChanged }: Props) {
     <>
       <section className="settings-group">
         <div className="settings-group-title">已安装插件</div>
+        {error && <div role="alert" className="settings-note">{error}</div>}
         {infos.length === 0 && (
           <div className="settings-note">
             <span>
@@ -70,8 +84,10 @@ export function PluginManager({ infos, onChanged }: Props) {
                   <input
                     type="checkbox"
                     data-plugin-enable={p.id}
+                    disabled={!!saving}
+                    aria-busy={saving === p.id}
                     checked={!p.disabled}
-                    onChange={(e) => setEnabled(p.id, e.target.checked)}
+                    onChange={(e) => void setEnabled(p.id, e.target.checked)}
                   />
                   <span className="switch" aria-hidden="true" />
                 </label>

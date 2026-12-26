@@ -21,6 +21,10 @@ Each entry in `E2E_STRESS.streams` must report 100,000 rows and zero errors.
 
 ## E2E tests
 
+With Weston and xdotool installed, run `xvfb-run -a bash ci/wayland.sh` after building.
+It starts Weston inside Xvfb, removes `DISPLAY` from the app environment and checks
+first launch, clipboard transfers, screenshots and links using native Wayland.
+
 After building, run `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`
 to check the About page, keyboard focus, compact layout and reduced motion. Append `--e2e-out=/tmp/term-manager-brand` to save screenshots.
 

@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { createServer, type Server } from 'http'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { SuiteContext } from './context'
 import { delay, argvFlag, waitUntil, pressKey, argvHas } from './helpers'
@@ -554,13 +554,21 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
   check('mgmt-listed', listed, JSON.stringify(cards))
   await snap('04-plugin-mgmt')
 
+  // IPC 回执可能先于 React 刷新。确认实际开关完成切换后再进行下一次操作。
+  const settled = (id: string, checked: boolean) =>
+    js<boolean>(
+      `document.querySelector('[data-plugin-enable=${id}]:enabled${checked ? ':checked' : ':not(:checked)'}') !== null`
+    )
+
   // 禁用 codegood：帧与注册物双拆（等价卸载），list 回包带 disabled 且贡献清空
   await js("document.querySelector('[data-plugin-enable=e2e-codegood]')?.click()")
   const off = await waitUntil(
     async () =>
       (await js<boolean>(
         "!(document.querySelector('.statusbar')?.textContent ?? '').includes('CODE_SB')"
-      )) === true && frameFor('e2e-codegood') === undefined,
+      )) === true &&
+      frameFor('e2e-codegood') === undefined &&
+      (await settled('e2e-codegood', false)),
     5000,
     200
   )
@@ -584,16 +592,41 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
   const on = await waitUntil(
     async () =>
       (await js<boolean>("(document.querySelector('.statusbar')?.textContent ?? '').includes('CODE_SB')")) ===
-        true && frameFor('e2e-codegood') !== undefined,
+        true &&
+      frameFor('e2e-codegood') !== undefined &&
+      (await settled('e2e-codegood', true)),
     5000,
     200
   )
   check('mgmt-reenable', on)
 
+  // 在隔离的配置目录中模拟写入失败，内存和文件都应保留原状态，随后可重试。
+  const file = join(CODE_UD, 'plugin-state.json')
+  const beforeWrite = readFileSync(file, 'utf8')
+  const blocked = file + '.' + process.pid + '.tmp'
+  mkdirSync(blocked)
+  try {
+    await js("document.querySelector('[data-plugin-enable=e2e-plain]')?.click()")
+    const failed = await waitUntil(
+      async () =>
+        (await settled('e2e-plain', true)) &&
+        (await js<boolean>("!!document.querySelector('.settings-note[role=alert]')")),
+      3000,
+      100
+    )
+    check(
+      'mgmt-write-failure',
+      failed && !ctx.pluginState.isDisabled('e2e-plain') && readFileSync(file, 'utf8') === beforeWrite
+    )
+  } finally {
+    rmdirSync(blocked)
+  }
+
   // 声明式插件的禁用：贡献（profiles）清空下发，再启用恢复
   await js("document.querySelector('[data-plugin-enable=e2e-plain]')?.click()")
   const plainOff = await waitUntil(
     async () =>
+      (await settled('e2e-plain', false)) &&
       (await js<Array<{ id: string; profiles: unknown[] }>>('window.api.listPlugins()')).find(
         (p) => p.id === 'e2e-plain'
       )?.profiles.length === 0,
@@ -603,6 +636,7 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
   await js("document.querySelector('[data-plugin-enable=e2e-plain]')?.click()")
   const plainOn = await waitUntil(
     async () =>
+      (await settled('e2e-plain', true)) &&
       ((await js<Array<{ id: string; profiles: unknown[] }>>('window.api.listPlugins()')).find(
         (p) => p.id === 'e2e-plain'
       )?.profiles.length ?? 0) > 0,

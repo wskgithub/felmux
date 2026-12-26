@@ -44,10 +44,12 @@ jobs:
       - name: Install terminal and X11 tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y tmux xvfb xauth xdotool zsh fish vim htop fonts-noto-cjk
+          sudo apt-get install -y tmux xvfb xauth xdotool weston zsh fish vim htop fonts-noto-cjk
           tmux -V
       - run: npm ci
       - run: xvfb-run -a npm run smoke
+      - name: Test Wayland startup, clipboard and links
+        run: xvfb-run -a bash ci/wayland.sh
       - name: Test Vim, htop and nested tmux
         run: timeout 90 xvfb-run -a bash ci/real-cli.sh
       - name: Exercise terminal, plugins and session recovery

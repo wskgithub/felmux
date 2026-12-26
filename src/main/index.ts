@@ -106,7 +106,8 @@ function focusMainWindow(): void {
   const win = mainWindow
   if (win.isMinimized()) win.restore()
   if (win.webContents.isLoading()) {
-    win.once('ready-to-show', () => {
+    win.webContents.once('did-finish-load', () => {
+      if (win.isDestroyed()) return
       win.show()
       win.focus()
     })
@@ -236,7 +237,16 @@ function createWindow(): void {
     contents.setZoomLevel(input.key === '0' ? 0 : Math.max(-3, Math.min(5, contents.getZoomLevel() + step)))
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  // Wayland 合成器可能要窗口先映射才给出首帧。一直等 ready-to-show 会让
+  // 首次启动停在后台。页面加载完即可映射，后续重载不抢回已最小化的窗口。
+  const win = mainWindow
+  if (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') {
+    contents.once('did-finish-load', () => {
+      if (!win.isDestroyed()) win.show()
+    })
+  } else {
+    win.once('ready-to-show', () => win.show())
+  }
   mainWindow.on('closed', () => (mainWindow = null))
   // 关窗先问。隔离测试沿用「窗口关掉就 dispose」，不插对话框
   mainWindow.on('close', (e) => {

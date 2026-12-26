@@ -7,8 +7,12 @@ All notable changes to Term Manager are documented in this file.
 
 ## 1.0.0-rc.6 — 2026-12-26
 
+- Show the main window on the first Wayland launch even when the compositor waits for the window to appear before drawing its first frame.
+- Keep plugin switches in sync during saves. If a write fails, preserve the previous settings and allow a retry.
 - Fix OSC 52 clipboard writes at exactly 1 MiB and reduce the time spent decoding large copies. Keep the byte limit and ignore clipboard read requests.
 - Verify each background terminal's output count and row order under load. Stream the clipboard test data and wait for the terminal to process it.
+- 修复部分 Wayland 环境下首次启动只创建终端、没有显示窗口的问题。
+- 修复插件开关快速操作时状态不同步的问题。保存失败会保留原配置，并提示重试。
 - 修复 OSC 52 恰好复制 1 MiB 时被误拒的问题，加快大段文本解码。超出上限的写入和读取请求仍会被忽略。
 - 压力测试逐窗格核对后台输出的行数与顺序。剪贴板回归改用管道生成载荷，等终端处理完成后再检查结果。
 
