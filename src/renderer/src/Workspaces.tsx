@@ -1,52 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type TermInfo, type TabGroup, type AppSettings, type UnparkedTab } from './api'
+import { api, type AppSettings, type UnparkedTab } from './api'
 
-interface SavedTab {
-  tab: TermInfo
-  layout: string
-  directories: string[]
-  active: number
-  renamed: boolean
-}
+import { capture, load, portable, readFile, shell, snapshots, store,
+  type WindowState, type Workspace, type SavedTab } from './workspaceData'
 
-interface Workspace {
-  name: string
-  tabs: SavedTab[]
-  groups: TabGroup[]
-  active: string
-  fontFamily: string
-  fontSize: number
-  width: number
-  height: number
-  command: string
-}
-
-interface Props {
-  tabs: TermInfo[]
-  active: string
-  groups: TabGroup[]
-  renamed: Set<string>
-  settings: AppSettings
+interface Props extends WindowState {
+  interrupted?: { attached: number; missing: string[] }
+  showBackground: () => void
+  showClosed: () => void
   apply: (patch: Partial<AppSettings>) => void
-  adopt: (items: UnparkedTab[], activeTab: string, activePanes: Record<string, string>) => void
+  adopt: (items: UnparkedTab[], activeTab: string, activePanes: Record<string, string>, captions: Record<string, string>) => void
   close: () => void
 }
 
-const store = 'term-manager.workspaces.v1'
-const shell = (id: string) => ['bash', 'zsh', 'fish', 'pwsh'].includes(id)
-function load(): Workspace[] {
-  try {
-    const data = JSON.parse(localStorage.getItem(store) || '[]')
-    if (!Array.isArray(data)) return []
-    return data.filter((w) => w && typeof w.name === 'string' && Array.isArray(w.tabs) &&
-      w.tabs.length && w.tabs.length <= 100 && Array.isArray(w.groups) && typeof w.command === 'string' &&
-      w.tabs.every((t: SavedTab) => t?.tab && typeof t.tab.profileId === 'string' &&
-        Array.isArray(t.directories) && t.directories.length && t.directories.length <= 64 &&
-        t.directories.every((dir) => typeof dir === 'string')))
-  } catch { return [] }
-}
-
-export function Workspaces({ tabs, active, groups, renamed, settings, apply, adopt, close }: Props) {
+export function Workspaces(props: Props) {
+  const { apply, adopt, close, interrupted, showBackground, showClosed } = props
+  const [automatic] = useState(snapshots)
+  const [retries, setRetries] = useState<SavedTab[]>([])
+  const [retry, setRetry] = useState<SavedTab>()
+  const [info, setInfo] = useState('')
+  const file = useRef<HTMLInputElement>(null)
   const [list, setList] = useState(load)
   const [name, setName] = useState('')
   const [command, setCommand] = useState('')
@@ -64,6 +37,9 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
     if (!busy && (summary || error)) (firstPath.current ?? closeButton.current)?.focus()
   }, [busy, summary, error])
   const choose = (entry?: Workspace) => {
+    setRetries([])
+    setRetry(undefined)
+    setInfo('')
     select(entry)
     setRun(false)
     setError('')
@@ -84,30 +60,29 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
   }
   const save = async () => {
     if (!name.trim() || list.some((w) => w.name === name.trim())) throw Error('请输入未被使用的名称')
-    const panes = await api.paneIndex()
-    const saved: SavedTab[] = []
-    for (const tab of tabs) {
-      const row = panes.filter((p) => p.tabId === tab.id && !p.parked)
-      if (!row.length) continue
-      saved.push({ tab, layout: row[0].layout, directories: row.map((p) => p.cwd),
-        active: Math.max(0, row.findIndex((p) => p.active)), renamed: renamed.has(tab.id) })
-    }
-    if (!saved.length) throw Error('没有可保存的前台终端')
-    if (saved.length > 100 || saved.some((t) => t.directories.length > 64)) throw Error('工作区超过 100 标签或单个标签超过 64 个分屏')
-    if (command && !shell(saved[0].tab.profileId)) throw Error('启动命令仅支持首个标签使用本地 Shell 的工作区')
-    const entry = { name: name.trim(), tabs: saved, groups, active, command,
-      fontFamily: settings.fontFamily, fontSize: settings.fontSize, width: window.outerWidth, height: window.outerHeight }
+    const entry = await capture(props, name.trim(), command)
     persist([entry, ...list])
     choose(entry)
     setName('')
     setCommand('')
   }
+  const importFile = async (file: File) => {
+    const entry = await readFile(file)
+    if (list.some((w) => w.name === entry.name)) {
+      const base = entry.name.slice(0, 80)
+      let i = 1
+      do { entry.name = base + ' (' + i++ + ')' } while (list.some((w) => w.name === entry.name))
+    }
+    persist([entry, ...list])
+    choose(entry)
+    setInfo('已导入本地 Shell 布局，启动命令已移除。请核对目录后再恢复。')
+  }
   const restore = async (w: Workspace, skip = false) => {
-    const candidates = w.tabs.filter((t) => !skip || !invalid.includes(t))
+    const candidates = retry ? [retry] : w.tabs.filter((t) => !skip || !invalid.includes(t))
     if (!candidates.length) throw Error('没有可恢复的标签')
     const dirs = [...new Set(candidates.flatMap((t) => t.directories))]
     const { paths, unavailable } = await api.checkWorkspace(
-      [...new Set(candidates.map((t) => t.tab.profileId))], dirs.map((d) => replacements.get(d) ?? d))
+      [...new Set(candidates.map((t) => t.tab.profileId))], dirs.map((d) => replacements.get(d) ?? d), w.localOnly)
     const resolved = new Map(dirs.map((d, i) => [d, paths[i]]))
     const missing = dirs.filter((d) => !resolved.get(d))
     const blocked = candidates.filter((t) =>
@@ -124,6 +99,8 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
     const mapped = new Map(w.groups.map((g) => [g.id, { ...g, id: crypto.randomUUID() }]))
     const items: UnparkedTab[] = []
     const errors: string[] = []
+    const failed = retry ? retries.filter((t) => t !== retry) : skip ? [...invalid] : []
+    const captions: Record<string, string> = {}
     const activePanes: Record<string, string> = {}
     let activeTab = ''
     for (const saved of candidates) {
@@ -139,6 +116,7 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
         for (const dir of directories.slice(1)) {
           paneIds.push(await api.splitPane(created.id, paneIds.at(-1)!, 'h', dir))
         }
+        paneIds.forEach((id, i) => { if (saved.captions?.[i]) captions[id] = saved.captions[i] })
         if (paneIds.length > 1) await api.restoreLayout(created.id, saved.layout)
         activePanes[created.id] = paneIds[saved.active] ?? created.id
         const actual = await Promise.all(paneIds.map((id) => api.termCwd(id)))
@@ -148,17 +126,20 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
           item.tab.title = '请核对目录 · ' + item.tab.title
           throw Error(`分屏 ${mismatch + 1} 预期目录 ${directories[mismatch]}，实际目录 ${actual[mismatch] || '未知'}`)
         }
-      } catch (e) { errors.push(tab.title + ' · ' + String(e)) }
+      } catch (e) { failed.push(saved); errors.push(tab.title + ' · ' + String(e)) }
     }
     // 部分恢复失败也要接管已创建的终端，不留下无入口的进程。
     if (items.length) {
       api.restoreSize(w.width, w.height)
       apply({ fontFamily: w.fontFamily, fontSize: w.fontSize })
       for (const pane of Object.values(activePanes)) api.selectPane(pane)
-      adopt(items, activeTab, activePanes)
+      adopt(items, activeTab, activePanes, captions)
     }
-    if (errors.length || skip) {
-      setSummary(`完整恢复 ${candidates.length - errors.length} 个标签，跳过 ${w.tabs.length - candidates.length} 个，失败或部分恢复 ${errors.length} 个。未执行启动命令。`)
+    if (errors.length || skip || retry) {
+      setRun(false)
+      setRetry(undefined)
+      setRetries(failed)
+      setSummary(`完整恢复 ${candidates.length - errors.length} 个标签，跳过 ${skip ? w.tabs.length - candidates.length : 0} 个，失败或部分恢复 ${errors.length} 个。未执行启动命令。`)
       setError(errors.join('，'))
       return
     }
@@ -172,7 +153,9 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
     onMouseDown={(e) => { if (!busy && e.target === e.currentTarget) close() }}
     onKeyDown={(e) => { if (!busy && e.key === 'Escape') close() }}>
     <div className="perm-card utility-card">
-      <div className="perm-title">工作区</div>
+      <div className="perm-title">工作区与恢复中心</div>
+      {interrupted && <p>上次会话中断，已重新连接 {interrupted.attached} 个前台标签。
+        {interrupted.missing.length > 0 && '未找到原进程的标签有 ' + interrupted.missing.join('、')}</p>}
       <form onSubmit={(e) => { e.preventDefault(); void action(save) }}>
         <div className="utility-row">
           <input autoFocus aria-label="工作区名称" placeholder="工作区名称" value={name} maxLength={60}
@@ -188,15 +171,37 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
         <input aria-label="启动命令" placeholder="可选启动命令 · 首个本地 Shell · 明文保存，请勿填写密钥"
           maxLength={500} value={command} onChange={(e) => setCommand(e.target.value)} />
       </form>
-      <p>恢复会追加标签并应用原字号、字体与窗口大小。远程连接使用本机已有的终端配置。</p>
+      <div className="utility-row recovery-actions">
+        <button className="perm-btn" disabled={busy} onClick={showBackground}>连接后台进程</button>
+        <button className="perm-btn" disabled={busy} onClick={showClosed}>最近关闭的目录</button>
+        <input hidden ref={file} type="file" accept=".json" onChange={(e) => {
+          const f = e.currentTarget.files?.[0]
+          e.currentTarget.value = ''
+          if (f) void action(() => importFile(f))
+        }} />
+        <button className="perm-btn" disabled={busy} onClick={() => file.current?.click()}>导入 JSON</button>
+        {selected && <button className="perm-btn" disabled={busy} data-export
+          title="仅导出本地 Shell 布局和路径，不含启动命令"
+          onClick={() => void action(async () => {
+            if (await api.exportWorkspace(portable(selected))) setInfo('已导出布局和路径，未包含启动命令。')
+          })}>导出布局</button>}
+      </div>
+      <p>以下布局将新建终端并应用字体和窗口大小。后台进程可在上方直接连接。</p>
+      {info && <p>{info}</p>}
       <div className="utility-results">{list.map((w) =>
         <button key={w.name} disabled={busy} className={selected === w ? 'current' : ''}
           onClick={() => choose(w)}>
           <span>{w.name}</span><code>{w.tabs.length} 标签 · {w.tabs.reduce((n, t) => n + t.directories.length, 0)} 窗格</code>
         </button>)}</div>
+      {automatic.length > 0 && <div className="utility-results snapshots">
+        {automatic.map((entry, i) => <button key={i} disabled={busy} className={selected === entry ? 'current' : ''}
+          onClick={() => choose(entry)}>
+          <span>{entry.name}</span><code>{entry.tabs.length} 标签 · 自动快照</code>
+        </button>)}
+      </div>}
       {selected && <>
         <pre className="paste-preview">{selected.tabs.map((t) => t.tab.title + ' [' + t.tab.profileId + '] ' + t.directories.join(' · ')).join('\n')}</pre>
-        {selected.command && <label><input type="checkbox" disabled={busy || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />
+        {selected.command && !retry && <label><input type="checkbox" disabled={busy || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />
           本次执行 <code>{selected.command}</code></label>}
       </>}
       {error && <p role="alert">{error}</p>}
@@ -214,18 +219,30 @@ export function Workspaces({ tabs, active, groups, renamed, settings, apply, ado
         <small>仅本次生效，原模板保持不变。此次不执行启动命令。</small>
       </div>}
       {summary && <p role="status">{summary}</p>}
+      {!!retries.length && summary && <>
+        <p>重试只新建所选标签。部分恢复的终端仍会保留，请核对后关闭多余项。</p>
+        <div className="utility-results">{retries.map((entry) =>
+          <button key={entry.tab.id} data-retry disabled={busy} onClick={() => {
+            setRetry(entry)
+            setRun(false)
+            setSummary('')
+            setError('')
+            setReplacements(new Map())
+          }}>单独重试 · {entry.tab.title}</button>)}</div>
+      </>}
+      {retry && <p>仅重试 {retry.tab.title} · {retry.directories.join(' · ')}</p>}
       <div className="perm-actions">
         <button ref={closeButton} className="perm-btn" disabled={busy} onClick={close}>关闭</button>
         {selected && !summary && <>
-          {!invalid.length && <button className="perm-btn danger" disabled={busy} onClick={() => void action(async () => {
+          {!retry && !invalid.length && list.includes(selected) && <button className="perm-btn danger" disabled={busy} onClick={() => void action(async () => {
             persist(list.filter((w) => w !== selected))
             choose()
           })}>删除模板</button>}
-          {invalid.length > 0 && invalid.length < selected.tabs.length &&
+          {!retry && invalid.length > 0 && invalid.length < selected.tabs.length &&
             <button className="perm-btn" data-skip disabled={busy}
               onClick={() => void action(() => restore(selected, true))}>跳过 {invalid.length} 个标签</button>}
           <button className="perm-btn primary" data-restore disabled={busy}
-            onClick={() => void action(() => restore(selected))}>{busy ? '恢复中…' : '恢复工作区'}</button>
+            onClick={() => void action(() => restore(selected))}>{busy ? '恢复中…' : retry ? '重试此标签' : '恢复工作区'}</button>
         </>}
       </div>
     </div>

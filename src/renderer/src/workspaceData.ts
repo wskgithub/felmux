@@ -1,0 +1,128 @@
+import { api, type AppSettings, type TabGroup, type TermInfo } from './api'
+
+export interface SavedTab {
+  tab: TermInfo
+  layout: string
+  directories: string[]
+  active: number
+  renamed: boolean
+  captions?: string[]
+}
+
+export interface Workspace {
+  name: string
+  tabs: SavedTab[]
+  groups: TabGroup[]
+  active: string
+  fontFamily: string
+  fontSize: number
+  width: number
+  height: number
+  command: string
+  localOnly?: boolean
+}
+
+export interface WindowState {
+  tabs: TermInfo[]
+  active: string
+  groups: TabGroup[]
+  renamed: Set<string>
+  settings: AppSettings
+  names: Record<string, string>
+}
+
+export const shell = (id: string) => ['bash', 'zsh', 'fish', 'pwsh'].includes(id)
+export const store = 'term-manager.workspaces.v1'
+const automatic = 'term-manager.autosave.v1'
+const previous = 'term-manager.previous.v1'
+
+export async function capture(state: WindowState, name: string, command = ''): Promise<Workspace> {
+  const { tabs, groups, active, renamed, settings, names } = state
+  const panes = await api.paneIndex()
+  const saved: SavedTab[] = []
+  for (const tab of tabs) {
+    const row = panes.filter((p) => p.tabId === tab.id && !p.parked)
+    if (!row.length) continue
+    saved.push({ tab, layout: row[0].layout, directories: row.map((p) => p.cwd),
+      captions: row.map((p) => names[p.id] ?? ''),
+      active: Math.max(0, row.findIndex((p) => p.active)), renamed: renamed.has(tab.id) })
+  }
+  if (!saved.length) throw Error('没有可保存的前台终端')
+  if (saved.length > 100 || saved.some((t) => t.directories.length > 64)) throw Error('工作区超过 100 标签或单个标签超过 64 个分屏')
+  if (command && !shell(saved[0].tab.profileId)) throw Error('启动命令仅支持首个标签使用本地 Shell 的工作区')
+  return { name, tabs: saved, groups, active, command, fontFamily: settings.fontFamily,
+    fontSize: settings.fontSize, width: window.outerWidth, height: window.outerHeight }
+}
+
+const plain = (s: unknown, limit: number) => typeof s === 'string' &&
+  s.length <= limit && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s)
+
+// 只接受本应用导出的展示字段。禁止通过 JSON 引入新的 profile、参数或启动命令。
+function validate(w: Workspace, imported: boolean): Workspace {
+  const ids = new Set<string>()
+  const invalid = () => { throw Error('工作区格式无效，或包含不支持的配置。跨机导入仅支持本地 Shell。') }
+  if (!w || !plain(w.name, 100) || !w.name.trim() || !plain(w.fontFamily, 256) ||
+    ![w.width, w.height, w.fontSize].every(Number.isFinite) || !Array.isArray(w.tabs) ||
+    !w.tabs.length || w.tabs.length > 100 || !Array.isArray(w.groups) || w.groups.length > 100) invalid()
+  const groups = w.groups.map((g) => {
+    if (!g || !plain(g.id, 100) || !plain(g.name, 100) || !plain(g.color, 64)) invalid()
+    return { id: g.id, name: g.name, color: /^#[0-9a-f]{6}$/i.test(g.color) ? g.color : '#89b4fa', collapsed: !!g.collapsed }
+  })
+  const tabs = w.tabs.map((t) => {
+    const tab = t?.tab
+    if (!tab || !plain(tab.id, 100) || !tab.id || ids.has(tab.id) || !plain(tab.title, 512) ||
+      !plain(tab.profileId, 256) || (imported && !shell(tab.profileId)) ||
+      !Array.isArray(t.directories) || !t.directories.length || t.directories.length > 64 ||
+      !t.directories.every((d) => plain(d, 4096) && (!imported || d.startsWith('/'))) ||
+      !Number.isInteger(t.active) || t.active < 0 || t.active >= t.directories.length ||
+      !plain(t.layout, 8192) || !/^[0-9a-f]{4},[\d,x{}\[\]]+$/.test(t.layout)) invalid()
+    ids.add(tab.id)
+    const captions = t.directories.map((_, i) => {
+      const text = t.captions?.[i]
+      return text && plain(text, 40) ? text : ''
+    })
+    return { tab: { id: tab.id, title: tab.title, profileId: tab.profileId, pinned: !!tab.pinned,
+      groupId: groups.find((g) => g.id === tab.groupId)?.id }, directories: t.directories,
+      layout: t.layout, active: t.active, renamed: !!t.renamed, captions }
+  })
+  const localOnly = imported || !!w.localOnly
+  return { name: w.name.trim(), tabs, groups, active: ids.has(w.active) ? w.active : tabs[0].tab.id,
+    fontFamily: w.fontFamily, fontSize: w.fontSize, width: w.width, height: w.height, localOnly,
+    command: !localOnly && plain(w.command, 500) ? w.command : '' }
+}
+
+export function portable(w: Workspace) {
+  return JSON.stringify({ version: 1, workspace: validate(w, true) }, null, 2)
+}
+export async function readFile(file: File) {
+  if (file.size > 2 * 1024 * 1024) throw Error('工作区超过 2 MiB')
+  const data = JSON.parse(await file.text())
+  if (data?.version !== 1) throw Error('不支持的工作区版本')
+  return validate(data.workspace, true)
+}
+export function load(key = store): Workspace[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || '[]')
+    if (!Array.isArray(data)) return []
+    return data.flatMap((entry) => {
+      try { return [validate(entry, false)] } catch { return [] }
+    })
+  } catch { return [] }
+}
+export function rotateSnapshot() {
+  const last = load(automatic)
+  if (last.length) {
+    localStorage.setItem(previous, JSON.stringify(last))
+    localStorage.removeItem(automatic)
+  }
+}
+export function saveSnapshot(snapshot: Workspace) {
+  localStorage.setItem(automatic, JSON.stringify([snapshot]))
+}
+export function snapshots() {
+  return [...load(previous), ...load(automatic)]
+}
+export function clearSnapshots() {
+  localStorage.removeItem(previous)
+  localStorage.removeItem(automatic)
+}

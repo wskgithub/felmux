@@ -147,6 +147,8 @@ export function SettingsPage({
   onClose
 }: Props) {
   const [section, setSection] = useState<SectionKey>(initialSection ?? 'appearance')
+  const [keyProfile, setKeyProfile] = useState('')
+  const personal = !!keyProfile && Object.hasOwn(settings.profileShortcuts, keyProfile)
   const [version, setVersion] = useState('')
   useEffect(() => {
     if (section !== 'terminal' || version) return
@@ -455,7 +457,20 @@ export function SettingsPage({
         )}
         {section === 'shortcuts' && (
           <div className="settings-panel"><div className="settings-content"><Group title="快捷键">
-            <ShortcutEditor keys={settings.shortcuts} update={(shortcuts) => onChange({ shortcuts })} />
+            <select className="settings-select" aria-label="快捷键适用范围" value={keyProfile}
+              onChange={(e) => setKeyProfile(e.target.value)}>
+              <option value="">全局快捷键</option>
+              {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            {keyProfile && <label><input type="checkbox" checked={personal} onChange={() => {
+              const keys = { ...settings.profileShortcuts }
+              if (personal) delete keys[keyProfile]
+              else keys[keyProfile] = { ...settings.shortcuts }
+              onChange({ profileShortcuts: keys })
+            }} />使用独立快捷键（开启时复制全局配置，关闭后恢复跟随）</label>}
+            {(!keyProfile || personal) && <ShortcutEditor key={keyProfile}
+              keys={personal ? settings.profileShortcuts[keyProfile] : settings.shortcuts}
+              update={(shortcuts) => onChange(personal ? { profileShortcuts: { ...settings.profileShortcuts, [keyProfile]: shortcuts } } : { shortcuts })} />}
           </Group></div></div>
         )}
         {section === 'terminal' && (
@@ -521,16 +536,34 @@ export function SettingsPage({
                   tmux 侧历史容量在创建时即固定（tmux 语义），仅当前显示缓冲即时跟随新值。上限越大内存占用越高（历史驻留在
                   tmux 服务端进程），100 万为刻意设防的上界
                 </Note>
+                <Row name="窗口回滚总行数" desc="仅限制前台所有 xterm 缓冲，按窗格均分。新增窗格可能裁掉旧行。tmux 仍使用单窗格上限。">
+                  <select data-setting="scrollbackBudget" value={settings.scrollbackBudget}
+                    onChange={(e) => onChange({ scrollbackBudget: Number(e.target.value) })}>
+                    {[0, 20000, 50000, 100000, 200000].map((n) => <option key={n} value={n}>{n || '不限'}</option>)}
+                  </select>
+                </Row>
               </Group>
               <Group title="输入与任务">
                 <ToggleRow name="粘贴多行或长文本前预览" desc="包含换行或超过 4096 字符时确认。广播到多个终端时始终确认。"
                   input={toggleInput('confirmMultiline', settings.confirmMultiline, (v) => onChange({ confirmMultiline: v }))} />
                 <ToggleRow name="Shift+Enter 发送 CSI u" desc="给支持该编码的命令行工具发送独立换行键。普通 Shell 建议关闭。"
                   input={toggleInput('shiftEnterCsi', settings.shiftEnterCsi, (v) => onChange({ shiftEnterCsi: v }))} />
-                <ToggleRow name="Bash 命令标记" desc="为新建 Bash 设置 PS0 和 PROMPT_COMMAND，支持耗时、退出码和命令跳转。已有 Shell 配置可能覆盖标记。"
+                <ToggleRow name="Shell 命令标记" desc="为新建的 Bash、Zsh 和 Fish 提供耗时、退出码和命令跳转。已有 Shell 配置可能覆盖标记。"
                   input={toggleInput('shellIntegration', settings.shellIntegration, (v) => onChange({ shellIntegration: v }))} />
-                <ToggleRow name="跨终端命令历史" desc="为新建 Bash 启用标记。近期命令仅存内存，关闭即清空。手动收藏以明文保存在本机。"
+                <ToggleRow name="跨终端命令历史" desc="为新建 Bash、Zsh 和 Fish 启用标记。近期命令默认仅存内存，关闭即清空。手动收藏以明文保存在本机。"
                   input={toggleInput('commandHistory', settings.commandHistory, (v) => onChange({ commandHistory: v }))} />
+                <Row name="近期命令保留" desc="落盘为本机明文。清空或改回仅内存会删除本机保存的近期命令。">
+                  <select data-setting="historyDays" disabled={!settings.commandHistory} value={settings.historyDays}
+                    onChange={(e) => onChange({ historyDays: Number(e.target.value) })}>
+                    {[0, 1, 7, 30].map((n) => <option key={n} value={n}>{n ? n + ' 天' : '仅内存'}</option>)}
+                  </select>
+                </Row>
+                <Row name="排除命令" desc="用逗号分隔关键词。也会跳过前导空格和常见密钥参数，仍请避免输入敏感信息。">
+                  <input data-setting="historyExclusions" maxLength={512} value={settings.historyExclusions}
+                    onChange={(e) => onChange({ historyExclusions: e.target.value })} />
+                </Row>
+                <ToggleRow name="定时保存工作区" desc="每分钟将路径和布局以明文保存在本机，保留本次与上次快照。关闭即删除自动快照。不会记录启动命令。"
+                  input={toggleInput('autoWorkspace', settings.autoWorkspace, (v) => onChange({ autoWorkspace: v }))} />
                 <ToggleRow name="任务完成通知" desc="窗口失焦、标签未激活或移入后台时，为运行至少 10 秒的 OSC 133 命令发送完成通知。"
                   input={toggleInput('taskNotifications', settings.taskNotifications, (v) => onChange({ taskNotifications: v }))} />
               </Group>
@@ -555,6 +588,8 @@ export function SettingsPage({
                 <Note>广播态不跨退出保留（重启即复位）。多终端同步输入密码或删除类命令前请先确认键盘落点</Note>
               </Group>
               <Group title="渲染">
+                <ToggleRow name="Unicode 15 组合字符（实验性）" desc="合并组合 Emoji。若远端程序光标错位，可切回 Unicode 11。切换仅影响新输出。"
+                  input={toggleInput('graphemes', settings.graphemes, (v) => onChange({ graphemes: v }))} />
                 <ToggleRow
                   name="GPU 渲染（WebGL）"
                   desc="终端用 WebGL 加速绘制，滚动与高频输出的流畅度更好；即时生效，无需重开标签"

@@ -101,11 +101,12 @@ runtime versions and pane counts. It excludes terminal contents, paths and comma
   columns. `Shift+End` or the floating button returns to the bottom. The terminal
   uses Unicode 11 cell widths. Install a Nerd Font for Powerline icons.
 - Enable the optional `Shift+Enter` CSI u setting for CLIs that expect `ESC [ 13 ; 2 u`.
-  This setting implements one key encoding. Full Kitty keyboard negotiation is
-  outside its scope.
+  Kitty keyboard negotiation uses separate stacks for normal and alternate screens.
+  Press `Ctrl+Alt+P` to pass application shortcuts through until switched off or focus changes.
+  Profile bindings are editable in Settings. Unicode 15 grapheme clusters are opt-in.
 - Inactive tabs show unread output. The foreground process offers a running hint.
   OSC 133 shell markers add command navigation with `Ctrl+Shift+Up/Down`, exit codes
-  and duration. Enable Bash command markers for **new Bash terminals** to supply
+  and duration. Enable shell markers for **new Bash terminals** to supply
   `PS0` and `PROMPT_COMMAND`. Shell startup files may override them. Optional desktop
   notifications cover completed tasks lasting at least ten seconds in an unfocused
   window, inactive tab or parked terminal. While the app is running, the background
@@ -115,7 +116,7 @@ runtime versions and pane counts. It excludes terminal contents, paths and comma
 <details>
 <summary>Optional Zsh command markers</summary>
 
-If your prompt does not already emit OSC 133, load these hooks in the Zsh sessions
+If automatic integration is off and your prompt does not emit OSC 133, load these hooks in the Zsh sessions
 where you want command status and navigation. The application leaves `.zshrc` unchanged.
 
 ```zsh
@@ -137,18 +138,29 @@ PROMPT+=$'%{\e]133;B\a%}'
 ## Command history, splits and status bar
 
 Press `Ctrl+Shift+R` to open command history. Recording is off by default. Turn it on
-and open a new Bash terminal. Search across tabs by command or directory, or filter
+and open a new Bash, Zsh or Fish terminal. Zsh and Fish integration applies to profiles without extra arguments. Search across tabs by command or directory, or filter
 by the active Git root (current directory and descendants outside a repository).
 Use the arrow keys to select a command. Enter fills the current idle pane without
 sending a newline or broadcasting. Review the text before running it.
 
-Recent history holds 500 entries in memory. Turning recording off or quitting clears
-it. Starred commands and paths persist locally in plain text until unstarred (up to
+Recent history holds up to 500 entries in memory by default. Terminal settings allow
+1, 7 or 30 days of local plain-text storage. Turning recording off clears recent
+entries. Filters skip common secret arguments and custom comma-separated keywords,
+but cannot detect every secret. Filter failures by exit code or search by subsequence.
+Edit a favorite to set a group or use a template such as `git log -- {{path}}`.
+Use placeholders as standalone arguments. Values are single-quoted for a POSIX shell. Starred commands and paths persist locally in plain text until unstarred (up to
 200 entries). Commands can contain secrets. Recording uses single-line echoes
 delimited by OSC 133 A, B and C on the normal screen. It skips leading whitespace,
 control characters and commands over 4096 characters. Custom prompts, resizes and
 redraws can affect capture. Shell history files and shell retention policies are
 independent of this setting.
+
+Use `Ctrl+Shift+A` to search open tabs or reopen a closed directory in a new shell.
+Enable `Ctrl+1` through `Ctrl+9` in Settings → Shortcuts to select by position. The default passes these keys to the shell. `Ctrl+Alt+Y` returns to the last tab.
+Drag a pane handle to the tab bar to detach it, or drag an unpinned, single-pane
+tab onto another terminal to join it. These operations keep the tmux process alive.
+Use `Alt+Shift+Arrow` to resize, double-click a divider to equalize, or open the
+palette to name a pane or apply a main-pane layout.
 
 Drag a pane's top-right handle onto another pane in the same tab to swap them,
 or press Esc to cancel. Drag a divider to resize. The command palette offers
@@ -179,6 +191,34 @@ Keep secrets out of templates. The command targets the first local shell only.
 The app checks all profiles and local directories before opening any tabs.
 Enter a replacement absolute path for this restore or skip affected tabs.
 Repairs, skips and partial failures suppress the startup command.
+
+### Recovery and resource limits
+
+After an interrupted session, the startup notice opens the recovery center
+(`Ctrl+Shift+O`). It shows how many live tabs reattached and which were missing.
+Connect to a background terminal to continue a running process. Reopening a
+recently closed directory creates a new local shell. Up to 20 entries are kept
+for the current run. You can retry skipped or failed workspace tabs individually.
+Any partially restored terminals stay open.
+
+Enable automatic snapshots in Terminal settings to save the layout after an
+initial delay and then once a minute. The current and previous snapshots include
+paths and titles in plain text. Disabling the option deletes both snapshots.
+JSON import and export support local Bash, Zsh, Fish and PowerShell layouts
+up to 2 MiB. Only import trusted files, review paths before restoring and check
+the exported paths before sharing. Startup commands are omitted.
+
+The optional window scrollback budget divides the line limit among mounted
+xterm panes. Adding panes may trim older lines. The separate tmux limit remains
+fixed when each pane is created. The background list samples Linux process trees
+while open. RSS totals can count shared pages more than once. CPU percentages
+sum the lifetime averages of individual processes.
+
+After `npm run build`, use `xvfb-run -a bash ci/stress.sh` for 20, 50 and 100 tabs.
+Each run streams 100,000 lines into each of two hidden terminals and checks X11
+typing in the active tab. Echo latency is measured during tab creation. Memory
+figures cover Electron processes after the stream. Use `ci/real-cli.sh` under Xvfb
+to test Vim, htop and nested tmux.
 
 ## Custom themes
 

@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useRef } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { actions, combo, type Action, type Overrides } from '../../shared/shortcuts'
 import type { AppSettings } from './api'
+import { enhanced } from './keyboard'
 
-export type Tool = 'global' | 'workspaces' | 'history'
+export type Tool = 'tabs' | 'global' | 'workspaces' | 'history'
 type Tools = { keys: Overrides; open: (tool: Tool) => void }
 export const ShortcutContext = createContext<Tools>({ keys: {}, open: () => {} })
 
@@ -24,6 +25,7 @@ export function keyChord(e: KeyboardEvent): string {
 
 interface Handlers {
   settings: AppSettings
+  passthrough: boolean
   settingsOpen: boolean
   terminal: () => Terminal | undefined
   escape: () => void
@@ -56,8 +58,9 @@ export function useShortcuts(options: Handlers) {
       const { settings, terminal } = ref.current
       const action = actions.find((a) => combo(settings.shortcuts, a) === chord)
       const inside = e.target instanceof Element && !!e.target.closest('.xterm')
+      if (inside && ref.current.passthrough && action !== 'passthrough') return
       if (!action) {
-        if (inside && chord === 'Shift+Enter' && settings.shiftEnterCsi) {
+        if (inside && chord === 'Shift+Enter' && settings.shiftEnterCsi && !enhanced(terminal())) {
           e.preventDefault()
           e.stopPropagation()
           terminal()?.input('\x1b[13;2u', true)
@@ -67,7 +70,7 @@ export function useShortcuts(options: Handlers) {
       if (!inside && ['copy', 'copyAlt', 'primary', 'paste', 'earlier', 'later', 'bottom'].includes(action)) return
       e.preventDefault()
       e.stopPropagation()
-      if (e.repeat && ['quit', 'close', 'paste', 'primary', 'newTab', 'splitH', 'splitV'].includes(action)) return
+      if (e.repeat && ['quit', 'close', 'paste', 'primary', 'newTab', 'splitH', 'splitV', 'passthrough', 'reopen', 'detach', 'merge'].includes(action)) return
       ref.current.run(action)
     }
     window.addEventListener('keydown', onKey, true)

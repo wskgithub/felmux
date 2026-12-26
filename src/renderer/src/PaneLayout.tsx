@@ -38,6 +38,10 @@ interface Props {
   onPasteText: (id: string, text: string) => void
   // 点击 pane（App 更新 activePanes 并同步 tmux 侧 active）
   onPaneFocus: (id: string) => void
+  names: Record<string, string>
+  onDetach: (id: string) => void
+  onMerge: (tab: string, pane: string) => void
+  onEqualize: (vertical: boolean) => void
   onSwap: (from: string, to: string) => void
 }
 
@@ -59,7 +63,7 @@ export function PaneLayout({
   onInput,
   onPasteText,
   onPaneFocus,
-  onSwap
+  names, onDetach, onMerge, onEqualize, onSwap
 }: Props) {
   const { hint } = useShortcutHints()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -301,11 +305,28 @@ export function PaneLayout({
       style={{ display: visible ? 'block' : 'none' }}
       data-tab-id={tabId}
       ref={hostRef}
+      onDragOverCapture={(e) => {
+        if (e.dataTransfer.types.includes('application/x-term-manager-tab')) {
+          e.preventDefault()
+          e.stopPropagation()
+          e.dataTransfer.dropEffect = 'move'
+        }
+      }}
+      onDropCapture={(e) => {
+        const source = e.dataTransfer.getData('application/x-term-manager-tab')
+        if (!source) return
+        e.preventDefault()
+        e.stopPropagation()
+        const box = (e.target as HTMLElement).closest<HTMLElement>('.pane-box')
+        if (source !== tabId && box) onMerge(source, box.dataset.paneId ?? activePaneId)
+      }}
       onPointerMoveCapture={moving ? (e) => setTarget(dropTarget(e)) : undefined}
       onPointerUpCapture={moving ? (e) => {
         const to = dropTarget(e)
         cancelSwap()
-        if (to && e.isPrimary && e.button === 0) onSwap(moving, to)
+        if (!e.isPrimary || e.button !== 0) return
+        if (to) onSwap(moving, to)
+        else if (document.elementFromPoint(e.clientX, e.clientY)?.closest('.tabbar,.sidebar')) onDetach(moving)
       } : undefined}
     >
       {layout.pct
@@ -368,8 +389,9 @@ export function PaneLayout({
                   onInput={(d) => onInput(p.id, d)}
                   onPasteText={onPasteText}
                 />
+                {names[p.id] && !p.zoomed && <span className="pane-caption">{names[p.id]}</span>}
                 {!layout.zoomedId && layout.boxes.length > 1 && (
-                  <button className="pane-swap" tabIndex={-1} title="拖到另一个窗格交换位置，Esc 取消"
+                  <button className="pane-swap" tabIndex={-1} title="拖到另一个窗格交换位置，拖到标签栏拆出，Esc 取消"
                     aria-label="拖动交换窗格" data-moving={moving === p.id || undefined}
                     onMouseDown={(e) => e.stopPropagation()}
                     onPointerDown={(e) => {
@@ -398,6 +420,8 @@ export function PaneLayout({
           style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
           data-grip={g.vertical ? 'v' : 'h'}
           data-target={g.paneId}
+          title="双击均分所有窗格"
+          onDoubleClick={() => onEqualize(g.vertical)}
           onPointerDown={startDrag(g)}
         />
       ))}

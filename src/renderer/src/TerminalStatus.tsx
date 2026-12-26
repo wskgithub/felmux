@@ -7,6 +7,7 @@ interface Props {
   tab: string
   id: string
   settings: AppSettings
+  directory: (id: string, cwd: string) => void
   unavailable: string
 }
 
@@ -19,7 +20,7 @@ function Elapsed({ start }: { start: number }) {
   return <>运行中 · {Math.max(0, Math.floor((now - start) / 1000))}s</>
 }
 
-export function TerminalStatus({ tab, id, settings, unavailable }: Props) {
+export function TerminalStatus({ tab, id, settings, unavailable, directory }: Props) {
   const status = usePaneStatus(tab, id)
   const [project, setProject] = useState<Project>()
   const { statusDirectory, statusGit, statusTask } = settings
@@ -35,13 +36,22 @@ export function TerminalStatus({ tab, id, settings, unavailable }: Props) {
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     let loading = false
+    let lastGit = 0
+    let cached: Project | undefined
     const refresh = async () => {
       if (document.hidden || loading || stopped) return
       loading = true
-      const next = await api.projectInfo(id, statusGit).catch(() => undefined)
+      const cwd = cached && Date.now() - lastGit < 30000 ? await api.termCwd(id).catch(() => undefined) : undefined
+      let next = cached
+      if (!cwd || cwd !== cached?.cwd) {
+        next = await api.projectInfo(id, statusGit && !status?.started).catch(() => undefined)
+        cached = next
+        lastGit = Date.now()
+      }
       loading = false
       if (stopped) return
       setProject(next)
+      if (next?.cwd) directory(tab, next.cwd)
       timer = setTimeout(refresh, 5000)
     }
     const schedule = () => {

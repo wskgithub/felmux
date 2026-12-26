@@ -1,3 +1,4 @@
+import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
@@ -9,6 +10,7 @@ import '@xterm/xterm/css/xterm.css'
 import { api, type ThemeDef } from './api'
 import { quotePaths, resolveDropPaths } from './dropPaths'
 import { resolveFontStack } from './fonts'
+import { keyboard } from './keyboard'
 
 interface Props {
   termId: string
@@ -202,6 +204,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     })
     const fit = new FitAddon()
     term.loadAddon(new Unicode11Addon())
+    term.loadAddon(new UnicodeGraphemesAddon())
     term.unicode.activeVersion = '11'
     term.loadAddon(fit)
     term.open(ref.current!)
@@ -307,7 +310,9 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       inputRef.current(d)
     })
     // 应用快捷键已在窗口捕获阶段处理，这里只处理终端序列与输入法。
+    const protocolKey = keyboard(term, (reply) => api.write(termId, reply))
     term.attachCustomKeyEventHandler((ev) => {
+      if (protocolKey(ev)) return false
       if (ev.type !== 'keydown' || ev.isComposing || ev.keyCode === 229) return true
       const data = terminalKey(ev)
       if (data !== undefined) {

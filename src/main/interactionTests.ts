@@ -1,4 +1,4 @@
-import { app, clipboard, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, type BrowserWindow } from 'electron'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -384,6 +384,13 @@ export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
   await click('[data-skip]')
   check('skip-affected', await until("!!document.querySelector('.utility-card [role=status]')") && backend.windowIds().size === 5)
   check('summary-focused', await until("!!document.activeElement.closest('.utility-card')"))
+  await click('[data-retry]')
+  check('retry-prompt', await until("document.querySelector('[data-restore]')?.textContent.includes('重试')"))
+  await click('[data-restore]')
+  check('retry-missing', await until("!!document.querySelector('.workspace-repair input')"))
+  await enterValue('.workspace-repair input', moved)
+  await click('[data-restore]')
+  check('retry-only-one', await until("!!document.querySelector('.utility-card [role=status]')") && backend.windowIds().size === 6)
   await pressKey(win, 'Escape')
   check('workspace-dismissed', await until("!document.querySelector('.utility-card')"))
 
@@ -394,9 +401,10 @@ export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
   await js('window.__e2eCloseTab(1)')
   check('park-dialog', await until("window.__e2eDialog()==='tab'"))
   await js("window.__e2eDialogClick('park')")
-  check('parked', await until('window.__e2eTabIds().length===4'))
+  check('parked', await until('window.__e2eTabIds().length===5'))
   await js('window.__e2eOpenBackground()')
   check('parked-running', await until("document.querySelector('.bg-title')?.textContent.includes('运行中')"))
+  check('parked-resources', await until("document.querySelector('.bg-resources')?.textContent.includes('MiB')"))
   check('parked-complete', await waitUntil(() => completions === 1, 15000, 100))
   check('parked-failed', await until("!!document.querySelector('.bg-title [data-failed]')"))
   await pressKey(win, 'Escape')
@@ -529,6 +537,16 @@ export async function runProductivity(win: BrowserWindow, ctx: InteractionTest) 
   mouse('mouseUp', to)
   check('drag-swap', await until(active + '?.left > 0'))
   check('keep-focus', await until("!!document.activeElement.closest('.pane-box.active')"))
+  backend.write(sibling, 'read -r -p "INPUT> " answer\r')
+  check('builtin-read', await waitUntil(() => backend.paneBusy(sibling), 2500, 50) && !await backend.canInsert(sibling))
+  await key('W')
+  check('protect-read', await until("window.__e2eDialog() === 'tab'"))
+  await pressKey(win, 'Escape')
+  backend.write(sibling, '\x03')
+  check('prompt', await waitUntil(() => backend.canInsert(sibling), 3000, 50))
+  backend.write(sibling, 'sleep 20 &\r')
+  check('job-with-prompt', await waitUntil(async () => await backend.paneBusy(sibling) && await backend.canInsert(sibling), 3000, 50))
+  backend.write(sibling, 'kill %1\r')
   // tmux 的 tiled 在两个窗格时与上下均分相同。第三个窗格才能验证平铺换列。
   await key('E')
   check('third-pane', await until(panes + '.length === 3'))
@@ -552,7 +570,261 @@ export async function runProductivity(win: BrowserWindow, ctx: InteractionTest) 
   check('status-off', await until("!document.querySelector('.terminal-status')"))
   await click('[data-setting=statusBar]')
   check('status-on', await until("!!document.querySelector('.status-directory') && !document.querySelector('.status-task')"))
+  await js('window.__e2eSettings(false)')
+  await js('window.__e2eStart(11)')
+  check('overflow', await until("window.__e2e.done && window.__e2e.created === 11 && document.querySelector('.tabs').scrollLeft > 0 && document.querySelector('.tab.active').getBoundingClientRect().right <= document.querySelector('.tabs').getBoundingClientRect().right + 1"))
   console.log('E2E_PRODUCTIVITY_RESULT ok')
+  if (ctx.argvHas('--e2e-quit')) {
+    await backend.dispose()
+    app.exit(0)
+  }
+}
+
+// 真实 shell 的提示符、退出码与 PTY 键盘字节。可选程序未安装时明确列出。
+export async function runProtocol(win: BrowserWindow, ctx: InteractionTest) {
+  const { backend, hub, delay, waitUntil, pressKey } = ctx
+  const js = <T,>(expr: string): Promise<T> => win.webContents.executeJavaScript(expr, true)
+  const until = (expr: string) => waitUntil(() => js<boolean>(expr), 4500, 50)
+  const check = (name: string, ok: boolean, detail = '') => {
+    if (!ok) throw Error('protocol: ' + name + ' ' + detail)
+    console.log('E2E_PROTOCOL', name, 'ok')
+  }
+  const history = () => pressKey(win, 'R', ['ctrl', 'shift'])
+  await history()
+  check('history', await until("!!document.querySelector('[data-dialog=history]')"))
+  await js("document.querySelector('[data-dialog=history] .utility-row:last-child input').click()")
+  await pressKey(win, 'Escape')
+  const streams = new Map<string, string>()
+  const collect = (id: string, text: string) => streams.set(id, (streams.get(id) ?? '') + text)
+  hub.on('term:data', collect)
+  for (const shell of ['zsh', 'fish']) {
+    const menu = await js<{ items: { name: string; disabled: boolean }[] }>('window.__e2eNewTabToggle()')
+    const i = menu.items.findIndex((e) => e.name.trim() === shell && !e.disabled)
+    if (i < 0) {
+      console.log('E2E_PROTOCOL_SKIP', shell)
+      await js('window.__e2eNewTabToggle()')
+      continue
+    }
+    const before = await js<number>('window.__e2eTabIds().length')
+    await js("document.querySelectorAll('.menu .menu-item')[" + i + "].click()")
+    check(shell + '-created', await until('window.__e2eTabIds().length > ' + before))
+    const id = await js<string>('window.__e2eTabIds().at(-1)')
+    check(shell + '-prompt', await waitUntil(() => streams.get(id)?.includes('133;B') ?? false, 3500), JSON.stringify(streams.get(id)?.slice(-500)))
+    const cmd = 'echo ' + shell + '_HISTORY; false'
+    backend.write(id, cmd + '\r')
+    check(shell + '-exit', await until("document.querySelector('.status-task')?.textContent.includes('退出 1')"), JSON.stringify(streams.get(id)?.slice(-500)))
+    await history()
+    check(shell + '-history', await until("[...document.querySelectorAll('.history-row code')].some(e=>e.textContent===" + JSON.stringify(cmd) + ")"),
+      JSON.stringify(streams.get(id)?.slice(-500)))
+    await pressKey(win, 'Escape')
+  }
+  await js('window.__e2eStart(1)')
+  check('bash', await until('window.__e2e.done && window.__e2e.created===1'))
+  const id = await js<string>('window.__e2eTabIds().at(-1)')
+  await js('window.__e2eSettings(true)')
+  check('options', await until("!!document.querySelector('[data-key=nav-terminal]')"))
+  await js("document.querySelector('[data-key=nav-terminal]').click()")
+  check('unicode-option', await until("!!document.querySelector('[data-setting=graphemes]')"))
+  await js("document.querySelector('[data-setting=graphemes]').click()")
+  await js('window.__e2eSettings(false)')
+  await delay(150)
+  backend.write(id, "printf '\\033[2J\\033[H👩‍💻A中B\\n'\r")
+  check('emoji-zwj', await until("window.__e2eWidths('" + id + "').slice(0,6).join() === '2,0,1,2,0,1'"))
+  const pass = () => pressKey(win, 'P', ['ctrl', 'alt'])
+  backend.write(id, "stty raw -echo; printf '\\033[>1u\\033[?u'; exec stdbuf -o0 od -An -tx1 -w1 -v\r")
+  const bytes = () => Buffer.from([...(streams.get(id) ?? '').matchAll(/(?:^|u) ([\da-f]{2})$/gm)].map((m) => m[1]).join(''), 'hex').toString('latin1')
+  check('query', await waitUntil(() => bytes().includes('\x1b[?1u'), 4000, 40), JSON.stringify(streams.get(id)?.slice(-300)))
+  await pass()
+  check('pass-on', await until("!!document.querySelector('.direct-keys')"))
+  await pressKey(win, 'T', ['ctrl', 'shift'])
+  await pressKey(win, 'Enter', ['shift'])
+  await pressKey(win, 'Escape')
+  await pressKey(win, 'J', ['ctrl'])
+  await delay(150)
+  check('pty-bytes', bytes() === '\x1b[?1u\x1b[116;6u\x1b[13;2u\x1b[27u\x1b[106;5u', JSON.stringify(bytes()))
+  await pass()
+  check('pass-off', await until("!document.querySelector('.direct-keys')"))
+  // 通过隔离测试的 tmux 客户端向同一 PTY 输出协商序列，验证备用屏独立、出栈恢复。
+  const tty = execFileSync('tmux', ['-L', backend.describe()!.socketName, 'list-panes', '-s', '-F', '#{pane_tty} #{pane_current_command}'],
+    { encoding: 'utf8' }).split('\n').find((line) => line.endsWith(' od'))?.split(' ')[0]
+  if (!tty?.startsWith('/dev/pts/')) throw Error('test PTY missing')
+  writeFileSync(tty, '\x1b[?1049h\x1b[?u\x1b[?1049l\x1b[?u\x1b[<u\x1b[?u')
+  check('stacks', await waitUntil(() => bytes().endsWith('\x1b[?0u\x1b[?1u\x1b[?0u'), 3000, 60), JSON.stringify(bytes()))
+  await pressKey(win, 'J', ['ctrl'])
+  check('legacy-return', await waitUntil(() => bytes().endsWith('\n'), 2000, 50))
+  hub.off('term:data', collect)
+  console.log('E2E_PROTOCOL_RESULT ok')
+  if (ctx.argvHas('--e2e-quit')) { await backend.dispose(); app.exit(0) }
+}
+
+export async function runEfficiency(win: BrowserWindow, ctx: InteractionTest) {
+  const { backend, waitUntil, pressKey, typeChars, delay } = ctx
+  const js = <T,>(expr: string): Promise<T> => win.webContents.executeJavaScript(expr, true)
+  const key = (k: string) => pressKey(win, k, ['ctrl', 'shift'])
+  const chord = (k: string) => pressKey(win, k, ['ctrl', 'shift', 'alt'])
+  const until = (expr: string) => waitUntil(() => js<boolean>(expr), 5000, 50)
+  function check(name: string, ok: boolean) {
+    if (!ok) throw Error('efficiency: ' + name)
+    console.log('E2E_EFFICIENCY', name, 'ok')
+  }
+  const ids = 'window.__e2eTabIds()'
+  const panes = 'window.__e2eSplitState().panes'
+  const active = "document.querySelector('.tab-view:not([style*=none])')?.dataset.tabId"
+  const click = (s: string) => js('document.querySelector(' + JSON.stringify(s) + ').click()')
+  await key('R')
+  check('history', await until("!!document.querySelector('[data-dialog=history]')"))
+  await click('[data-dialog=history] .utility-row:last-child input')
+  await pressKey(win, 'Escape')
+  await delay(200)
+  await js('window.__e2eStart(1)')
+  check('new-tab', await until('window.__e2e.done && window.__e2e.created === 1'))
+  const [, second] = await js<string[]>(ids)
+  backend.write(second, 'echo TOKEN=privateValue\rfalse\r')
+  await delay(450)
+  await key('R')
+  check('failed-status', await until("document.querySelector('.history-list')?.textContent.includes('退出 1')"))
+  check('excluded', await js<boolean>("!document.querySelector('.history-list').textContent.includes('privateValue')"))
+  check('memory-only', await js<boolean>("!localStorage.getItem('term-manager.recent.v1')"))
+  await js("[...document.querySelectorAll('.utility-card button')].find(b => b.textContent === '新增模板').click()")
+  check('template', await until("!!document.querySelector('[name=cmd]')"))
+  await js("document.querySelector('[name=cmd]').value='echo {{path}} > $HOME/should-not-run';document.querySelector('[name=group]').value='demo';document.querySelector('[name=cmd]').form.requestSubmit()")
+  check('group', await until("document.querySelector('select[aria-label=收藏分组]')?.textContent.includes('demo')"))
+  await js("[...document.querySelectorAll('.history-list code')].find(b => b.textContent.includes('{{path}}')).click()")
+  check('parameters', await until("!!document.querySelector('.template-values input')"))
+  await js("document.querySelector('.template-values input').value='one two';document.querySelector('.template-values').requestSubmit()")
+  check('quote', await until("window.__e2ePaneHas(1, \"echo 'one two'\")"))
+  await delay(200)
+  check('no-enter', execFileSync('test', ['!', '-e', join(app.getPath('home'), 'should-not-run')]).length === 0)
+  backend.write(second, '\x03')
+  await js('window.__e2eSettings(true)')
+  check('shortcut-settings', await until("!!document.querySelector('[data-key=nav-shortcuts]')"))
+  await click('[data-key=nav-shortcuts]')
+  check('native-default', await until("document.querySelector('[data-numbered]')?.checked === false"))
+  await click('[data-numbered]')
+  check('enable-numbers', await until("document.querySelector('[data-numbered]')?.checked === true"))
+  await js('window.__e2eSettings(false)')
+  await pressKey(win, '1', ['ctrl'])
+  check('number', await until(active + ' === ' + ids + '[0]'))
+  await pressKey(win, 'Y', ['ctrl', 'alt'])
+  check('previous', await until(active + ' === ' + ids + '[1]'))
+  await key('A')
+  check('picker', await until("document.querySelectorAll('[data-dialog=tabs] code').length === 2"))
+  await pressKey(win, 'Escape')
+  await key('D')
+  check('split', await until(panes + '.length === 2 && ' + panes + '.some(p => p.active && p.left > 0)'))
+  const from = await js<string>(panes + '.find(p => p.active).id')
+  await chord('N')
+  check('naming', await until("!!document.querySelector('input[name=caption]')"))
+  await typeChars(win, 'logs')
+  await pressKey(win, 'Enter')
+  check('caption', await until("document.querySelector('.pane-caption')?.textContent === 'logs'"))
+  const width = await js<number>(panes + '.find(p => p.active).cols')
+  await pressKey(win, 'ArrowLeft', ['alt', 'shift'])
+  check('resize', await until(panes + '.find(p => p.active).cols < ' + width))
+  backend.write(from, 'cd /tmp; echo $$ > "$HOME/pid"; echo SAVED_$((5+8))\r')
+  check('shell', await until("window.__e2ePaneHas(2, 'SAVED_13')"))
+  await chord('D')
+  check('break', await until(ids + '.length === 3 && ' + active + ' === ' + ids + '[2]'))
+  check('replay', await until("window.__e2ePaneHas(2, 'SAVED_13')"))
+  await chord('M')
+  check('join', await until(ids + '.length === 2 && ' + panes + '.length === 2 && ' + panes + '.some(p => p.active)'))
+  const joined = await js<string>(panes + '.find(p => p.active).id')
+  check('cwd', (await backend.paneIndex()).some((p) => p.id === joined && p.cwd === '/tmp'))
+  backend.write(joined, 'test $$ = "$(cat "$HOME/pid")" && echo KEPT_$((6*7))\r')
+  check('process', await until("window.__e2ePaneHas(2, 'KEPT_42')"))
+  check('name-preserved', await until("document.querySelector('.pane-caption')?.textContent === 'logs'"))
+  await key('T')
+  check('before-close', await until(ids + '.length === 3'))
+  await delay(350)
+  await key('W')
+  check('closed', await until(ids + '.length === 2'))
+  await key('A')
+  check('closed-list', await until("!!document.querySelector('.closed-tabs button')"))
+  await click('.closed-tabs button')
+  check('reopened', await until(ids + '.length === 3'))
+  await pressKey(win, '1', ['ctrl'])
+  check('drag-target', await until(active + ' === ' + ids + '[0]'))
+  await js(`(() => {
+    const dataTransfer = new DataTransfer()
+    const source = document.querySelectorAll('.tab')[2]
+    const target = document.querySelector('.tab-view:not([style*=none]) .pane-box')
+    for (const [element, type] of [[source, 'dragstart'], [target, 'dragover'], [target, 'drop'], [source, 'dragend']]) {
+      element.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }))
+    }
+  })()`)
+  check('drag-join', await until(ids + '.length === 2 && ' + panes + '.length === 2'))
+  console.log('E2E_EFFICIENCY_RESULT ok')
+  if (ctx.argvHas('--e2e-quit')) {
+    await backend.dispose()
+    app.exit(0)
+  }
+}
+
+export async function runRecovery(win: BrowserWindow, ctx: InteractionTest) {
+  const { backend, settingsStore, waitUntil, pressKey, delay } = ctx
+  const js = <T,>(expr: string): Promise<T> => win.webContents.executeJavaScript(expr, true)
+  const key = (k: string) => pressKey(win, k, ['ctrl', 'shift'])
+  const until = (expr: string) => waitUntil(() => js<boolean>(expr), 6000, 50)
+  const click = (s: string) => js('document.querySelector(' + JSON.stringify(s) + ').click()')
+  function check(name: string, ok: boolean) {
+    if (!ok) throw Error('recovery: ' + name)
+    console.log('E2E_RECOVERY', name, 'ok')
+  }
+  const config = async () => {
+    await js('window.__e2eSettings(true)')
+    check('settings', await until("!!document.querySelector('[data-key=nav-terminal]')"))
+    await click('[data-key=nav-terminal]')
+    check('controls', await until("!!document.querySelector('[data-setting=autoWorkspace]')"))
+  }
+  const recent = "localStorage.getItem('term-manager.recent.v1')"
+  const saved = "localStorage.getItem('term-manager.autosave.v1')"
+  check('defaults', !settingsStore.get().historyDays && !settingsStore.get().autoWorkspace)
+  settingsStore.set({ scrollbackLines: 50000, scrollbackBudget: 20000, commandHistory: true, historyDays: 1 })
+  await config()
+  await click('[data-setting=autoWorkspace]')
+  check('enabled', await waitUntil(() => settingsStore.get().autoWorkspace, 2000, 50))
+  await js('window.__e2eSettings(false)')
+  await js('window.__e2eStart(1)')
+  check('new-shell', await until('window.__e2e.done && window.__e2e.created === 1'))
+  check('budget', await until('window.__e2eBudgets().length === 2 && window.__e2eBudgets().every(n => n===10000)'))
+  const [, second] = await js<string[]>('window.__e2eTabIds()')
+  backend.write(second, 'echo KEEP_THIS\r')
+  check('recorded', await until(recent + "?.includes('KEEP_THIS')"))
+  check('snapshot', await until('JSON.parse(' + saved + ')?.[0]?.tabs.length === 2'))
+  await key('O')
+  check('listed', await until("!!document.querySelector('.snapshots button')"))
+  await click('.snapshots button')
+  const file = join(app.getPath('home'), 'layout.json')
+  const original = dialog.showSaveDialog
+  try {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file })
+    await click('[data-export]')
+    check('export', await until("document.querySelector('.utility-card')?.textContent.includes('已导出布局')"))
+  } finally { dialog.showSaveDialog = original }
+  const data = JSON.parse(readFileSync(file, 'utf8'))
+  check('no-history', data.version === 1 && !data.workspace.command && !JSON.stringify(data).includes('KEEP_THIS'))
+  const upload = () => js("(() => {const f = document.querySelector('.utility-card input[type=file]');const dt=new DataTransfer();" +
+    "dt.items.add(new File([" + JSON.stringify(JSON.stringify(data)) + "],'test.json'));f.files=dt.files;" +
+    "f.dispatchEvent(new Event('change',{bubbles:true}))})()")
+  const profile = data.workspace.tabs[0].tab.profileId
+  data.workspace.tabs[0].tab.profileId = 'unknown'
+  await upload()
+  check('reject-profile', await until("!!document.querySelector('.utility-card [role=alert]')"))
+  data.workspace.tabs[0].tab.profileId = profile
+  data.workspace.command = 'echo SHOULD_NOT_RUN'
+  await upload()
+  check('import', await until("document.querySelector('.utility-card')?.textContent.includes('已导入本地')"))
+  check('strip-command', await js<boolean>("!document.querySelector('.utility-card input[type=checkbox]') && !localStorage.getItem('term-manager.workspaces.v1').includes('SHOULD_NOT_RUN')"))
+  await click('[data-restore]')
+  check('append', await until("!document.querySelector('.utility-card') && window.__e2eTabIds().length === 4"))
+  await delay(150)
+  check('resize-budget', await until('window.__e2eBudgets().every(n => n===5000)'))
+  await config()
+  await click('[data-setting=autoWorkspace]')
+  check('erase-snapshot', await until('!' + saved))
+  await click('[data-setting=commandHistory]')
+  check('erase-recent', await until('!' + recent))
+  console.log('E2E_RECOVERY_RESULT ok')
   if (ctx.argvHas('--e2e-quit')) {
     await backend.dispose()
     app.exit(0)

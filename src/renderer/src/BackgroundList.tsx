@@ -17,14 +17,14 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
   onCloseRef.current = onClose
 
   const reload = () => {
-    void api.listBackground().then(setRows)
+    void api.listBackground(true).then(setRows)
   }
 
   useEffect(() => {
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const refresh = async () => {
-      const data = await api.listBackground().catch(() => null)
+      const data = await api.listBackground(true).catch(() => null)
       if (stopped) return
       if (data) setRows(data)
       timer = setTimeout(refresh, 2500)
@@ -109,6 +109,10 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
                   <div className="bg-title">{row.title} <span className="task-status"
                     data-failed={taskLabel(row.tasks).includes('✗') || undefined}>{taskLabel(row.tasks)}</span></div>
                   <div className="bg-command">{row.command}</div>
+                  {row.resources && <div className="bg-cwd bg-resources" title="该标签所有进程的累计 RSS 与各进程生命周期平均 CPU 之和">
+                    已运行 {Math.floor(row.resources.seconds / 3600)} 时 {Math.floor(row.resources.seconds / 60) % 60} 分 {row.resources.seconds % 60} 秒
+                    · RSS {(row.resources.kib / 1024).toFixed(1)} MiB · CPU {row.resources.percent.toFixed(1)}%
+                  </div>}
                   {row.cwd && <div className="bg-cwd">{row.cwd}</div>}
                 </div>
                 <div className="bg-actions">

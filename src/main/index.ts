@@ -1,9 +1,10 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, screen, shell } from 'electron'
 import { execFile } from 'child_process'
+import { OutputQueue } from './outputQueue'
 import { EventEmitter } from 'events'
 import { prepareTests, filesProbe } from './testRunner'
 import { constants, statSync } from 'fs'
-import { access, readFile, realpath, stat } from 'fs/promises'
+import { access, readFile, realpath, stat, writeFile } from 'fs/promises'
 import { extname, isAbsolute, join, resolve, sep } from 'path'
 import { ProfileRegistry, type Profile } from './profiles'
 import { SettingsStore, listMonospaceFonts } from './settings'
@@ -37,16 +38,18 @@ const fsDeps: PluginFsDeps = {
 // hub：主进程内分发终端事件（基准测试监听），同时转发给渲染进程
 const hub = new EventEmitter()
 hub.setMaxListeners(200)
+const output = new OutputQueue((channel, ...args) => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
+})
 const backend = new TmuxBackend(
   (channel, ...args) => {
     hub.emit(channel, ...args)
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(channel, ...args)
-    }
+    output.forward(channel, ...args)
   },
   // 回滚行数单一来源：tmux history-limit 下发与回放抓取行数都读它
   () => settingsStore.get().scrollbackLines,
-  () => settingsStore.get()
+  () => settingsStore.get(),
+  (profile) => plugins.getProfile(profile.id) === profile
 )
 // 后台里的进程自己退出：从存档拿掉。退出流程中的 kill 会自己落盘，这里不抢
 hub.on('background:closed', () => {
@@ -354,6 +357,8 @@ let inputEventsAtMain = 0
 let lastSync: SessionUiSync | null = null
 // 附着恢复的标签（backend.start 的返回值），渲染层启动时经 session:restore 拉取
 let restoredTabs: TermInfo[] | null = null
+// 正常退出先将保留项转入 background 并清空 tabs。仍登记在前台的窗口来自中断的会话。
+let interruptedTabs: SessionTab[] = []
 // 后端就绪 promise：session:restore 必须等它（渲染层 load 与后端附着并行，
 // 抢跑会拿到 null 误走裸启动）
 let backendStarted: Promise<TermInfo[]> | null = null
@@ -502,9 +507,20 @@ function resolveProfile(id: string): Profile | undefined {
 }
 
 // 只检查当前窗格的本地目录。避免继承启动应用时外层仓库的定位变量。
+const gitCache = new Map<string, { expires: number; pending: ReturnType<typeof gitProject> }>()
+
 async function projectInfo(id: string, git: boolean) {
   const cwd = await backend.paneCwdOf(id) ?? ''
   if (!git || !cwd || !isAbsolute(cwd)) return { cwd }
+  const cached = gitCache.get(cwd)
+  if (cached && Date.now() < cached.expires) return cached.pending
+  if (gitCache.size >= 128) gitCache.delete(gitCache.keys().next().value!)
+  const pending = gitProject(cwd)
+  gitCache.set(cwd, { expires: Date.now() + 2000, pending })
+  return pending
+}
+
+async function gitProject(cwd: string) {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' }
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR']) delete env[key]
   const read = (...args: string[]) => new Promise<string>((resolve) => {
@@ -598,17 +614,33 @@ function registerIpc(): void {
   // 管理 UI：插件根目录路径（纯查询，无副作用——设置页只展示不打开）
   ipcMain.handle('plugins:dir-path', () => plugins.rootDir())
 
+  ipcMain.on('term:visible', (_e, ids) => {
+    if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) output.setVisible(ids)
+  })
   ipcMain.handle('pane:index', (_e, compact) => backend.paneIndex(compact === true))
+  ipcMain.handle('pane:can-insert', (_e, id) => typeof id === 'string' && backend.canInsert(id))
   ipcMain.handle('pane:project', (_e, id, git) => projectInfo(id, git === true))
+  ipcMain.handle('pane:transfer', (_e, from, to) => backend.transferPane(from, to))
   ipcMain.handle('pane:swap', (_e, from, to) => backend.swapPanes(from, to))
   ipcMain.handle('pane:arrange', (_e, id, layout) => backend.arrangePanes(id, layout))
-  ipcMain.handle('workspace:check', async (_e, profiles: string[], directories: string[]) => {
+  ipcMain.handle('workspace:export', async (_e, json: string) => {
+    if (typeof json !== 'string' || Buffer.byteLength(json) > 2 * 1024 * 1024) throw Error('工作区超过 2 MiB')
+    const { filePath, canceled } = await dialog.showSaveDialog({
+      defaultPath: 'workspace.json', filters: [{ name: '工作区', extensions: ['json'] }]
+    })
+    if (canceled || !filePath) return false
+    if (extname(filePath).toLowerCase() !== '.json') throw Error('请选择 JSON 文件')
+    await writeFile(filePath, json, { mode: 0o600 })
+    return true
+  })
+  ipcMain.handle('workspace:check', async (_e, profiles: string[], directories: string[], localOnly: boolean) => {
     if (!Array.isArray(profiles) || profiles.length > 100 || profiles.some((id) => typeof id !== 'string') ||
         !Array.isArray(directories) || directories.length > 6400) throw Error('工作区模板无效')
     registry.refresh()
     const unavailable = profiles.filter((id) => {
       const profile = resolveProfile(id)
-      return !profile || profile.available === false
+      return !profile || profile.available === false || (localOnly &&
+        (!['bash', 'zsh', 'fish', 'pwsh'].includes(id) || profile.command?.split('/').at(-1) !== id || !!profile.args?.length))
     })
     const paths = await Promise.all(directories.map((dir) => requiredDir(dir).catch(() => null)))
     return { unavailable, paths }
@@ -642,6 +674,7 @@ function registerIpc(): void {
       session: process.env.XDG_SESSION_TYPE ?? 'unknown',
       scaleFactors: screen.getAllDisplays().map((d) => d.scaleFactor),
       gpuRequested: settingsStore.get().gpuRendering, scrollback: settingsStore.get().scrollbackLines,
+      scrollbackBudget: settingsStore.get().scrollbackBudget, dataChunks: output.received, dataMessages: output.sent,
       panes: panes.length, parkedPanes: panes.filter((p) => p.parked).length
     }, null, 2)
   })
@@ -707,10 +740,13 @@ function registerIpc(): void {
     restoredTabs = null
     const saved = sessionStore.get()
     const promptRestore = !!saved?.promptRestore && backend.backgroundCount() > 0
-    if (tabs.length === 0 && !promptRestore) return null
+    const interrupted = interruptedTabs.length > 0
+    if (tabs.length === 0 && !promptRestore && !interrupted) return null
     const ids = new Set(tabs.map((t) => t.id))
+    const missing = interruptedTabs.filter((t) => !ids.has(t.id)).map((t) => t.title)
+    interruptedTabs = []
     return {
-      tabs,
+      interrupted, missing, tabs,
       groups: (saved?.groups ?? []).filter((g) => tabs.some((t) => t.groupId === g.id)),
       activeId: saved && ids.has(saved.activeId) ? saved.activeId : (tabs[0]?.id ?? ''),
       renamed: (saved?.tabs ?? []).filter((t) => t.renamed && ids.has(t.id)).map((t) => t.id),
@@ -732,10 +768,11 @@ function registerIpc(): void {
       dialog.showErrorBox('无法移到后台', '无法保存会话，请检查配置目录的写入权限和磁盘空间。')
       return false
     }
+    output.flush()
     return backend.park(id, parkPatch(id))
   })
 
-  ipcMain.handle('session:background', () => backend.listBackground())
+  ipcMain.handle('session:background', (_e, resources) => backend.listBackground(resources === true))
 
   ipcMain.handle('session:unpark', async (_e, id: unknown) => {
     if (typeof id !== 'string') return null
@@ -833,6 +870,7 @@ function registerIpc(): void {
     backend.resize(id, cols, rows)
   )
   ipcMain.on('term:kill', (_e, id: string) => {
+    output.flush()
     backend.kill(id)
     persistSession() // 窗口集合变化即时落盘，崩溃后恢复面最小
   })
@@ -931,6 +969,7 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
     registerTmplugProtocol()
 
     const attach = !isolatedRun || testRun?.attach ? sessionStore.attachCandidate() ?? undefined : undefined
+    interruptedTabs = attach?.tabs ?? []
     try {
       if (testRun?.smoke) {
         await backend.start()

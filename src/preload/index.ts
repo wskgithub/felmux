@@ -43,12 +43,15 @@ const api = {
   ): Promise<FsCallShape> =>
     ipcRenderer.invoke('plugins:fs-call', pluginId, op, args),
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
+  visiblePanes: (ids: string[]) => ipcRenderer.send('term:visible', ids),
   paneIndex: (compact?: boolean): Promise<PaneSummary[]> => ipcRenderer.invoke('pane:index', compact),
   projectInfo: (id: string, git: boolean) => ipcRenderer.invoke('pane:project', id, git),
+  transferPane: (from: string, to?: string) => ipcRenderer.invoke('pane:transfer', from, to),
   swapPanes: (from: string, to: string) => ipcRenderer.invoke('pane:swap', from, to),
   arrangePanes: (id: string, layout: string) => ipcRenderer.invoke('pane:arrange', id, layout),
-  checkWorkspace: (profiles: string[], directories: string[]) =>
-    ipcRenderer.invoke('workspace:check', profiles, directories),
+  exportWorkspace: (json: string) => ipcRenderer.invoke('workspace:export', json),
+  checkWorkspace: (profiles: string[], directories: string[], localOnly?: boolean) =>
+    ipcRenderer.invoke('workspace:check', profiles, directories, localOnly),
   backgroundRows: (id: string): Promise<string[]> => ipcRenderer.invoke('background:rows', id),
   taskComplete: (code: number, seconds: number) => ipcRenderer.send('task:complete', code, seconds),
   onTask: (cb: (id: string, status: CommandStatus, completed: boolean) => void) => {
@@ -88,6 +91,7 @@ const api = {
   syncSession: (payload: SessionUiSync): void => ipcRenderer.send('session:sync', payload),
   quitAll: (): void => ipcRenderer.send('session:quit-all'),
   paneBusy: (id: string): Promise<boolean> => ipcRenderer.invoke('session:pane-busy', id),
+  canInsert: (id: string): Promise<boolean> => ipcRenderer.invoke('pane:can-insert', id),
   retryConnection: () => ipcRenderer.send('session:retry'),
   onConnection: (cb: (state: string) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, state: string) => cb(state)
@@ -101,7 +105,7 @@ const api = {
   },
   tabBusy: (id: string): Promise<boolean> => ipcRenderer.invoke('session:tab-busy', id),
   parkTab: (id: string): Promise<boolean> => ipcRenderer.invoke('session:park', id),
-  listBackground: (): Promise<BackgroundTerm[]> => ipcRenderer.invoke('session:background'),
+  listBackground: (resources?: boolean): Promise<BackgroundTerm[]> => ipcRenderer.invoke('session:background', resources),
   unpark: (id: string): Promise<UnparkedTab | null> => ipcRenderer.invoke('session:unpark', id),
   unparkAll: (): Promise<UnparkedTab[]> => ipcRenderer.invoke('session:unpark-all'),
   killBackground: (id: string): Promise<void> => ipcRenderer.invoke('session:kill-background', id),

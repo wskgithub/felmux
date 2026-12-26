@@ -1,3 +1,5 @@
+import { resourceSnapshot } from './resources'
+import { interactiveProfile } from './shellMarkers'
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { randomInt, randomUUID } from 'crypto'
 import { existsSync, readFileSync, statSync } from 'fs'
@@ -196,6 +198,8 @@ export class TmuxBackend {
   private modeTail = new Map<string, string>()
   private modes = new Map<string, number>()
   private tasks = new Map<string, CommandStatus>()
+  // 未使用 OSC 133 的 Readline 在提示符开启括号粘贴，交出前台时关闭。
+  private editors = new Set<string>()
   // 附着和窗格对账完成前，新建标签必须等待。
   private starting: Promise<TermInfo[]> | null = null
 
@@ -204,7 +208,8 @@ export class TmuxBackend {
     /** 当前生效的回滚行数（settings.scrollbackLines）：takeReplay 抓取行数与
         history-limit 下发的单一来源，由 index.ts 注入 settingsStore getter */
     private getScrollback: () => number,
-    private shellSettings: () => { shellIntegration: boolean; commandHistory: boolean }
+    private shellSettings: () => { shellIntegration: boolean; commandHistory: boolean },
+    private isPluginProfile: (profile: Profile) => boolean
   ) {}
 
   /**
@@ -830,6 +835,7 @@ export class TmuxBackend {
       }
       if (!m[1]) mask = 0
       else for (const mode of m[1].split(';')) {
+        if (mode === '2004' && m[2] === 'h' && !(mask & 4)) this.editors.add(id)
         const bit = mode === '2004' ? 1 : mode === '1004' ? 2 : ['47', '1047', '1049'].includes(mode) ? 4 : 0
         mask = m[2] === 'h' ? mask | bit : mask & ~bit
       }
@@ -957,12 +963,17 @@ export class TmuxBackend {
       shQuote 保住 shell 层词边界、join 成一条命令串，再整段经 tmuxToken 作为
       【一个】tmux 参数传入（spike 实测 tmux 双引号串原样交给 sh -c） */
   private profileArgs(profile: Profile): { envArgs: string; cmdToken: string } {
-    const cmdline = profile.command
-      ? [shQuote(profile.command), ...(profile.args ?? []).map((a) => shQuote(a))].join(' ')
-      : ''
+    const { shellIntegration, commandHistory } = this.shellSettings()
+    // tmux 3.2a 偶尔只发 %window-close，来不及把短命令最后的 %output 送到控制端。
+    // 仅插件的非交互命令在结束后短暂保留 PTY。实参按位置传递，保留命令退出码。
+    const drain = profile.command && this.isPluginProfile(profile) &&
+      (!IDLE_SHELL_CMDS.has(basename(profile.command)) || profile.args?.includes('-c'))
+    if (shellIntegration || commandHistory) profile = interactiveProfile(profile)
+    const argv = profile.command ? [profile.command, ...(profile.args ?? [])] : []
+    if (drain) argv.unshift('/bin/sh', '-c', '"$@"; rc=$?; /bin/sleep 0.05; exit "$rc"', 'term-manager')
+    const cmdline = argv.map(shQuote).join(' ')
     // 仅为用户明确启用的 Bash 会话提供默认标记，profile.env 与 rc 文件仍可覆盖。
     const markers: Record<string, string> = {}
-    const { shellIntegration, commandHistory } = this.shellSettings()
     if ((shellIntegration || commandHistory) && basename(profile.command || '') === 'bash') {
       if (!process.env.PS0) markers.PS0 = '\\[\\e]133;C\\a\\]'
       if (!process.env.PROMPT_COMMAND) {
@@ -1122,7 +1133,10 @@ export class TmuxBackend {
    * 额外 pane）接管注册；消失的 pane 判定死亡（tmux 3.2a 控制模式无 pane 死亡
    * 通知，几何 diff 是唯一通路）发 term:exit；结果经 term:panes 推给渲染层。
    */
+  private moving = new Set<string>()
+
   private async syncPanes(window: string, replayNew = false): Promise<void> {
+    if (this.moving.has(window)) return
     const tabId = this.windowToTerm.get(window)
     const tab = tabId ? this.tabs.get(tabId) : undefined
     if (!tabId || (!tab?.alive && !this.parked.has(tabId))) return
@@ -1137,7 +1151,7 @@ export class TmuxBackend {
     } catch {
       return // 服务器忙/将死：下次 %layout-change 再试
     }
-    if (this.windowToTerm.get(window) !== tabId) return
+    if (this.moving.has(window) || this.windowToTerm.get(window) !== tabId) return
     const parked = this.parked.has(tabId)
     const seen = new Set<string>()
     const geoms: PaneGeom[] = []
@@ -1308,6 +1322,61 @@ export class TmuxBackend {
     return { rec, tab }
   }
 
+  // tmux 保留 PTY 和历史。新建渲染端 ID，避免首 pane 的 ID 同时指向旧标签。
+  async transferPane(from: string, to?: string) {
+    const { rec, tab } = this.layoutTarget(from)
+    const target = to ? this.layoutTarget(to) : undefined
+    const source = tab.window
+    const single = ![...this.paneRecords.values()].some((p) => p.tabId === rec.tabId && p !== rec)
+    if (target?.tab === tab || (single && !target)) throw Error('请选择不同的目标标签或拆出一个分屏')
+    const windows = target ? [source, target.tab.window] : [source]
+    if (windows.some((w) => this.moving.has(w))) throw Error('正在移动分屏，请稍后重试')
+    windows.forEach((w) => this.moving.add(w))
+    // 合并最后一个 pane 时 %window-close 可能先于命令回执到达。
+    if (single) this.windowToTerm.delete(source)
+    let moved = false
+    try {
+      const reply = await this.send(target
+        ? 'join-pane -d -h -s ' + rec.pane + ' -t ' + target.rec.pane
+        : "break-pane -d -P -F '#{window_id}' -s " + rec.pane)
+      const window = target?.tab.window ?? reply.at(-1)?.trim() ?? ''
+      if (!/^@\d+$/.test(window) || (target && !target.tab.alive)) throw Error('目标窗口已关闭')
+      const id = randomUUID()
+      const dest = target?.rec.tabId ?? id
+      const created = target ? undefined : { ...tab.info, id, pinned: false }
+      const status = this.tasks.get(from)
+      const modes = this.modes.get(from)
+      const tail = this.modeTail.get(from)
+      const editor = this.editors.has(from)
+      clearTimeout(this.inputTimers.get(from))
+      this.flushInput(from)
+      // 解码器和标题残片按 tmux pane 编号索引，移动后继续使用。
+      this.paneRecords.delete(from)
+      this.cleanupPane(from)
+      if (created) this.adopt(created, rec.pane, window)
+      else {
+        this.replayPending.add(id)
+        this.registerPane(id, dest, rec.pane)
+      }
+      if (status) this.tasks.set(id, status)
+      if (tail) this.modeTail.set(id, tail)
+      if (editor) this.editors.add(id)
+      if (modes !== undefined) this.modes.set(id, modes)
+      if (single) this.cleanupTab(rec.tabId)
+      moved = true
+      this.selectPane(id)
+      if (created) windows.push(window)
+      return { id, dest, created, removed: single ? rec.tabId : undefined }
+    } finally {
+      if (single && !moved) this.windowToTerm.set(source, rec.tabId)
+      windows.forEach((w) => this.moving.delete(w))
+      for (const win of windows) {
+        if (this.earlyWindowCloses.delete(win) && this.windowToTerm.has(win)) this.onLine('%window-close ' + win)
+      }
+      await Promise.all(windows.map((w) => this.syncPanes(w)))
+    }
+  }
+
   async swapPanes(from: string, to: string): Promise<void> {
     const { rec, tab } = this.layoutTarget(from)
     const target = this.layoutTarget(to)
@@ -1319,7 +1388,7 @@ export class TmuxBackend {
 
   async arrangePanes(id: string, layout: string): Promise<void> {
     const { tab } = this.layoutTarget(id)
-    if (!['tiled', 'even-horizontal', 'even-vertical'].includes(layout)) throw Error('未知分屏布局')
+    if (!['tiled', 'even-horizontal', 'even-vertical', 'main-vertical', 'main-horizontal'].includes(layout)) throw Error('未知分屏布局')
     await this.send(`select-layout -t ${tab.window} ${layout}`)
     await this.syncPanes(tab.window)
   }
@@ -1464,32 +1533,35 @@ export class TmuxBackend {
   }
 
   /** 列表展示：活动 pane 的命令与工作目录。空闲 shell 但仍有子进程时注明 */
-  async listBackground(): Promise<BackgroundTerm[]> {
+  async listBackground(resources = false): Promise<BackgroundTerm[]> {
+    if (!this.parked.size) return []
     const out: BackgroundTerm[] = []
-    for (const p of this.parked.values()) {
-      let command = '…'
-      let cwd = ''
-      try {
-        const rows = await this.send(
-          `display-message -p -t ${p.window} '#{pane_current_command}\t#{pane_pid}\t#{pane_current_path}'`
-        )
-        const line = rows[rows.length - 1] ?? ''
-        const [cmd = '', pid = '', ...cwdParts] = line.split('\t')
-        const name = cmd.trim()
-        command =
-          IDLE_SHELL_CMDS.has(name) && shellHasLiveChildren(pid.trim())
-            ? `${name}（有后台任务）`
-            : name || '…'
-        cwd = cwdParts.join('\t').trim()
-        if (cwd.includes('\n') || cwd.includes('\r')) cwd = ''
-      } catch {
-        // 窗口将死：列表里留一行，用户仍能结束或等下次刷新消失
+    const [rows, sample] = await Promise.all([
+      this.session ? this.send(
+        "list-panes -s -t " + this.session + " -F '#{window_id} #{pane_active} #{pane_pid} #{pane_current_command}\t#{pane_current_path}'"
+      ).catch(() => []) : [],
+      resources ? resourceSnapshot() : undefined
+    ])
+    const info = new Map<string, { command: string; cwd: string; roots: number[] }>()
+    for (const row of rows) {
+      const match = row.match(/^(@\d+) ([01]) (\d+) ([^\t]*)\t(.*)$/)
+      if (!match) continue
+      const [, window, active, pid, cmd, path] = match
+      const item = info.get(window) ?? { command: '…', cwd: '', roots: [] }
+      item.roots.push(Number(pid))
+      if (active === '1') {
+        item.command = IDLE_SHELL_CMDS.has(cmd) && shellHasLiveChildren(pid) ? cmd + '（有后台任务）' : cmd || '…'
+        item.cwd = path
       }
+      info.set(window, item)
+    }
+    for (const p of this.parked.values()) {
+      const { command, cwd, roots } = info.get(p.window) ?? { command: '…', cwd: '', roots: [] }
       const tasks: CommandStatus[] = []
       for (const [id, task] of this.tasks) {
         if (this.paneRecords.get(id)?.tabId === p.info.id) tasks.push(task)
       }
-      out.push({ id: p.info.id, title: p.info.title || '会话', command, cwd, tasks })
+      out.push({ id: p.info.id, title: p.info.title || '会话', command, cwd, tasks, resources: sample?.(roots) })
     }
     return out
   }
@@ -1531,7 +1603,7 @@ export class TmuxBackend {
       if (!rec || !id) continue
       if (compact && this.parked.has(rec.tabId)) continue
       result.push({ id, tabId: rec.tabId, command, cwd, layout, active: active === '1',
-        parked: this.parked.has(rec.tabId), running: !IDLE_SHELL_CMDS.has(command) })
+        parked: this.parked.has(rec.tabId), running: this.foregroundBusy(id, command) })
     }
     return result
   }
@@ -1556,22 +1628,39 @@ export class TmuxBackend {
     return !rec || this.windowBusy(rec.pane, true)
   }
 
+  private foregroundBusy(id: string, command: string) {
+    const mode = this.modes.get(id) ?? 0
+    return !IDLE_SHELL_CMDS.has(command) || !!this.tasks.get(id)?.started ||
+      !!(mode & 4) || (this.editors.has(id) && !(mode & 1) && !this.tasks.has(id))
+  }
+
+  // 与关闭保护分开。后台作业不占据命令行，但关闭窗口会终止它们。
+  async canInsert(id: string): Promise<boolean> {
+    const rec = this.paneRecords.get(id)
+    if (!rec || !this.tabs.get(rec.tabId)?.alive || this.disconnected) return false
+    const rows = await this.send(`display-message -p -t ${rec.pane} '#{pane_dead} #{pane_in_mode} #{alternate_on} #{pane_current_command}'`).catch(() => [])
+    const command = rows[0]?.match(/^0 0 0 (\S+)$/)?.[1]
+    return !!command && !this.disconnected && rec === this.paneRecords.get(id) &&
+      !this.foregroundBusy(id, command) && (!!((this.modes.get(id) ?? 0) & 1) || this.tasks.has(id))
+  }
+
   private async windowBusy(win: string, single = false): Promise<boolean> {
     let panes: string[]
     try {
       panes = await this.send(
         (single ? 'display-message -p -t ' + win : 'list-panes -t ' + win + ' -F') +
-        " '#{pane_dead} #{pane_current_command} #{pane_pid}'"
+        " '#{pane_dead} #{pane_current_command} #{pane_pid} #{pane_id}'"
       )
     } catch {
       return true
     }
     if (!panes.length) return true
     for (const p of panes) {
-      const m = p.trim().match(/^([01]) (\S+) (\d+)$/)
+      const m = p.trim().match(/^([01]) (\S+) (\d+) (%\d+)$/)
       if (!m) return true
       if (m[1] === '1') continue
-      if (!IDLE_SHELL_CMDS.has(m[2]) || shellHasLiveChildren(m[3])) return true
+      const id = this.paneToTerm.get(m[4])
+      if ((id ? this.foregroundBusy(id, m[2]) : !IDLE_SHELL_CMDS.has(m[2])) || shellHasLiveChildren(m[3])) return true
     }
     return false
   }
@@ -1634,6 +1723,7 @@ export class TmuxBackend {
     this.replayPending.delete(id)
     this.modeTail.delete(id)
     this.tasks.delete(id)
+    this.editors.delete(id)
     this.modes.delete(id)
     this.replayTail.delete(id)
     const t = this.inputTimers.get(id)

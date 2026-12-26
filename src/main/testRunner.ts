@@ -1,4 +1,4 @@
-import { runCliSequence, runProductivity, runResilience, runWorkflow } from './interactionTests'
+import { runCliSequence, runProductivity, runEfficiency, runRecovery, runProtocol, runResilience, runWorkflow } from './interactionTests'
 import { app, BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import { execFile } from 'child_process'
 import type { EventEmitter } from 'events'
@@ -41,7 +41,10 @@ export function prepareTests(ctx: TestContext) {
     cli: (win) => runCliSequence(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     workflow: (win) => runWorkflow(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     resilience: (win) => runResilience(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
+    protocol: (win) => runProtocol(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     productivity: (win) => runProductivity(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
+    recovery: (win) => runRecovery(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
+    efficiency: (win) => runEfficiency(win, { ...ctx, waitUntil, typeChars, pressKey, delay, argvHas }),
     sidebar: runSidebarSequence,
     search: runSearchSequence,
     splits: runSplitsSequence,
@@ -183,6 +186,19 @@ export function prepareTests(ctx: TestContext) {
     await snap('03-all-tabs')
     console.log(`E2E_TABS_DONE created=${st.created} errors=${st.errors.length} backendEvents=${backendEvents}`)
 
+    const stress = argvHas('--stress-output')
+    const diagnostics = async () => JSON.parse(await win.webContents.executeJavaScript('window.api.diagnostics()'))
+    const before = stress ? await diagnostics() : null
+    const began = Date.now()
+    if (stress) {
+      const ids = await win.webContents.executeJavaScript('window.__e2eTabIds()') as string[]
+      if (ids.length !== n + 1) throw Error('压力测试标签数不符')
+      // 两个隐藏终端各 10 万行，输出期间向最后一个终端注入真实按键。
+      for (const id of ids.slice(0, 2)) {
+        backend.write(id, "for i in {1..100}; do seq -f 'LOAD_ROW_%06g____________________________________' 1 1000; sleep 0.025; done; printf 'LOAD_DONE_%d\\n' 100000\r")
+      }
+    }
+
     // 真实键盘注入（外部 xdotool 盯 E2E_XDO_MARKER 行动作），验证 GUI 输入链路
     const xdoMarker = `XDO_${randomUUID().slice(0, 8)}`
     let seen = false
@@ -215,6 +231,16 @@ export function prepareTests(ctx: TestContext) {
     }
     hub.off('term:data', tap)
     await snap('04-after-typing')
+
+    if (stress) {
+      const finished = await waitUntil(() => win.webContents.executeJavaScript(
+        "[0,1].every(i => window.__e2ePaneHas(i,'LOAD_DONE_100000'))"), 60000, 100)
+      const after = await diagnostics()
+      const chunks = after.dataChunks - before.dataChunks
+      const messages = after.dataMessages - before.dataMessages
+      console.log('E2E_STRESS', JSON.stringify({ tabs: n + 1, lines: 200000, chunks, messages, ms: Date.now() - began, finished }))
+      if (!finished || messages >= chunks || guiMethod !== 'xtest') throw Error('压力测试未完成或 X11 输入未到达')
+    }
 
     // 设置页截图（--e2e-settings）：打开 → 外观/终端两页截图 → 关闭
     if (argvHas('--e2e-settings')) {
@@ -2906,6 +2932,29 @@ export function prepareTests(ctx: TestContext) {
     await pressKey(win, 'Escape')
     await delay(200)
 
+    // 快速退出窗口可能先于控制模式的输出帧消失。另批量检查每个窗口退出前的真实数据。
+    const instant = ctx.plugins.getProfile('e2e-tools:hello')
+    if (!instant) throw Error('missing fixture profile')
+    const received = new Set<string>()
+    const exited = new Set<string>()
+    const observe = (id: string, data: string) => {
+      if (!exited.has(id) && data.includes('PLUGIN_READY')) received.add(id)
+    }
+    const close = (id: string) => { exited.add(id) }
+    hub.on('term:data', observe)
+    hub.on('term:exit', close)
+    const probes: string[] = []
+    try {
+      for (let n = 0; n < 140; n++) {
+        probes.push((await backend.create(instant)).id)
+        await delay(11)
+      }
+      await waitUntil(() => probes.every((id) => exited.has(id)), 5000, 50)
+    } finally {
+      hub.off('term:data', observe)
+      hub.off('term:exit', close)
+    }
+    check('instant-output', probes.every((id) => received.has(id) && exited.has(id)), received.size + '/' + probes.length)
     const allOk = !results.some((r) => r.startsWith('FAIL:'))
     console.log('E2E_PLUG_RESULT ' + JSON.stringify({ ok: allOk, results }))
     if (argvHas('--e2e-quit')) {
@@ -4157,6 +4206,7 @@ export function prepareTests(ctx: TestContext) {
       app.exit(1)
       return
     }
+    check('interruption-notice', await json<boolean>("!!document.querySelector('[data-recovery]')"), 'recovery center')
     check('pin-restored', st.pinned === 1, `pinned=${st.pinned}`)
     check(
       'group-restored',
@@ -4537,10 +4587,11 @@ export function prepareTests(ctx: TestContext) {
       await delay(200)
       await js(`document.querySelector('[data-key="background-terms"]')?.click()`)
       check('menu-opens-list', await waitUntil(async () => (await dialog()) === 'background', 5000))
+      check('background-loaded', await waitBg(1))
       const rows = await json<Array<{ command: string; cwd: string }>>('window.__e2eBgRows()')
       check(
         'list-shows-sleep',
-        rows.length === 1 && rows[0]!.command === 'sleep' && rows[0]!.cwd.length > 0,
+        rows.length === 1 && rows[0]!.command === 'sleep' && rows[0]!.cwd.startsWith('/'),
         JSON.stringify(rows)
       )
       await js('window.__e2eBgClick(0, "restore")')

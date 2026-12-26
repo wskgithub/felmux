@@ -12,6 +12,7 @@ interface Pane {
   prompt?: IMarker
   promptCwd?: string
   command?: ReturnType<typeof beginCommand>
+  complete?: (code: string) => void
   marks: IMarker[]
 }
 const panes = new Map<string, Pane>()
@@ -67,6 +68,7 @@ export function attachStatus(id: string, tab: string, t: Terminal, hidden: () =>
       pane.command?.dispose()
       pane.command = beginCommand(id, t, pane.promptCwd)
     } else if (event === 'C') {
+      pane.complete = pane.command?.complete
       void pane.command?.finish()
       pane.command?.dispose()
       pane.command = undefined
@@ -77,6 +79,9 @@ export function attachStatus(id: string, tab: string, t: Terminal, hidden: () =>
       }
       pane.prompt = undefined
       pane.promptCwd = undefined
+    } else if (event === 'D') {
+      pane.complete?.(data.split(';')[1] ?? '')
+      pane.complete = undefined
     }
     return true
   })

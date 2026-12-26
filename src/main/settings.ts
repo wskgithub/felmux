@@ -82,10 +82,17 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
     out.keepSessionOnExit = raw.keepSessionOnExit
   }
   for (const key of ['confirmMultiline', 'shiftEnterCsi', 'taskNotifications', 'shellIntegration',
-    'commandHistory', 'statusBar', 'statusDirectory', 'statusGit', 'statusTask'] as const) {
+    'autoWorkspace', 'graphemes', 'commandHistory', 'statusBar', 'statusDirectory', 'statusGit', 'statusTask'] as const) {
     if (typeof raw[key] === 'boolean') out[key] = raw[key]
   }
+  if ([0, 1, 7, 30].includes(Number(raw.historyDays))) out.historyDays = Number(raw.historyDays)
+  if (typeof raw.historyExclusions === 'string') out.historyExclusions = raw.historyExclusions.slice(0, 512)
   if (raw.shortcuts !== undefined) out.shortcuts = sanitizeKeys(raw.shortcuts)
+  if (raw.profileShortcuts && typeof raw.profileShortcuts === 'object') {
+    out.profileShortcuts = Object.fromEntries(Object.entries(raw.profileShortcuts)
+      .filter(([id, keys]) => id && id.length <= 120 && keys && typeof keys === 'object')
+      .slice(0, 100).map(([id, keys]) => [id, sanitizeKeys(keys)]))
+  }
   if (typeof raw.groupBroadcast === 'boolean') {
     out.groupBroadcast = raw.groupBroadcast
   }
@@ -135,6 +142,7 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
     if (Number.isFinite(n)) out.fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, n))
   }
   // 回滚行数：与 fontSize 同款取整钳制（取值域与依据见 shared 的常量注释）
+  if ([0, 20000, 50000, 100000, 200000].includes(Number(raw.scrollbackBudget))) out.scrollbackBudget = Number(raw.scrollbackBudget)
   if (raw.scrollbackLines !== undefined) {
     const n = Math.round(Number(raw.scrollbackLines))
     if (Number.isFinite(n)) {

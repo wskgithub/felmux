@@ -429,8 +429,12 @@ export interface AppSettings {
   // 避免用户忘记广播开着而误向多台机器输入
   groupBroadcast: boolean
   shortcuts: Record<string, string>
+  profileShortcuts: Record<string, Record<string, string>>
   shellIntegration: boolean
+  graphemes: boolean
   commandHistory: boolean
+  historyDays: number
+  historyExclusions: string
   statusBar: boolean
   statusDirectory: boolean
   statusGit: boolean
@@ -455,6 +459,8 @@ export interface AppSettings {
   // 2) tmux 服务端 history-limit（pane 创建时的真实容量上限，启动/改值时下发全局）
   // 3) 会话回放 capture-pane 行数（TmuxBackend.takeReplay）
   scrollbackLines: number
+  scrollbackBudget: number
+  autoWorkspace: boolean
   // 自定义 AI Agent 条目（设置页增删）：id 由渲染层生成（c- 前缀），与内置
   // 注册表合并后进「启动 AI Agent」子菜单；Nautilus 右键子菜单也会读它
   customAgents: CustomAgent[]
@@ -476,6 +482,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontFamily: '',
   fontSize: 14,
   scrollbackLines: 2000,
+  scrollbackBudget: 0,
+  autoWorkspace: false,
   defaultProfileId: '',
   theme: 'dark',
   darkTheme: 'mocha',
@@ -483,8 +491,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keepSessionOnExit: true,
   groupBroadcast: false,
   shortcuts: {},
+  profileShortcuts: {},
   shellIntegration: false,
+  graphemes: false,
   commandHistory: false,
+  historyDays: 0,
+  historyExclusions: '',
   statusBar: true,
   statusDirectory: true,
   statusGit: true,
@@ -568,6 +580,7 @@ export interface CommandStatus {
 }
 
 export interface BackgroundTerm {
+  resources?: { seconds: number; kib: number; percent: number }
   id: string
   title: string
   command: string
@@ -584,6 +597,8 @@ export interface UnparkedTab {
 
 // 会话恢复数据（session:restore 一次性返回给渲染层）
 export interface RestoredSession {
+  interrupted?: boolean
+  missing?: string[]
   tabs: TermInfo[]
   groups: TabGroup[]
   activeId: string
@@ -641,11 +656,14 @@ export interface Api {
     args: unknown[]
   ): Promise<FsCallShape>
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
+  visiblePanes(ids: string[]): void
   paneIndex(compact?: boolean): Promise<PaneSummary[]>
   projectInfo(id: string, git: boolean): Promise<{ cwd: string; root?: string; branch?: string }>
+  transferPane(from: string, to?: string): Promise<{ id: string; dest: string; created?: TermInfo; removed?: string }>
   swapPanes(from: string, to: string): Promise<void>
-  arrangePanes(id: string, layout: 'tiled' | 'even-horizontal' | 'even-vertical'): Promise<void>
-  checkWorkspace(profiles: string[], directories: string[]): Promise<{ unavailable: string[]; paths: (string | null)[] }>
+  arrangePanes(id: string, layout: 'tiled' | 'even-horizontal' | 'even-vertical' | 'main-vertical' | 'main-horizontal'): Promise<void>
+  exportWorkspace(json: string): Promise<boolean>
+  checkWorkspace(profiles: string[], directories: string[], localOnly?: boolean): Promise<{ unavailable: string[]; paths: (string | null)[] }>
   backgroundRows(id: string): Promise<string[]>
   taskComplete(code: number, seconds: number): void
   onTask(cb: (id: string, status: CommandStatus, completed: boolean) => void): () => void
@@ -674,12 +692,13 @@ export interface Api {
   quitAll(): void
   // 前台标签是否符合移到后台（有程序在跑，或 shell 还有活子进程）
   paneBusy(id: string): Promise<boolean>
+  canInsert(id: string): Promise<boolean>
   onConnection(cb: (state: string) => void): () => void
   retryConnection(): void
   onRepaint(cb: (id: string, text: string) => void): () => void
   tabBusy(id: string): Promise<boolean>
   parkTab(id: string): Promise<boolean>
-  listBackground(): Promise<BackgroundTerm[]>
+  listBackground(resources?: boolean): Promise<BackgroundTerm[]>
   unpark(id: string): Promise<UnparkedTab | null>
   unparkAll(): Promise<UnparkedTab[]>
   killBackground(id: string): Promise<void>

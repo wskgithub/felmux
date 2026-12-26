@@ -21,8 +21,28 @@ export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (key
     edit(undefined)
     warn('')
   }
+  const numbers = actions.filter((a) => /^tab[1-9]$/.test(a))
+  const numbered = numbers.every((a) => combo(keys, a) === 'Ctrl+' + a.slice(3))
+  const toggleNumbers = () => {
+    const next = { ...keys }
+    for (const a of numbers) {
+      const key = 'Ctrl+' + a.slice(3)
+      if (!numbered && (combo(keys, a) && combo(keys, a) !== key ||
+        actions.some((b) => a !== b && combo(keys, b) === key))) {
+        return warn('数字切换与已有快捷键冲突，请先调整「' + bindings[a][0] + '」或 ' + key)
+      }
+      if (numbered) delete next[a]
+      else next[a] = key
+    }
+    warn('')
+    update(next)
+  }
   return <div className="shortcut-editor">
     <p>点击快捷键后按下新组合。Esc 取消录入，禁用后按键交给终端处理。</p>
+    <label title="开启后终端将收不到 Ctrl+2 等控制键">
+      <input type="checkbox" data-numbered checked={numbered} onChange={toggleNumbers} />
+      Ctrl+1 至 Ctrl+9 切换标签（默认透传给终端）
+    </label>
     {actions.map((a) => <div key={a}>
       <span>{bindings[a][0]}</span>
       <button className="perm-btn chord" data-record={editing === a || undefined}

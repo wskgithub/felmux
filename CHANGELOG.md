@@ -7,6 +7,10 @@ All notable changes to Term Manager are documented in this file.
 
 ### English
 
+- **0.8.0** Coalesce hidden terminal output, share Git lookups, limit window scrollback and show background resource usage. Add session recovery, periodic workspace snapshots, JSON layout exchange and per-tab retries. Keep the final output of short-lived plugin commands.
+- **0.7.0** Tab search and recent directories, live pane transfers, pane titles and layout controls, filtered history, opt-in retention and favorite templates.
+- **0.6.0** Kitty keyboard negotiation, temporary shortcut passthrough, per-profile bindings, optional Unicode 15 graphemes, Zsh and Fish shell integration and real TUI checks.
+- **0.5.1** Protect running shell builtins, allow history at a prompt with background jobs, reveal active tabs and cache idle Git queries.
 - **0.5.0** adds opt-in command history across terminals, local favorites, project
   filtering and single-pane insertion without a newline. Swap panes by dragging or
   using shortcuts, choose a layout and configure directory, Git and task indicators.
@@ -159,6 +163,10 @@ All notable changes to Term Manager are documented in this file.
 
 ### 中文
 
+- **0.8.0** 合并隐藏终端输出，共享 Git 查询，支持窗口回滚总行数与后台资源查看。新增恢复中心、定时快照、JSON 布局导入导出和失败标签单独重试。修复部分插件短命令丢失末尾输出的问题。
+- **0.7.0** 新增标签搜索和最近关闭目录、分屏拆出合并与布局调整、窗格命名、历史过滤与可选保留期限、分组收藏及命令模板。
+- **0.6.0** 支持 Kitty 键盘协商、临时快捷键透传、按配置编辑快捷键、可选 Unicode 15 组合字符、Zsh 与 Fish 命令标记，增加真实 TUI 回归。
+- **0.5.1** 保护运行中的 Shell 内建命令，区分后台作业和可输入提示符。标签栏自动跟随焦点并支持滚轮，减少空闲 Git 查询。
 - **0.5.0** 新增跨终端命令历史，默认关闭。支持项目筛选和本机收藏，选中时只填入当前窗格，不附加回车。
   支持拖动或快捷键交换分屏、平铺和均分，可分别显示当前目录、Git 分支和任务状态。
   进程轮询省去布局与路径，WebGL 按窗格分配，最多启用六个。

@@ -140,7 +140,10 @@ export function Sidebar(props: Props) {
         (exited.has(t.id) ? ' exited' : '')
       }
       draggable={editingId !== t.id}
-      onDragStart={() => (dragFromRef.current = t.id)}
+      onDragStart={(e) => {
+        dragFromRef.current = t.id
+        e.dataTransfer.setData('application/x-term-manager-tab', t.id)
+      }}
       onDragEnd={() => (dragFromRef.current = null)}
       onDragOver={dragOver}
       onDragLeave={dragLeave}

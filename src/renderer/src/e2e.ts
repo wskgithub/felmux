@@ -43,6 +43,7 @@ export function setupE2E(ctx: E2ECtx): void {
   const state: E2EState = { created: 0, latencies: [], errors: [], done: true, activeId: '' }
   w.__e2e = state
 
+  w.__e2eBudgets = () => [...ctx.terms.current.values()].map((t) => t.options.scrollback)
   w.__e2eTabIds = () => ctx.getTabs().map((t) => t.id)
   w.__e2eCloseTab = (index: number) => {
     const t = ctx.getTabs()[index]
@@ -59,7 +60,7 @@ export function setupE2E(ctx: E2ECtx): void {
     [...document.querySelectorAll('.bg-row')].map((el) => ({
       title: el.querySelector('.bg-title')?.textContent ?? '',
       command: el.querySelector('.bg-command')?.textContent ?? '',
-      cwd: el.querySelector('.bg-cwd')?.textContent ?? ''
+      cwd: el.querySelector('.bg-cwd:not(.bg-resources)')?.textContent ?? ''
     }))
   w.__e2eBgClick = (index: number, action: string) => {
     const row = document.querySelectorAll('.bg-row')[index]
@@ -470,21 +471,22 @@ export function setupE2E(ctx: E2ECtx): void {
     return Promise.resolve(false)
   }
 
-  /** 合成 HTML5 拖拽（组件用 ref 存源、不读 dataTransfer，DragEvent 可直接派发）：
+  /** 合成 HTML5 拖拽（侧栏内与拖到窗格使用同一份 dataTransfer）：
       fromIdx = .side-tab DOM 序；target = 'group'（第 gIdx 个组头，入组）或
       'tab'（第 tIdx 个标签行，重排/出组） */
   w.__e2eSidebarDrag = (fromIdx: number, target: 'tab' | 'group', targetIdx: number) => {
     const rows = document.querySelectorAll<HTMLElement>('.sidebar .side-tab')
     const src = rows[fromIdx]
     if (!src) return false
-    src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true }))
+    const dataTransfer = new DataTransfer()
+    src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }))
     const el =
       target === 'group'
         ? document.querySelectorAll<HTMLElement>('.sidebar .side-group-head')[targetIdx]
         : rows[targetIdx]
     if (!el) return false
-    el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true }))
-    el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }))
+    el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }))
+    el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
     return true
   }
 

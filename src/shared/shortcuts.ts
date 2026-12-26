@@ -1,6 +1,25 @@
 export const bindings = {
   newTab: ['新建标签', 'Ctrl+Shift+T'],
   close: ['关闭分屏或标签', 'Ctrl+Shift+W'],
+  tabs: ['搜索标签', 'Ctrl+Shift+A'],
+  recentTab: ['切回最近标签', 'Ctrl+Alt+Y'],
+  reopen: ['重新打开已关闭目录', 'Ctrl+Alt+Shift+R'],
+  detach: ['拆出为新标签', 'Ctrl+Alt+Shift+D'],
+  merge: ['并入上一个标签', 'Ctrl+Alt+Shift+M'],
+  renamePane: ['命名分屏', 'Ctrl+Alt+Shift+N'],
+  narrower: ['缩小分屏宽度', 'Alt+Shift+ArrowLeft'],
+  wider: ['增大分屏宽度', 'Alt+Shift+ArrowRight'],
+  shorter: ['减小分屏高度', 'Alt+Shift+ArrowUp'],
+  taller: ['增大分屏高度', 'Alt+Shift+ArrowDown'],
+  tab1: ['切到第 1 个标签', ''],
+  tab2: ['切到第 2 个标签', ''],
+  tab3: ['切到第 3 个标签', ''],
+  tab4: ['切到第 4 个标签', ''],
+  tab5: ['切到第 5 个标签', ''],
+  tab6: ['切到第 6 个标签', ''],
+  tab7: ['切到第 7 个标签', ''],
+  tab8: ['切到第 8 个标签', ''],
+  tab9: ['切到第 9 个标签', ''],
   next: ['下一标签', 'Ctrl+Tab'],
   prev: ['上一标签', 'Ctrl+Shift+Tab'],
   splitH: ['左右分屏', 'Ctrl+Shift+D'],
@@ -15,6 +34,7 @@ export const bindings = {
   swapUp: ['与上方分屏交换', 'Ctrl+Alt+Shift+ArrowUp'],
   swapDown: ['与下方分屏交换', 'Ctrl+Alt+Shift+ArrowDown'],
   tile: ['均匀平铺分屏', 'Ctrl+Alt+Shift+T'],
+  passthrough: ['终端快捷键透传', 'Ctrl+Alt+P'],
   copy: ['复制选区', 'Ctrl+Shift+C'],
   paste: ['粘贴剪贴板', 'Ctrl+Shift+V'],
   copyAlt: ['复制选区（备用）', 'Ctrl+Insert'],
@@ -48,7 +68,7 @@ export function sanitizeKeys(raw: unknown): Overrides {
   }
   // 旧配置可能已经占用了新版本引入的默认键。优先保留用户录制的组合。
   for (const a of actions) {
-    if (!(a in keys) && Object.values(keys).includes(bindings[a][1])) keys[a] = ''
+    if (bindings[a][1] && !(a in keys) && Object.values(keys).includes(bindings[a][1])) keys[a] = ''
   }
   const enabled = actions.map((a) => combo(keys, a)).filter(Boolean)
   return new Set(enabled).size === enabled.length ? keys : {}

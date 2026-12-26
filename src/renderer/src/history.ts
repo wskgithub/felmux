@@ -4,6 +4,10 @@ import { api } from './api'
 export interface Entry {
   text: string
   cwd: string
+  time?: number
+  code?: number
+  seconds?: number
+  group?: string
 }
 
 let enabled = false
@@ -16,20 +20,54 @@ export function subscribeHistory(fn: () => void) {
   listeners.add(fn)
   return () => { listeners.delete(fn) }
 }
+const storage = 'term-manager.recent.v1'
+let retention = 0
+let exclusions: string[] = []
+let expiry: ReturnType<typeof setTimeout> | undefined
+function allowed(e: Entry) {
+  return validEntry(e) && !/(?:password|passwd|secret|token|api[_-]?key|authorization|private[_-]?key)\s*['"]?\s*[:=\s]|(?:^|\s)-p\S+|:\/\/[^/\s]+:[^/\s]+@|(?:^|\s)(?:sshpass|mysqladmin)\s/i.test(e.text) &&
+    !exclusions.some((s) => e.text.toLowerCase().includes(s))
+}
+function publish() {
+  clearTimeout(expiry)
+  const now = Date.now()
+  recent = recent.filter((e) => allowed(e) && (!retention || (typeof e.time === 'number' &&
+    e.time <= now && e.time > now - retention)))
+  try {
+    if (retention && recent.length) localStorage.setItem(storage, JSON.stringify(recent))
+    else localStorage.removeItem(storage)
+  } catch { /* 存储不可用时仍可使用内存记录 */ }
+  if (retention && recent.length) {
+    const next = Math.min(...recent.map((e) => e.time!)) + retention
+    expiry = setTimeout(publish, Math.min(86_400_000, Math.max(1, next - now)))
+  }
+  listeners.forEach((fn) => fn())
+}
 export function clearHistory() {
   cleared++
   recent = []
-  listeners.forEach((fn) => fn())
+  publish()
 }
-export function enableHistory(value: boolean) {
-  if (enabled === value) return
-  generation++
+export function enableHistory(value: boolean, days: number, skip: string) {
+  exclusions = skip.toLowerCase().split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+  retention = value ? days * 86_400_000 : 0
+  if (value !== enabled) generation++
+  if (!enabled && value && retention) {
+    try {
+      const rows = JSON.parse(localStorage.getItem(storage) ?? '[]')
+      if (Array.isArray(rows)) recent = rows.slice(0, 500)
+    } catch { /* 损坏的存储不作为可填入内容 */ }
+  }
   enabled = value
   if (!value) clearHistory()
+  else publish()
 }
 
 export function validEntry(entry: Entry) {
-  return typeof entry?.cwd === 'string' && entry.cwd.length <= 4096 &&
+  return (entry?.group === undefined || typeof entry.group === 'string') &&
+    (entry?.time === undefined || Number.isFinite(entry.time)) &&
+    (entry?.code === undefined || Number.isInteger(entry.code)) &&
+    (entry?.seconds === undefined || Number.isFinite(entry.seconds)) && typeof entry?.cwd === 'string' && entry.cwd.length <= 4096 &&
     typeof entry.text === 'string' && entry.text.length <= 4096 && /^\S/u.test(entry.text) &&
     !/[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(entry.text)
 }
@@ -43,9 +81,16 @@ export function beginCommand(id: string, t: Terminal, promptCwd?: string) {
   const column = t.buffer.active.cursorX
   const width = t.cols
   const epoch = generation
+  let entry: Entry | undefined
   const directory = promptCwd ?? api.termCwd(id).catch(() => undefined)
   return {
     dispose: () => marker.dispose(),
+    complete: (code: string) => {
+      if (!entry || !entry.time || !/^\d{1,5}$/.test(code)) return
+      entry.seconds = Math.floor((Date.now() - entry.time) / 1000)
+      entry.code = Number(code)
+      if (recent.includes(entry)) publish()
+    },
     finish: async () => {
       if (!enabled || epoch !== generation || marker.isDisposed || width !== t.cols) return
       const before = cleared
@@ -66,10 +111,12 @@ export function beginCommand(id: string, t: Terminal, promptCwd?: string) {
         text += line.translateToString(!wrapped, i === start ? column : 0)
         if (text.length > 4096) return
       }
-      const entry = { text, cwd: await directory ?? '' }
+      entry = { text, time: Date.now(), cwd: '' }
+      const cwd = await directory ?? ''
+      entry.cwd = cwd
       if (!enabled || epoch !== generation || before !== cleared || !validEntry(entry)) return
-      recent = [entry, ...recent.filter((e) => e.text !== text || e.cwd !== entry.cwd)].slice(0, 500)
-      listeners.forEach((fn) => fn())
+      recent = [entry, ...recent.filter((e) => e.text !== text || e.cwd !== cwd)].slice(0, 500)
+      publish()
     }
   }
 }

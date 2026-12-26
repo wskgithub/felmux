@@ -1,6 +1,6 @@
 import { useShortcutHints } from './useShortcuts'
 import { TaskStatus } from './TaskStatus'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { BroadcastIcon, ChevronIcon, ContextMenu, FolderIcon, PinIcon, SidebarIcon } from './ContextMenu'
 import { NewTabMenu } from './NewTabMenu'
 import { buildGroupMenuItems, buildTabMenuItems } from './menus'
@@ -8,6 +8,7 @@ import { buildSegs } from './segs'
 import { type Profile, type TabGroup, type TermInfo } from './api'
 
 interface Props {
+  directories: Record<string, string>
   tabs: TermInfo[]
   activeId: string
   profiles: Profile[]
@@ -53,6 +54,16 @@ interface Props {
 }
 
 export function TabBar(props: Props) {
+  const strip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const reveal = () => el.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [props.activeId, props.tabs.length])
   const { title: shortcutTitle } = useShortcutHints()
   const {
     tabs,
@@ -111,6 +122,8 @@ export function TabBar(props: Props) {
   }
 
   const segs = buildSegs(tabs, groups)
+  const counts = new Map<string, number>()
+  for (const t of tabs) counts.set(t.title, (counts.get(t.title) ?? 0) + 1)
 
   const renderTab = (t: TermInfo, i: number) => (
     <div
@@ -122,7 +135,11 @@ export function TabBar(props: Props) {
         (exited.has(t.id) ? ' exited' : '')
       }
       draggable={editingId !== t.id}
-      onDragStart={() => (dragFromRef.current = i)}
+      onDragStart={(e) => {
+        dragFromRef.current = i
+        e.dataTransfer.setData('application/x-term-manager-tab', t.id)
+      }}
+      onDragEnd={() => { dragFromRef.current = null }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={() => {
         const from = dragFromRef.current
@@ -167,7 +184,7 @@ export function TabBar(props: Props) {
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <span className="title">{t.title}</span>
+        <span className="title">{counts.get(t.title)! > 1 && [i + 1, props.directories[t.id]?.split('/').at(-1), ''].filter((v) => v !== undefined).join(' · ')}{t.title}</span>
       )}
       {!exited.has(t.id) && <TaskStatus tab={t.id} />}
       {/* 固定标签不渲染关闭钮（防误关），关闭走右键菜单的显式动作。
@@ -225,7 +242,10 @@ export function TabBar(props: Props) {
       >
         <SidebarIcon />
       </button>
-      <div className="tabs">
+      <div className="tabs" ref={strip} onWheel={(e) => {
+        if (e.ctrlKey || e.deltaX || !e.deltaY) return
+        e.currentTarget.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 28 : 1)
+      }}>
         {segs.map((seg) =>
           seg.kind === 'tab' ? (
             renderTab(seg.tab, seg.index)
