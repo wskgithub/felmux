@@ -1,5 +1,6 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { mkdirSync, renameSync, writeFileSync } from 'fs'
+import { readPluginConfig } from './pluginConfig'
 import { join, dirname } from 'path'
 import type { PluginChoice, PluginFsScope } from '../shared/types'
 
@@ -101,23 +102,33 @@ export class PluginPermStore {
   private raw = ''
   private grants = new Map<string, PermDecision>()
 
+  unavailable = false
+
   load(root = app.getPath('userData')): void {
     this.file = join(root, 'plugin-permissions.json')
-    this.raw = existsSync(this.file) ? readFileSync(this.file, 'utf-8') : ''
     this.grants.clear()
-    if (this.raw) {
-      try {
-        const parsed = JSON.parse(this.raw) as GrantsFile
-        if (parsed && typeof parsed === 'object' && parsed.grants && typeof parsed.grants === 'object') {
-          for (const [id, d] of Object.entries(parsed.grants)) {
-            const c = cleanDecision(d)
-            if (c) this.grants.set(id, c)
-            else console.error(`[plugin-perms] dropped malformed grant for '${id}'`)
-          }
-        }
-      } catch (e) {
-        console.error('[plugin-perms] bad plugin-permissions.json, starting empty:', e)
+    this.raw = ''
+    this.unavailable = false
+    try {
+      const raw = readPluginConfig(this.file)
+      if (raw === undefined) return
+      const parsed = JSON.parse(raw) as GrantsFile
+      if (
+        parsed?.version !== 1 ||
+        !parsed.grants ||
+        typeof parsed.grants !== 'object' ||
+        Array.isArray(parsed.grants)
+      )
+        throw Error('invalid grants')
+      for (const [id, d] of Object.entries(parsed.grants)) {
+        const c = cleanDecision(d)
+        if (c) this.grants.set(id, c)
       }
+      this.raw = raw
+    } catch {
+      this.grants.clear()
+      this.unavailable = true
+      console.error('[plugin-perms] cannot read plugin-permissions.json')
     }
   }
 
@@ -127,8 +138,7 @@ export class PluginPermStore {
     return requestId && d?.requestId === requestId ? d : undefined
   }
 
-  /** 落一次决策：allow=false 表示拒绝（connect/fs 全空）；允许 = 两维声明
-   *  全集一次授予（弹窗二选一，无逐项勾选，与 connect 语义一致） */
+  /** 仅持久化非会话授权，记录被用户取消勾选的权限。 */
   decide(
     id: string,
     requestId: string,
@@ -137,6 +147,7 @@ export class PluginPermStore {
     allow: boolean,
     choice?: PluginChoice
   ): void {
+    if (this.unavailable) throw Error('plugin-permissions.json unavailable')
     const omit = choice?.omit ?? []
     const decision: PermDecision = {
       omit,
@@ -153,6 +164,7 @@ export class PluginPermStore {
     if (!allow) decision.denied = true
     const previous = this.grants.get(id)
     this.grants.set(id, decision)
+    if (decision.session && (!previous || previous.session)) return
     try {
       this.save()
     } catch (e) {
@@ -164,9 +176,11 @@ export class PluginPermStore {
 
   /** 清除决策（管理 UI 的「重新询问」）：回到未决策态，下次扫描重新弹批准框 */
   clear(id: string): void {
+    if (this.unavailable) throw Error('plugin-permissions.json unavailable')
     const previous = this.grants.get(id)
     if (!previous) return
     this.grants.delete(id)
+    if (previous.session) return
     try {
       this.save()
     } catch (e) {

@@ -16,9 +16,41 @@ let stop,
   lost = 0,
   generation = 0
 const search = $('input')
+// Terminal output can split anywhere, even between ESC and its final byte.
+// Carry only parser state between deliveries, never the payload of a title.
+function textFilter() {
+  let state = 'text'
+  return (chunk, skipped) => {
+    if (skipped) state = 'text'
+    if (state === 'text' && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(chunk)) return chunk
+    let out = ''
+    for (const ch of chunk) {
+      if (ch === '\r' || ch === '\n') {
+        state = 'text'
+        out += ch
+      } else if (state === 'string' || state === 'terminator') {
+        if (ch === '\x07' || ch === '\x9c' || (state === 'terminator' && ch === '\\')) state = 'text'
+        else state = ch === '\x1b' ? 'terminator' : 'string'
+      } else if (ch === '\x1b') state = 'escape'
+      else if (ch === '\x9b' || (state === 'escape' && ch === '[')) state = 'csi'
+      else if ('\x90\x98\x9d\x9e\x9f'.includes(ch) || (state === 'escape' && 'PX]^_'.includes(ch)))
+        state = 'string'
+      else if (state === 'escape') {
+        if (ch >= '0') state = 'text'
+      } else if (state === 'csi') {
+        if (ch >= '@') state = 'text'
+      } else if (ch === '\t' || (ch >= ' ' && (ch < '\x7f' || ch > '\x9f'))) out += ch
+    }
+    return out
+  }
+}
 function draw() {
+  clearTimeout(timer)
   timer = undefined
-  const lines = data.split(/\r?\n/).slice(-500)
+  const lines = data
+    .replace(/\r?\n$/, '')
+    .split(/\r?\n/)
+    .slice(-500)
   const q = search.value.toLowerCase()
   const filtered = lines.filter(
     (line) =>
@@ -66,10 +98,10 @@ $('#watch').onclick = async () => {
   watched = id
   data = ''
   lost = 0
+  const text = textFilter()
   stop = tm.terminals.subscribe(id, (chunk, skipped = 0) => {
     lost += skipped
-    const all =
-      data + chunk.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '')
+    const all = data + text(chunk, skipped)
     if (all.length > 65536) lost++
     data = all.slice(-65536)
     if (timer === undefined) timer = setTimeout(draw, 100)

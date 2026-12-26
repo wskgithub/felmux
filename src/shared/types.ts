@@ -125,7 +125,7 @@ export interface PackagePreview extends PluginSummary {
   previousAuthor?:string
   previousPermissions?:PluginPermissions
 }
-export interface PluginIssue { source: string; reason: 'invalid' | 'duplicate' | 'limit' | 'unsupported' }
+export interface PluginIssue { source: string; reason: 'invalid' | 'duplicate' | 'limit' | 'unsupported' | 'preferences' }
 
 export interface PluginInfo extends PluginSummary {
   // Only reviewed, single-file packages can be removed by the manager.

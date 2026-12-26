@@ -1,4 +1,5 @@
 {
+  "插件配置无法读取，相关插件已暂停。请修复文件后重启应用。": "Plugin settings could not be read. Affected plugins are paused. Repair the file and restart the app.",
   "确认降级": "Confirm downgrade",
   "替换同版本": "Replace same version",
   "插件导入失败，请检查模块依赖。": "Module dependency missing or unsupported.",

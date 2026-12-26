@@ -6,10 +6,9 @@ import { PluginPermStore } from '../src/main/pluginPerms'
 import { readGit, readSystem } from '../src/main/pluginInsights'
 import { execFileSync } from 'node:child_process'
 import { PluginRegistry } from '../src/main/plugins'
-import { mkdirSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs'
+import fs, { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { PluginPackages, parsePackage, bundleDirectory } from '../src/main/pluginPackages'
@@ -284,10 +283,17 @@ test('live plugin output batches independently, bounds backlog, and cancels pend
   assert.equal(deliveries[1][0].length, 65536)
   assert.ok(deliveries[1][0].endsWith('😀end'))
   assert.equal(deliveries[1][1], 150 * 1024 + 5 - 65536)
+  for (let i = 0; i < 5000; i++) q.push('😀'.repeat(16))
+  q.push('x')
+  q.flush()
+  assert.deepEqual(deliveries[2], ['😀'.repeat(32767) + 'x', 160001 - 65535])
+  q.push('after')
+  q.flush()
+  assert.deepEqual(deliveries[3], ['after', 0])
   q.push('not delivered')
   q.dispose()
   q.flush()
-  assert.equal(deliveries.length, 2)
+  assert.equal(deliveries.length, 4)
 })
 test('broken package store is diagnosed without preventing other plugins from loading', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'tm-invalid-'))
@@ -299,7 +305,134 @@ test('broken package store is diagnosed without preventing other plugins from lo
   assert.equal(store.issues[0].reason, 'invalid')
 })
 
+test('plugin startup tolerates a blocked developer directory in normal and safe mode', (t) => {
+  const data = mkdtempSync(join(tmpdir(), 'tm-start-'))
+  t.after(() => rmSync(data, { recursive: true, force: true }))
+  const builtin = join(data, 'builtin')
+  mkdirSync(join(builtin, 'sample'), { recursive: true })
+  writeFileSync(join(builtin, 'sample', 'manifest.json'), JSON.stringify(manifest))
+  writeFileSync(join(builtin, 'sample', 'main.js'), 'void 0')
+  writeFileSync(join(data, 'plugins'), 'keep this file')
+  for (const safe of [true, false]) {
+    const reg = new PluginRegistry(undefined, undefined, safe)
+    reg.load(data, builtin)
+    assert.equal(reg.list()[0].id, 'sample')
+    assert.equal(readFileSync(join(data, 'plugins'), 'utf8'), 'keep this file')
+    if (!safe) assert.ok(reg.diagnostics().some((issue) => issue.source === 'plugins/'))
+  }
+})
+
+test('unreadable or corrupt plugin preferences keep the terminal available without reviving disabled scripts', (t) => {
+  const data = mkdtempSync(join(tmpdir(), 'tm-prefs-'))
+  t.after(() => rmSync(data, { recursive: true, force: true }))
+  const builtin = join(data, 'builtin')
+  mkdirSync(builtin)
+  const grants = new PluginPermStore(),
+    state = new PluginStateStore()
+  const reg = new PluginRegistry(grants, state)
+  reg.load(data, builtin)
+  reg.packages.install(reg.packages.preview(pack()).digest)
+  const prefs = ['plugin-permissions.json', 'plugin-state.json']
+  for (const file of prefs) mkdirSync(join(data, file))
+  for (const broken of ['directory', 'truncated', 'bad-schema']) {
+    for (const file of prefs) {
+      const path = join(data, file)
+      if (broken === 'truncated') rmSync(path, { recursive: true })
+      if (broken !== 'directory') writeFileSync(path, broken === 'truncated' ? '{' : '{}')
+    }
+    grants.load(data)
+    state.load(data)
+    reg.refresh()
+    assert.ok(reg.list()[0].disabled)
+    assert.equal(reg.acceptsEntry('sample', 'main.js'), false)
+    assert.deepEqual(
+      reg
+        .diagnostics()
+        .map((p) => p.source)
+        .sort(),
+      prefs
+    )
+    assert.throws(() => state.setDisabled('sample', false))
+    assert.throws(() => grants.decide('sample', 'test', [], ['read'], true))
+  }
+  rmSync(join(data, 'plugin-state.json'))
+  state.load(data)
+  reg.refresh()
+  assert.equal(reg.acceptsEntry('sample', 'main.js'), true)
+  reg.packages.install(
+    reg.packages.preview(pack({ version: '1.1.0', permissions: { terminal: ['input'] } })).digest
+  )
+  reg.refresh()
+  assert.ok(reg.list()[0].disabled)
+  assert.equal(reg.acceptsEntry('sample', 'main.js'), false)
+  assert.equal(reg.resource('sample', 'main.js'), undefined)
+  assert.throws(() => grants.clear('sample'))
+  rmSync(join(data, 'plugin-permissions.json'))
+  grants.load(data)
+  state.load(data)
+  reg.refresh()
+  assert.deepEqual(reg.diagnostics(), [])
+  assert.equal(reg.list()[0].disabled, undefined)
+})
+
+test('failed update or removal keeps both the running plugin and its previous working version', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'tm-install-fail-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const store = new PluginPackages(root)
+  const first = store.preview(pack())
+  store.install(first.digest)
+  const current = store.preview(pack({ version: '1.1.0' }))
+  store.install(current.digest)
+  const next = store.preview(pack({ version: '1.2.0' }))
+  // Simulate a filesystem failure when committing the new package, after staging.
+  const rename = fs.renameSync
+  const failure = t.mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+    if (to === join(root, 'sample.tmplugin')) throw new Error('cannot commit update')
+    rename(from, to)
+  })
+  assert.throws(() => store.install(next.digest), /cannot commit update/)
+  failure.mock.restore()
+  const unlink = fs.unlinkSync
+  const removeFailure = t.mock.method(fs, 'unlinkSync', (path: fs.PathLike) => {
+    if (path === join(root, 'sample.tmplugin')) throw new Error('cannot remove package')
+    unlink(path)
+  })
+  assert.throws(() => store.remove('sample', current.digest), /cannot remove package/)
+  removeFailure.mock.restore()
+  const reopened = new PluginPackages(root)
+  assert.equal(reopened.list()[0].digest, current.digest)
+  assert.equal(reopened.reviewPrevious('sample', current.digest).digest, first.digest)
+  assert.deepEqual(fs.readdirSync(root).sort(), ['sample.tmplugin', 'sample.tmplugin.previous'])
+})
+
+test('session-only choices and their removal work without any write to the permission store', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'tm-session-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const store = new PluginPermStore()
+  store.load(root)
+  for (const allow of [true, false]) {
+    store.decide('sample', 'v1', [], ['read'], allow, { session: true, omit: [] })
+    assert.equal(store.get('sample', 'v1')?.session, true)
+    assert.deepEqual(fs.readdirSync(root), [])
+    store.clear('sample')
+    assert.equal(store.get('sample', 'v1'), undefined)
+    assert.deepEqual(fs.readdirSync(root), [])
+  }
+})
+
 if (process.env.TM_BENCH_PLUGINS === '1') {
+  test('a fragmented output burst retains the newest text without stalling the renderer', () => {
+    const deliveries: [string, number][] = []
+    const queue = new PluginOutput((text, lost) => deliveries.push([text, lost]))
+    const input = 'abcd'.repeat(32768)
+    const start = performance.now()
+    for (const ch of input) queue.push(ch)
+    queue.flush()
+    const ms = performance.now() - start
+    assert.deepEqual(deliveries, [[input.slice(-65536), 65536]])
+    console.log('PLUGIN_FRAGMENT_MS', ms.toFixed(2))
+    assert.ok(ms < 500, 'fragmented output blocked for half a second')
+  })
   for (const source of ['plugins', 'plugin-packages']) {
     test('warm plugin refresh: ' + source, (t) => {
       const root = mkdtempSync(join(tmpdir(), 'tm-registry-bench-'))

@@ -200,14 +200,36 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   await check('large-numbers', () =>
     inside('json-lab', `document.querySelector('textarea').value==='{"n":12345678901234567890,"n":0}'`)
   )
+  await inside(
+    'json-lab',
+    `{
+    const box=document.querySelector('textarea')
+    box.value='['+'1,'.repeat(60000)+'0]'
+    document.querySelector('#format').click()
+  }`
+  )
+  await check('json-expanded', () =>
+    inside('json-lab', "document.querySelector('textarea').value.length>262144")
+  )
+  await inside('json-lab', "document.querySelector('#compact').click()")
+  await check('json-recompact', () =>
+    inside('json-lab', "document.querySelector('textarea').value==='['+'1,'.repeat(60000)+'0]'")
+  )
   await settings()
   await snap('installed')
   await select('snippets')
   await check('input-approval', "!!document.querySelector('.perm-card')")
-  await click('[data-key=perm-deny]')
+  await click('[data-key=session-only]')
+  await js("document.querySelector('[data-key=session-only]').focus()")
+  await ctx.pressKey(win, 'Escape')
   await check(
     'denied-no-script',
     async () => !frame('snippets') && (await js("!!document.querySelector('.plugin-problem')"))
+  )
+  await check('session-escape', () =>
+    js(
+      "window.api.listPlugins().then(ps=>{const d=ps.find(x=>x.id==='snippets').permDecision;return d.denied && d.session})"
+    )
   )
   await settings()
   await click('.plugin-card[data-plugin=snippets] [data-key=plugin-reset-perm]')
@@ -253,6 +275,17 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   ctx.backend.write(pane, 'echo LOG-""MARKER\r')
   await check('log-live', () =>
     inside('log-lens', "document.querySelector('pre').textContent.includes('LOG-MARKER')")
+  )
+  // Escape sequences can span multiple batches. Metadata must not enter search results.
+  ctx.backend.write(
+    pane,
+    "printf '\\033]0;META-%s' TITLE; sleep .15; printf '\\007\\033[3'; sleep .15; printf '1mRED-%s\\033[0m\\n' READY\r"
+  )
+  await check('visible-log-text', () =>
+    inside('log-lens', "document.querySelector('pre').textContent.includes('RED-READY')")
+  )
+  await check('clean-log-text', () =>
+    inside('log-lens', "!/META-TITLE|1mRED-READY/.test(document.querySelector('pre').textContent)")
   )
   await snap('log-lens')
   await inside(
@@ -339,6 +372,32 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   await check('unicode-roundtrip', () =>
     inside('codec', `document.querySelector('pre').textContent==='5L2g5aW9'`)
   )
+  await inside(
+    'codec',
+    `{
+    const box=document.querySelector('textarea')
+    box.value=String.fromCharCode(0xfeff)+'你好🙂'
+    for(const id of ['encode','swap','decode']) document.getElementById(id).click()
+  }`
+  )
+  await check('codec-bom', () =>
+    inside('codec', "document.querySelector('pre').textContent===String.fromCharCode(0xfeff)+'你好🙂'")
+  )
+  await inside(
+    'codec',
+    `{
+    const box=document.querySelector('textarea')
+    box.value='keep this edit'
+    box.dispatchEvent(new Event('input'))
+    document.getElementById('swap').click()
+  }`
+  )
+  await check('codec-no-stale-result', () =>
+    inside(
+      'codec',
+      "document.querySelector('textarea').value==='keep this edit' && document.getElementById('swap').disabled"
+    )
+  )
   await settings()
   await click('[data-plugin=codec] [data-key=suspend]')
   await check('suspended', async () => !frame('codec'))
@@ -364,6 +423,15 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
             : "!!document.querySelector('#threshold')"
       )
     )
+    if (id === 'git-workbench') {
+      await inside(id, "document.getElementById('refresh').click()")
+      await check('git-quick-refresh', () =>
+        inside(
+          id,
+          "!document.getElementById('refresh').disabled && document.querySelector('pre').textContent.includes('plugin-test')"
+        )
+      )
+    }
     if (id === 'task-notes') {
       await inside(id, "document.querySelector('#threshold').value='0'")
       ctx.backend.write(pane, "printf '\\033]133;C\\007Test_%s\\n\\033]133;D;7\\007' RESULT\r")

@@ -11,6 +11,8 @@ All notable changes to Term Manager are documented in this file.
 
 - Eight on-demand panels include Files, Git workbench, System monitor, Task alerts, Log Lens, Command snippets, JSON Lab and Text codec. Discover two offline examples. The bundled catalog can identify updates to those examples.
 - Preview packages before installing. Review permissions individually or for the current session, inspect activation time and subscriptions, and restore one previous package without reverting local data. Launch with `--safe-plugins` after quitting to skip user plugins.
+- Keep the terminal usable when plugin settings are unreadable. Preserve the rollback package after failed updates and respect session-only denials made with Escape.
+- Reduce stalls during highly fragmented output. Log Lens filters split control sequences, Git workbench handles rapid refreshes, JSON Lab can compact expanded results and Text codec preserves UTF-8 BOMs and new edits.
 - The [API 2 author guide](docs/plugin-sdk.md) covers JavaScript and TypeScript tools. Both the application and CLI check syntax and package-local module references. Runtime errors still require testing.
 - **Upgrading from 1.0** · Review permissions again. Legacy scripts request full terminal access. Keep declarative folders and rename forks using reserved built-in IDs. Update their `termManager.init` calls too.
 
@@ -18,6 +20,8 @@ All notable changes to Term Manager are documented in this file.
 
 - 文件面板、Git 工作台、系统监控、任务通知、日志观察器、命令片段、JSON 工具箱、编码转换共八款官方插件按需启动。离线目录提供两个示例及版本比对。
 - 安装前预览插件包，可逐项勾选权限或仅授权本次运行。查看启动耗时和订阅，更新失败时可恢复上一份包，保留本地数据。完全退出后用 `--safe-plugins` 跳过第三方插件。
+- 插件配置无法读取时终端仍可使用。更新失败会保留回退包，勾选「仅本次」后按 Esc 拒绝授权也只在本次生效。
+- 减少高频碎片输出引起的卡顿。日志观察器可过滤分段控制序列，Git 工作台支持连续刷新，JSON 工具箱可重新压缩格式化后的大文本，编码转换保留 UTF-8 BOM 并防止旧结果覆盖新输入。
 - [API 2 开发指南](docs/plugin-sdk.zh-CN.md)涵盖 JavaScript 与 TypeScript 工具。应用和 CLI 共用脚本语法与包内模块检查。运行期行为仍需实测。
 - **从 1.0 升级** · 需要重新确认授权。旧版脚本请求完整终端权限，声明式文件夹仍可使用。与内置 ID 冲突的自定义插件请改名并同步修改 `termManager.init` 参数。
 

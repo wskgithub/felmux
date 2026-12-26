@@ -10,7 +10,7 @@ import {
 import type { PluginIssue } from '../shared/types'
 import { app } from 'electron'
 import { createHash } from 'crypto'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
 import { join } from 'path'
 import type {
   PluginAction,
@@ -415,7 +415,6 @@ export class PluginRegistry {
   ): void {
     this.dir = join(data, 'plugins')
     this.builtinDir = builtin
-    mkdirSync(this.dir, { recursive: true })
     this.packages = new PluginPackages(join(data, 'plugin-packages'), (id) =>
       this.plugins.some((p) => p.id === id && !p.packageDigest)
     )
@@ -429,6 +428,8 @@ export class PluginRegistry {
     const found: LoadedPlugin[] = []
     if (!root) return found
     try {
+      // A broken developer directory must never prevent the terminal from opening.
+      if (root === this.dir && !existsSync(root)) mkdirSync(root, { recursive: true })
       const dirs = readdirSync(root, { withFileTypes: true })
         .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
         .map((e) => e.name)
@@ -464,6 +465,9 @@ export class PluginRegistry {
   refresh(): void {
     this.builtin ??= this.scan(this.builtinDir, this.officialIssues)
     this.issues = [...this.officialIssues]
+    if (this.state?.unavailable) this.issues.push({ source: 'plugin-state.json', reason: 'preferences' })
+    if (this.perms?.unavailable)
+      this.issues.push({ source: 'plugin-permissions.json', reason: 'preferences' })
     const manual = this.safeMode ? [] : this.scan(this.dir, this.issues)
     const packages = this.safeMode
       ? []
@@ -488,9 +492,15 @@ export class PluginRegistry {
     this.plugins = [...chosen.values()]
   }
 
+  private disabled(p: LoadedPlugin): boolean {
+    if (this.state?.isDisabled(p.id)) return true
+    if (!this.perms?.unavailable || !p.entry) return false
+    return !!(p.permissions?.terminal?.length || p.declaredFs.length || p.permissions?.connect?.length)
+  }
+
   resource(id: string, path: string) {
     const p = this.plugins.find((p) => p.id === id)
-    if (!p || this.state?.isDisabled(id)) return
+    if (!p || this.disabled(p)) return
     if (p.files && Object.hasOwn(p.files, path)) return Buffer.from(p.files[path])
     if (p.apiVersion === 1 && path.endsWith('.png') && p.panel?.icon === path) {
       const file = realpathSync(join(p.dir, path))
@@ -501,7 +511,7 @@ export class PluginRegistry {
   }
   acceptsEntry(id: string, entry: string) {
     const p = this.plugins.find((p) => p.id === id)
-    if (!p || p.entry !== entry || this.state?.isDisabled(id)) return false
+    if (!p || p.entry !== entry || this.disabled(p)) return false
     const decision = this.perms?.get(id, p.requestId)
     if (p.permissions?.terminal?.length) return !!decision && !decision.denied
     return !!decision || !(p.permissions?.connect?.length || p.declaredFs.length)
@@ -509,7 +519,7 @@ export class PluginRegistry {
 
   list(): PluginInfo[] {
     return this.plugins.map((p) => {
-      const disabled = this.state?.isDisabled(p.id) ?? false
+      const disabled = this.disabled(p)
       const info: PluginInfo = {
         ...summary(p),
         packageDigest: p.packageDigest,
@@ -559,7 +569,7 @@ export class PluginRegistry {
    *  禁用的插件贡献不下发，陈旧 UI 引用在这里兜底拒绝 */
   getProfile(id: string): Profile | undefined {
     for (const p of this.plugins) {
-      if (this.state?.isDisabled(p.id)) continue
+      if (this.disabled(p)) continue
       const hit = p.profiles.find((x) => x.id === id)
       if (hit) return hit
     }
@@ -583,6 +593,7 @@ export class PluginRegistry {
     const p = this.plugins.find((p) => p.id === id)
     if (
       !this.perms ||
+      this.perms.unavailable ||
       !p?.entry ||
       !requestId ||
       requestId !== p.requestId ||

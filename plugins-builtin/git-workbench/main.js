@@ -16,6 +16,9 @@ document.body.innerHTML =
 let view = 'status',
   snapshot,
   busy = false,
+  visible = true,
+  queued = false,
+  nextRefresh = 0,
   error = false
 function render() {
   $('#refresh').textContent = t('刷新', 'Refresh')
@@ -44,23 +47,36 @@ function render() {
       : snapshot?.[view] || t('没有记录', 'No entries')
 }
 async function refresh() {
-  if (busy) return
+  if (busy) {
+    queued = true
+    return
+  }
   busy = true
   error = false
   render()
   try {
+    // The host rate-limits repository reads. A second click or a quick
+    // panel switch should wait for the next slot, not report a missing repo.
+    const wait = nextRefresh - performance.now()
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, Math.ceil(wait)))
+    if (!visible) return
+    queued = false
     snapshot = await tm.insights.git()
   } catch {
     error = true
     snapshot = undefined
   } finally {
+    nextRefresh = performance.now() + 500
     busy = false
-    render()
+    if (visible && queued) void refresh()
+    else render()
   }
 }
 $('#refresh').onclick = refresh
 tm.on('panel-visibility', (e) => {
-  if (e.visible) refresh()
+  visible = e.visible
+  if (visible) refresh()
+  else queued = false
 })
 refresh()
 tm.on('language-changed', (e) => language(e.language))

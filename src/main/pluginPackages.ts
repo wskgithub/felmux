@@ -296,30 +296,59 @@ export class PluginPackages {
     mkdirSync(this.root, { recursive: true, mode: 0o700 })
     if (!request.replaced && readdirSync(this.root).filter((n) => n.endsWith('.tmplugin')).length >= 64)
       throw Error('limit')
-    if (request.replaced) {
-      const old = readFileSync(this.path(id), 'utf8')
-      if (createHash('sha256').update(old).digest('hex') !== request.replaced) throw Error('stale')
-      this.replace(this.path(id) + '.previous', old)
-    } else if (this.canRollback(id)) unlinkSync(this.path(id) + '.previous')
-    this.replace(this.path(id), request.raw)
-    this.cache.delete(id)
+    const target = this.path(id)
+    const old = request.replaced ? readFileSync(target, 'utf8') : undefined
+    if (old !== undefined && createHash('sha256').update(old).digest('hex') !== request.replaced)
+      throw Error('stale')
+    this.commit(id, request.raw, old)
   }
-  private replace(target: string, raw: string) {
-    const temp = join(this.root, '.' + randomUUID())
+
+  // Prepare both files before changing either installed version. Keep the
+  // original rollback file until the final rename or unlink has succeeded.
+  private commit(id: string, next?: string, old?: string) {
+    const target = this.path(id)
+    const backup = target + '.previous'
+    const stage = join(this.root, '.' + randomUUID())
+    const copy = stage + '.previous'
+    const saved = stage + '.saved'
+    let moved = false
+    let rotated = false
     try {
-      writeFileSync(temp, raw, { flag: 'wx', mode: 0o600 })
-      renameSync(temp, target)
+      if (next !== undefined) writeFileSync(stage, next, { flag: 'wx', mode: 0o600 })
+      if (old !== undefined) writeFileSync(copy, old, { flag: 'wx', mode: 0o600 })
+      if (existsSync(backup)) {
+        if (!lstatSync(backup).isFile()) throw Error('invalid backup')
+        renameSync(backup, saved)
+        moved = true
+      }
+      if (old !== undefined) {
+        renameSync(copy, backup)
+        rotated = true
+      }
+      if (next !== undefined) renameSync(stage, target)
+      else unlinkSync(target)
     } catch (e) {
-      if (existsSync(temp)) unlinkSync(temp)
+      if (moved) renameSync(saved, backup)
+      else if (rotated) unlinkSync(backup)
       throw e
+    } finally {
+      for (const file of [stage, copy]) if (existsSync(file)) unlinkSync(file)
+    }
+    this.cache.delete(id)
+    if (moved) {
+      try {
+        unlinkSync(saved)
+      } catch {
+        // The package has already changed. Refresh the registry even if cleanup failed.
+        console.warn('[plugins] could not clean up saved rollback file', saved)
+      }
     }
   }
+
   remove(id: string, digest: string) {
     const pkg = this.current(id)
     if (!pkg || pkg.digest !== digest) throw Error('stale')
-    if (this.canRollback(id)) unlinkSync(this.path(id) + '.previous')
-    unlinkSync(this.path(id))
-    this.cache.delete(id)
+    this.commit(id)
   }
 }
 // Only text resources supported by the sandbox go into portable packages.

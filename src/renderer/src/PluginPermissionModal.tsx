@@ -1,6 +1,6 @@
 import { tr, type Message } from '../../shared/i18n'
 // Only a focused button can accept permissions. Terminal input never confirms a grant.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PluginPermPrompt } from './pluginHost'
 
 interface Props {
@@ -10,10 +10,10 @@ interface Props {
 
 // fs 档位的展示文案：与 docs/plugins.md 的权限词汇说明同口径
 export const terminalText: Record<string, Message> = {
-  git:'读取当前仓库的 Git 状态、历史和代码差异',
-  system:'读取系统资源使用情况',
-  selection:'读取当前选中的终端文字',
-  tasks:'订阅命令完成状态和耗时',
+  git: '读取当前仓库的 Git 状态、历史和代码差异',
+  system: '读取系统资源使用情况',
+  selection: '读取当前选中的终端文字',
+  tasks: '订阅命令完成状态和耗时',
   tabs: '标签、当前目录与标签事件',
   input: '写入终端，可执行命令',
   output: '订阅终端输出，可能包含敏感内容',
@@ -44,11 +44,14 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
     )
   const decided = useRef(false)
   const rootRef = useRef<HTMLDivElement>(null)
-  const decide = (allow: boolean) => {
-    if (decided.current) return
-    decided.current = true
-    onDecide(allow, { omit: allow ? omit : [], session })
-  }
+  const decide = useCallback(
+    (allow: boolean) => {
+      if (decided.current) return
+      decided.current = true
+      onDecide(allow, { omit: allow ? omit : [], session })
+    },
+    [onDecide, omit, session]
+  )
 
   // 弹窗不夺焦点也不截获全局按键：权限弹窗可能在用户输入终端的中途弹出，
   // 若全局截获 Enter/Esc（或挂载即自持焦点），用户敲给 shell 的回车会被偷去
@@ -67,8 +70,7 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [decide])
 
   return (
     <div

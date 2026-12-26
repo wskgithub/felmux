@@ -3,6 +3,7 @@
 const LIMIT = 65536
 export class PluginOutput {
   private chunks: string[] = []
+  private head = 0
   private size = 0
   private dropped = 0
   private timer?: ReturnType<typeof setTimeout>
@@ -12,12 +13,17 @@ export class PluginOutput {
     this.chunks.push(text)
     this.size += text.length
     while (this.size > LIMIT) {
-      const first = this.chunks[0]
+      const first = this.chunks[this.head]
       const cut = Math.min(first.length, this.size - LIMIT)
-      if (first.length === cut) this.chunks.shift()
-      else this.chunks[0] = first.slice(cut)
+      if (first.length === cut) this.chunks[this.head++] = ''
+      else this.chunks[this.head] = first.slice(cut)
       this.size -= cut
       this.dropped += cut
+    }
+    // Removing each tiny chunk with shift() repeatedly copies the whole tail.
+    if (this.head >= 1024 && this.head * 2 >= this.chunks.length) {
+      this.chunks = this.chunks.slice(this.head)
+      this.head = 0
     }
     if (!this.timer) this.timer = setTimeout(() => this.flush(), 40)
   }
@@ -34,6 +40,7 @@ export class PluginOutput {
     clearTimeout(this.timer)
     this.timer = undefined
     this.chunks = []
+    this.head = 0
     this.size = this.dropped = 0
   }
 }

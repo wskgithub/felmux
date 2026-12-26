@@ -23,6 +23,8 @@ Each entry in `E2E_STRESS.streams` must report 100,000 rows and zero errors.
 
 Run `TM_BENCH_PLUGINS=1 npm run test:unit` to measure registry refresh and listing with 24 developer folders and 24 managed packages separately. Each script is about 64 KB. Check `PLUGIN_REFRESH_MS` for 30 measurements after one warmup. Frame startup and rendering are excluded.
 
+The same run reports `PLUGIN_FRAGMENT_MS` for queuing and flushing 131,072 single-character writes into one live output subscription. It verifies the retained 65,536 characters and dropped count. This measures queue work only. The ecosystem test separately checks that Log Lens filters split title and colour sequences in a running terminal.
+
 `npm run test:plugins` scaffolds a panel, checks all built-ins, compares the sample package to its source and exercises a syntax failure. After building, run
 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-ecosystem --e2e-quit`.
 It uses temporary data to test narrow preview layouts, package removal, denial and reactivation, input and a 30,000-line burst. Look for `E2E_ECOSYSTEM_RESULT ok`. Distribution packages exclude test entry points.

@@ -69,6 +69,8 @@ That's a complete declarative plugin. To add code, see
 
 ## Install, refresh, uninstall
 
+If Settings reports an unreadable `plugin-state.json`, activation pauses for all plugins. If only `plugin-permissions.json` is unreadable, plugins requesting permissions stay paused. You can keep using the terminal. Quit, back up the affected file in the parent of the developer folder, restore a known good copy or fix its permissions, then restart. The app preserves the unreadable file.
+
 Import a `.tmplugin` file in Settings → Plugins or use a real directory under `~/.config/term-manager/plugins/`. Check the developer folder shown in Settings for the actual path. Rescan detects changes. Reload recreates the frame. Disabling removes contributions while keeping settings. Removing a managed package clears permission decisions. For manual installations, move the directory out. Browser storage persists.
 
 ## manifest.json field reference

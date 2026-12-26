@@ -32,7 +32,7 @@ function convert(decode) {
     let result = ''
     if ($('select').value === 'URL') result = decode ? decodeURIComponent(input) : encodeURIComponent(input)
     else if (decode)
-      result = new TextDecoder('utf-8', { fatal: true }).decode(
+      result = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
         Uint8Array.from(atob(input), (c) => c.charCodeAt(0))
       )
     else {
@@ -50,10 +50,17 @@ function convert(decode) {
 }
 $('#encode').onclick = () => convert(false)
 $('#decode').onclick = () => convert(true)
-$('#swap').onclick = () => {
-  $('textarea').value = $('pre').textContent
+function clearResult() {
+  if (!failed && !$('pre').textContent) return
+  failed = false
   $('pre').textContent = ''
   render()
+}
+$('textarea').oninput = clearResult
+$('select').onchange = clearResult
+$('#swap').onclick = () => {
+  $('textarea').value = $('pre').textContent
+  clearResult()
 }
 tm.on('language-changed', (e) => language(e.language))
 tm.ui.language().then(language)

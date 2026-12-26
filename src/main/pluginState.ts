@@ -1,5 +1,6 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { mkdirSync, renameSync, writeFileSync } from 'fs'
+import { readPluginConfig } from './pluginConfig'
 import { join, dirname } from 'path'
 
 // 插件管理 UI 的禁用态存储：userData/plugin-state.json。
@@ -18,30 +19,36 @@ export class PluginStateStore {
   private file = ''
   private disabled = new Set<string>()
 
+  unavailable = false
+
   load(root = app.getPath('userData')): void {
     this.file = join(root, 'plugin-state.json')
-    const raw = existsSync(this.file) ? readFileSync(this.file, 'utf-8') : ''
     this.disabled.clear()
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as StateFile
-        // 文件可被手工编辑：非字符串条目与重复项一律丢弃
-        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.disabled)) {
-          for (const id of parsed.disabled) {
-            if (typeof id === 'string' && id) this.disabled.add(id)
-          }
-        }
-      } catch (e) {
-        console.error('[plugin-state] bad plugin-state.json, starting empty:', e)
-      }
+    this.unavailable = false
+    try {
+      const raw = readPluginConfig(this.file)
+      if (raw === undefined) return
+      const parsed = JSON.parse(raw) as StateFile
+      if (
+        parsed?.version !== 1 ||
+        !Array.isArray(parsed.disabled) ||
+        !parsed.disabled.every((id) => typeof id === 'string')
+      )
+        throw Error('invalid disabled list')
+      this.disabled = new Set(parsed.disabled)
+    } catch {
+      // Never start a script whose previous disabled state is unknown.
+      this.unavailable = true
+      console.error('[plugin-state] cannot read plugin-state.json')
     }
   }
 
   isDisabled(id: string): boolean {
-    return this.disabled.has(id)
+    return this.unavailable || this.disabled.has(id)
   }
 
   setDisabled(id: string, on: boolean): void {
+    if (this.unavailable) throw Error('plugin-state.json unavailable')
     const had = this.disabled.has(id)
     if (on === had) return
     // 落盘成功后再更新内存。存储失败时 UI 可重试同一操作。
