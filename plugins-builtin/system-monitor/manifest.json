@@ -1,0 +1,24 @@
+{
+  "apiVersion": 2,
+  "suspendAfter": 60,
+  "id": "system-monitor",
+  "name": "系统监控",
+  "author": "Term Manager",
+  "version": "1.1.0",
+  "entry": "main.js",
+  "description": "查看 CPU、内存、根分区和负载。隐藏时停止采样。",
+  "panel": {
+    "title": "监控",
+    "icon": "icon.svg"
+  },
+  "locale": {
+    "name": "System monitor",
+    "title": "Monitor",
+    "description": "Track CPU, memory, root volume and load. Sampling pauses while hidden."
+  },
+  "permissions": {
+    "terminal": [
+      "system"
+    ]
+  }
+}

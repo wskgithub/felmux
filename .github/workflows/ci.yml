@@ -56,6 +56,8 @@ jobs:
         run: xvfb-run -a bash ci/regressions.sh
       - name: Test foreground input under background load
         run: timeout 240 xvfb-run -a bash ci/stress.sh 20
+      - name: Repeat with 50 installed plugins and 10 active
+        run: TM_STRESS_PLUGINS=1 timeout 240 xvfb-run -a bash ci/stress.sh 20
 
   package:
     runs-on: ubuntu-24.04

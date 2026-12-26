@@ -1,21 +1,24 @@
 import { tr, type Message } from '../../shared/i18n'
-// 代码级插件的权限批准弹窗（Tier 2）：插件 manifest 声明了 permissions
-//（connect 的 origin 白名单与/或 fs 档位）且尚无有效决策时弹出。批准 = 声明
-// 全集落盘主进程 plugin-permissions.json（合成宿主页 CSP 的 connect-src 与
-// fs gate 才放行）；拒绝 = 插件照常加载但零网络、零文件访问。没有第三态
-//（必须二选一）。队列逐个弹（App 传队首），决策后自动显示下一个。弹窗不夺
-// 焦点也不截获全局按键（弹窗可能在用户输入中途出现，偷终端的键=静默授权或
-// 无声丢输入）；键盘决策仅在焦点位于弹窗内时受理（见下方 effect）。
-
-import { useEffect, useRef } from 'react'
+// Only a focused button can accept permissions. Terminal input never confirms a grant.
+import { useEffect, useRef, useState } from 'react'
 import type { PluginPermPrompt } from './pluginHost'
 
 interface Props {
   prompt: PluginPermPrompt
-  onDecide: (allow: boolean) => void
+  onDecide: (allow: boolean, choice: import('../../shared/types').PluginChoice) => void
 }
 
 // fs 档位的展示文案：与 docs/plugins.md 的权限词汇说明同口径
+export const terminalText: Record<string, Message> = {
+  git:'读取当前仓库的 Git 状态、历史和代码差异',
+  system:'读取系统资源使用情况',
+  selection:'读取当前选中的终端文字',
+  tasks:'订阅命令完成状态和耗时',
+  tabs: '标签、当前目录与标签事件',
+  input: '写入终端，可执行命令',
+  output: '订阅终端输出，可能包含敏感内容',
+  create: '新建终端并启动配置的程序'
+}
 const FS_SCOPE_TEXT: Record<string, Message> = {
   read: '读取文件系统（浏览目录、读取文件内容与图片预览）',
   write: '写入文件系统（新建/修改文件、重命名、移入回收站）'
@@ -23,12 +26,28 @@ const FS_SCOPE_TEXT: Record<string, Message> = {
 
 export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element {
   // 决策只允许一次：按钮点击后组件随即卸载，双击/回车连击由此兜底
+  const [omit, setOmit] = useState<string[]>([])
+  const [session, setSession] = useState(false)
+  const choice = (value: string, title: string) =>
+    prompt.legacy ? (
+      title
+    ) : (
+      <label>
+        <input
+          type="checkbox"
+          data-scope={value}
+          checked={!omit.includes(value)}
+          onChange={(e) => setOmit(e.target.checked ? omit.filter((x) => x !== value) : [...omit, value])}
+        />{' '}
+        {title}
+      </label>
+    )
   const decided = useRef(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const decide = (allow: boolean) => {
     if (decided.current) return
     decided.current = true
-    onDecide(allow)
+    onDecide(allow, { omit: allow ? omit : [], session })
   }
 
   // 弹窗不夺焦点也不截获全局按键：权限弹窗可能在用户输入终端的中途弹出，
@@ -57,15 +76,33 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
       className="perm-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={tr('插件权限请求')}>
+      aria-label={tr('插件权限请求')}
+    >
       <div className="perm-card">
         <div className="perm-title">{tr('插件权限请求')}</div>
         <p className="perm-text">
-          {prompt.builtin ? tr('内置') : tr('用户安装的')}{tr('插件「')}<strong>{prompt.builtin && prompt.id === 'files' ? tr('文件面板') : prompt.name}</strong>{tr('」请求以下权限。 拒绝后插件仍会加载，但无法使用这些能力。')}</p>
+          {prompt.builtin ? tr('内置') : tr('用户安装的')}
+          {tr('插件「')}
+          <strong>{prompt.builtin && prompt.id === 'files' ? tr('文件面板') : prompt.name}</strong>
+          {prompt.terminal.length
+            ? tr('」请求以下权限。拒绝后不会运行。')
+            : tr('」请求以下权限。 拒绝后插件仍会加载，但无法使用这些能力。')}
+        </p>
+        <code>{prompt.id}</code>
+        {prompt.legacy && (
+          <p className="perm-text">{tr('旧版代码插件需要完整终端权限。请仅允许可信来源。')}</p>
+        )}
+        {!!prompt.terminal.length && (
+          <ul className="perm-hosts">
+            {prompt.terminal.map((s) => (
+              <li key={s}>{choice(s, tr(terminalText[s]))}</li>
+            ))}
+          </ul>
+        )}
         {prompt.fs.length > 0 && (
           <ul className="perm-hosts">
             {prompt.fs.map((s) => (
-              <li key={s}>{FS_SCOPE_TEXT[s] ? tr(FS_SCOPE_TEXT[s]) : s}</li>
+              <li key={s}>{choice(s, FS_SCOPE_TEXT[s] ? tr(FS_SCOPE_TEXT[s]) : s)}</li>
             ))}
           </ul>
         )}
@@ -75,15 +112,28 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
             <ul className="perm-hosts">
               {prompt.hosts.map((h) => (
                 <li key={h}>
-                  <code>{h}</code>
+                  <code>{choice(h, h)}</code>
                 </li>
               ))}
             </ul>
           </>
         )}
+        <label>
+          <input
+            data-key="session-only"
+            type="checkbox"
+            checked={session}
+            onChange={(e) => setSession(e.target.checked)}
+          />{' '}
+          {tr('仅本次运行有效')}
+        </label>
         <div className="perm-actions">
-          <button className="perm-btn" data-key="perm-deny" onClick={() => decide(false)}>{tr('拒绝')}</button>
-          <button className="perm-btn primary" data-key="perm-allow" onClick={() => decide(true)}>{tr('允许')}</button>
+          <button className="perm-btn" data-key="perm-deny" onClick={() => decide(false)}>
+            {tr('拒绝')}
+          </button>
+          <button className="perm-btn primary" data-key="perm-allow" onClick={() => decide(true)}>
+            {omit.length ? tr('仅允许已选项') : tr('允许')}
+          </button>
         </div>
       </div>
     </div>

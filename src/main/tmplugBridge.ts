@@ -34,12 +34,13 @@ export const BRIDGE_BODY = `
     return new Promise(function (resolve, reject) {
       seq += 1
       var rid = seq
-      pending.set(rid, { resolve: resolve, reject: reject })
+      if (pending.size >= 256) return reject(new Error("too many plugin calls"))
       send({ kind: 'call', id: rid, method: method, args: args })
       // 回执超时：宿主重载/帧被摘除时别让插件永久挂起
-      setTimeout(function () {
+      var timeout = setTimeout(function () {
         if (pending.delete(rid)) reject(new Error('tmplug rpc timeout: ' + method))
       }, 15000)
+      pending.set(rid, { resolve: resolve, reject: reject, timeout: timeout })
     })
   }
   function notify(method, args) {
@@ -49,6 +50,14 @@ export const BRIDGE_BODY = `
     send({ kind: 'log', level: 'error', message: String((e && e.stack) || e) })
   }
 
+  var failed=false
+  window.addEventListener('error',function(e){
+    if(e.target!==window && e.target.tagName!=='SCRIPT')return
+    failed=true
+    send({kind:'failed',message:String(e.message||'Module failed to load').slice(0,320)})
+  },true)
+  window.addEventListener('load',function(){ if(!failed)send({kind:'ready'}) })
+  window.addEventListener('unhandledrejection',function(e){logErr(e.reason)})
   window.addEventListener('message', function (ev) {
     var d = ev.data
     if (!d || d.__tmplug !== 1 || ev.source !== parent) return
@@ -56,6 +65,7 @@ export const BRIDGE_BODY = `
       var p = pending.get(d.id)
       if (!p) return
       pending.delete(d.id)
+      clearTimeout(p.timeout)
       if (d.ok) p.resolve(d.result)
       else p.reject(new Error(d.error || 'tmplug rpc error'))
       return
@@ -67,7 +77,7 @@ export const BRIDGE_BODY = `
     }
     if (d.kind === 'data') {
       var dm = dataCbs.get(d.termId)
-      if (dm) dm.forEach(function (cb) { try { Promise.resolve(cb(d.data)).catch(logErr) } catch (e) { logErr(e) } })
+      if (dm) dm.forEach(function (cb) { try { Promise.resolve(cb(d.data,d.dropped||0)).catch(logErr) } catch (e) { logErr(e) } })
       return
     }
     if (d.kind === 'invoke') {
@@ -101,8 +111,39 @@ export const BRIDGE_BODY = `
     })
   }
 
+  function store(prefix) {
+    function key(name) {
+      if (typeof name!=='string'||!name.length||name.length>96) throw Error('Invalid storage key')
+      return prefix+name
+    }
+    return {
+      get: function(name) {
+        var raw=localStorage.getItem(key(name))
+        return raw===null ? undefined : JSON.parse(raw)
+      },
+      set: function(name,value) {
+        var raw=JSON.stringify(value)
+        if(typeof raw!=='string'||raw.length>65536)throw Error('Invalid or oversized value')
+        localStorage.setItem(key(name),raw)
+      },
+      remove: function(name) {localStorage.removeItem(key(name))}
+    }
+  }
   var api = {
-    version: '1',
+    insights: {git:function(){return call('insights.git',[])},system:function(){return call('insights.system',[])}},
+    workspace: {active:function(){return call('workspace.active',[])}},
+    editor: {selection:function(){return call('editor.selection',[])}},
+    storage: store('tm.data.'),
+    settings: store('tm.settings.'),
+    commands: { execute: async function(id) {
+      var run=cmdRuns.get(id)
+      if(!run)return false
+      await run()
+      return true
+    }},
+    i18n:{text:function(zh,en){return call('ui.language',[]).then(function(lang){return lang==='en'?en:zh})}},
+    notifications: {show:function(text){return call('notifications.show',[text])}},
+    version: META.apiVersion === 2 ? '2' : '1',
     info: { id: META.id, name: META.name, version: META.version },
     registerCommand: function (d) {
       return d && typeof d === 'object' ? call('registerCommand', [wireCommand(d)]) : Promise.resolve(false)
@@ -177,6 +218,22 @@ export const BRIDGE_BODY = `
       find: function (root, q) { return fsCall('find', [root, q]) }
     },
     panel: {
+      useTheme: function () {
+        if(document.getElementById('tm-panel-theme')) return
+        var link=document.createElement('link')
+        link.id='tm-panel-theme'
+        link.rel='stylesheet'
+        link.href='/__tmplug_panel__.css'
+        document.head.appendChild(link)
+        function apply() {
+          return api.ui.colors().then(function(colors){
+            Object.keys(colors).forEach(function(key){ document.documentElement.style.setProperty('--'+key,colors[key]) })
+          })
+        }
+        api.on('scheme-changed',apply)
+        api.on('theme-changed',apply)
+        apply().catch(logErr)
+      },
       close: function () { notify('panel.close', []) }
     },
     statusbar: {
@@ -200,7 +257,7 @@ export const BRIDGE_BODY = `
   }
 
     window.termManager = {
-    version: '1',
+    version: api.version,
     init: function (id) {
       if (typeof id !== 'string' || id !== META.id) {
         throw new Error("termManager.init: 插件 id 必须是本插件的 id '" + META.id + "'")

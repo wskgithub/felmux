@@ -1,0 +1,88 @@
+# Build a Term Manager 1.1 plugin
+
+[简体中文](plugin-sdk.zh-CN.md) · [API reference](plugins.md) · [Timer source](../examples/focus-timer/main.js)
+
+## Ship a panel
+
+From a checkout with Node.js 22 and dependencies installed via `npm ci`, run the following commands.
+
+```bash
+work=$(mktemp -d)
+npm run plugin -- create "$work/my-panel"
+npm run plugin -- check "$work/my-panel"
+npm run plugin -- pack "$work/my-panel" "$work/my-panel.tmplugin"
+npm run plugin -- check "$work/my-panel.tmplugin"
+echo "$work"
+```
+
+The last two commands should print the same SHA-256. In **Settings → Plugins → Install package**, select the file and review the source, version, activation, permissions and digest. Install it, open the panel and change the UI language to see the greeting update. The CLI refuses to overwrite an existing file. For updates, bump the version, pack to a new filename and import it. Review the old and new versions. Reimporting a previous build also works.
+
+For local development, copy the source directory into the developer folder and use Rescan. Reload destroys the old frame, timers, commands and subscriptions. Save edits first. Use one installation method per ID.
+
+## TypeScript and debugging
+
+```bash
+work=$(mktemp -d)
+npm run plugin -- create-ts "$work/my-panel"
+npm run plugin -- build "$work/my-panel" "$work/my-panel.tmplugin"
+npm run plugin -- check "$work/my-panel.tmplugin"
+```
+
+The scaffold derives `term-manager.d.ts` from the public interfaces. Edit `main.ts` and keep `main.js` reserved for the generated module and manifest entry. Build type-checks in strict mode before bundling for the browser. Only build projects you trust.
+
+The app and CLI parse JavaScript and resolve relative imports, re-exports and literal dynamic imports inside the package. Include extensions, as in `./helper.js`. Computed paths, bare names, external URLs and missing files fail validation. Check exported names and initialization in a real panel. Use Runtime to review errors, activation time and subscriptions. Updates keep one previous package. Review version, author, permissions and digest before restoring it. Local data stays unchanged. Removal also deletes the backup.
+
+## Manifest
+
+```json
+{
+  "apiVersion": 2,
+  "id": "my-panel",
+  "name": "我的面板",
+  "version": "1.0.0",
+  "author": "Example",
+  "description": "显示问候语",
+  "locale": { "name": "My panel", "description": "Shows a greeting", "title": "Hello" },
+  "entry": "main.js",
+  "panel": { "title": "问候" },
+  "activation": "panel"
+}
+```
+
+- Start the ID with a lowercase letter. Use lowercase letters, digits and hyphens, up to 64 characters. Keep it stable because it identifies the storage origin. Built-in IDs take priority, followed by managed packages and developer folders.
+- Entry points must be nonempty .js or .mjs modules. Panels load when first opened. Use `activation: "startup"` for background commands and status items. This is the default without a panel.
+- `termManager.init('my-panel')` returns [TmScopedApi](../src/shared/types.ts). Call `tm.panel.useTheme()` for host controls and colors. Read `tm.ui.language()` and subscribe to `language-changed`. Optional English strings in `locale` appear in the plugin center.
+- A package is UTF-8 JSON shaped like `{"format":1,"files":{"manifest.json":"...","main.js":"..."}}`. Limits are 2 MiB total, 64 text resources, 1,000,000 bytes per file and 64 KiB for the manifest. Use ASCII names starting with a letter or digit. Supported resources are .js, .mjs, .css, .json and .svg. The packer skips hidden files and node_modules and rejects symlinks. Package a clean directory and check its contents for private configuration.
+
+## Permissions and lifetime
+
+Declare only necessary capabilities in `permissions`. Log Lens uses `{"terminal":["tabs","output"]}`. API 2 allows individual permissions and session-only decisions. Changes to the source or contents require another decision. Denying a terminal request stops activation. A plugin requesting only files or network access may still run with those capabilities blocked.
+
+| Declaration | Access |
+| --- | --- |
+| terminal.tabs | List, select and activate tabs, read directories and receive tab events |
+| terminal.output | `tm.terminals.subscribe(id, (data, dropped) => ...)` receives new output, possibly including secrets |
+| terminal.input | `tm.terminals.write` can execute shell commands |
+| terminal.create | `tm.tabs.create` can launch configured programs |
+| terminal.selection | `tm.editor.selection()` returns up to 65,536 UTF-16 code units |
+| terminal.tasks | `tm.on('task-completed', cb)` reports tab ID, exit code and duration for OSC 133 completions |
+| terminal.git | `tm.insights.git()` returns status, the last 12 commits and changes in the active repository |
+| terminal.system | `tm.insights.system()` reports CPU, memory, root volume and load |
+| fs | Array of `read` and/or `write`, across the filesystem as the current user |
+| connect | Up to eight HTTPS origins. HTTP is limited to localhost and 127.0.0.1 |
+
+Call the function returned by subscribe to stop. API 2 batches live output per plugin and tab every 40 ms, keeping the latest 65,536 UTF-16 code units. The second argument reports omitted code units. Use this for monitoring. For lossless archives, capture at the source. Closing a panel preserves its frame. Listen for `panel-visibility` to suspend work while hidden, as in [Log Lens](../plugins-builtin/log-lens/main.js).
+
+Existing declarative profiles, commands and themes use the [folder format](plugins.md). Legacy scripts require confirmation of full terminal access. Earlier grants require review. Removing a managed package clears its grant and retains origin-local data. Move a manual folder out of the plugins directory to uninstall it.
+
+### Author notes
+
+- `tm.workspace.active()` requires `terminal.tabs` and returns the active tab ID and directory. Space calls to the insights API by at least 500 ms. Handle denials, missing repositories and timeouts.
+- `tm.storage` and `tm.settings` provide separate localStorage namespaces with synchronous `get`, `set` and `remove`. Keys are limited to 96 characters, serialized values to 65,536 UTF-16 code units each. Keep credentials out.
+- `await tm.i18n.text('中文','English')` selects UI text. `tm.commands.execute(id)` runs a command registered by this plugin. `tm.notifications.show(text)` shows an in-app message at most once every three seconds per plugin.
+- Set `suspendAfter` to an integer between 1 and 86400 seconds for a panel to unload after being hidden. By default frames stay loaded. Users can also suspend a panel manually. Save important input before suspension.
+- Deny stops scripts requesting terminal permissions. Allowing a subset still starts the script. Calls without permission reject or are ignored. Filesystem grants cover paths accessible to the current user.
+
+## Share with the community
+
+Publish the package, source and license in your repository, post the SHA-256 independently and share an [issue](https://github.com/wskgithub/term-manager/issues) describing supported versions, permissions, storage and steps to try it. For example contributions, include both UI languages and test permission denial, repeated activation and narrow panels. Author names are self-reported and hashes verify file contents. Install only trusted code. Distribution is offline, without a hosted store, auto-update or publisher signatures.

@@ -1,0 +1,17 @@
+{
+  "apiVersion": 2,
+  "id": "text-stats",
+  "name": "文本统计",
+  "author": "Term Manager Examples",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "panel": {
+    "title": "统计"
+  },
+  "description": "粘贴文本，统计行数、Unicode 码点和 UTF-8 字节。",
+  "locale": {
+    "name": "Text statistics",
+    "title": "Text",
+    "description": "Count lines, Unicode code points and UTF-8 bytes in pasted text."
+  }
+}

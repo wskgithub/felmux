@@ -1,7 +1,7 @@
+import panelCss from './panel.css?raw'
 import { protocol } from 'electron'
-import { readFile } from 'node:fs/promises'
-import { extname, join, resolve, sep } from 'node:path'
-import { validEntryPath, type PluginRegistry } from './plugins'
+import { extname, join } from 'node:path'
+import type { PluginRegistry } from './plugins'
 import { BRIDGE_BODY } from './tmplugBridge'
 import { filesProbe } from './testRunner'
 
@@ -36,15 +36,10 @@ function pluginFrameCsp(plugins: PluginRegistry, id: string): string {
   ].join('; ')
 }
 
-/**
- * 合成宿主页 tmplug://<id>/__tmplug_host__?entry=<相对路径>：沙箱 iframe 的
- * 文档本体。CSP 逐插件合成（见 pluginFrameCsp），帧桥与插件 entry 以同源
- * 资源引用加载（script-src 'self' 即覆盖，无需 unsafe-inline）。entry 经
- * validEntryPath 复核——渲染层只传来字符串，协议侧与 manifest 侧同口径
- */
-function servePluginHostPage(plugins: PluginRegistry, u: URL, dir: string, id: string): Response {
+// Only the registered entry may run, with the CSP for its reviewed snapshot.
+function servePluginHostPage(plugins: PluginRegistry, u: URL, id: string): Response {
   const entry = u.searchParams.get('entry') ?? ''
-  if (!entry || !validEntryPath(dir, entry)) {
+  if (!entry || !plugins.acceptsEntry(id, entry)) {
     return new Response('bad entry', { status: 400 })
   }
   const html =
@@ -73,22 +68,13 @@ function servePluginHostPage(plugins: PluginRegistry, u: URL, dir: string, id: s
 function servePluginBridge(plugins: PluginRegistry, id: string): Response {
   const meta = plugins.getMeta(id)
   if (!meta) return new Response('unknown plugin', { status: 404 })
-  const js =
-    'window.__TMPLUG_META__ = ' +
-    JSON.stringify({ id, name: meta.name, version: meta.version }) +
-    ';\n' +
-    BRIDGE_BODY
+  const js = 'window.__TMPLUG_META__ = ' + JSON.stringify({ id, ...meta }) + ';\n' + BRIDGE_BODY
   return new Response(js, {
     headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }
   })
 }
 
-/**
- * tmplug:// 处理器。id → 目录的解析以 PluginRegistry 为唯一权威（重复 id 先到
- * 先得，同 id 的影子目录无从越权）；相对路径解码后拒 .. 段，resolve 后必须
- * 仍在插件目录内（双保险）；扩展名白名单外一律 403。渲染层只拿得到 id 与
- * entry 相对路径，绝对路径不出主进程
- */
+// Text resources come from the exact snapshot used for permission checks.
 export function registerTmplugProtocol(plugins: PluginRegistry): void {
   protocol.handle('tmplug', (request) => {
     try {
@@ -100,37 +86,28 @@ export function registerTmplugProtocol(plugins: PluginRegistry): void {
       if (!dir) return new Response('unknown plugin', { status: 404 })
       const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '')
       // Tier 2 合成资源优先（保留名，永远到不了磁盘查询）
-      if (rel === TMPLUG_HOST_PATH) return servePluginHostPage(plugins, u, dir, u.hostname)
+      if (rel === TMPLUG_HOST_PATH) return servePluginHostPage(plugins, u, u.hostname)
+      if (rel === '__tmplug_panel__.css')
+        return new Response(panelCss, { headers: { 'content-type': 'text/css' } })
       if (rel === TMPLUG_BRIDGE_PATH) return servePluginBridge(plugins, u.hostname)
       if (!rel || rel.split('/').includes('..')) {
         return new Response('bad path', { status: 400 })
       }
-      const abs = resolve(dir, rel)
-      if (!abs.startsWith(dir + sep)) return new Response('forbidden', { status: 403 })
-      const mime = TMPLUG_MIME[extname(abs).toLowerCase()]
+      const mime = TMPLUG_MIME[extname(rel).toLowerCase()]
       if (!mime) return new Response('unsupported type', { status: 403 })
-      // module 脚本（<script type="module">）一律按 CORS 模式取数：tmplug:// 是
-      // 每插件独立 origin，file:// 页面加载即跨源，无 ACAO 头会被浏览器拒掉
-      return readFile(abs).then(
-        (data) => {
-          if (
-            __E2E__ &&
-            u.hostname === 'files' &&
-            rel === 'main.js' &&
-            dir === join(__dirname, '..', '..', 'plugins-builtin', 'files')
-          ) {
-            data = Buffer.concat([data, Buffer.from(filesProbe)])
-          }
-          return new Response(new Uint8Array(data), {
-            headers: {
-              'content-type': mime,
-              'cache-control': 'no-cache',
-              'access-control-allow-origin': '*'
-            }
-          })
-        },
-        () => new Response('not found', { status: 404 })
-      )
+      let data = plugins.resource(u.hostname, rel)
+      if (!data) return new Response('not found', { status: 404 })
+      if (
+        __E2E__ &&
+        u.hostname === 'files' &&
+        rel === 'main.js' &&
+        dir === join(__dirname, '..', '..', 'plugins-builtin', 'files')
+      ) {
+        data = Buffer.concat([data, Buffer.from(filesProbe)])
+      }
+      return new Response(new Uint8Array(data), {
+        headers: { 'content-type': mime, 'cache-control': 'no-store' }
+      })
     } catch {
       return new Response('bad request', { status: 400 })
     }

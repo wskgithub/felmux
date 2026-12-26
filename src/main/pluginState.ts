@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { join, dirname } from 'path'
 
 // 插件管理 UI 的禁用态存储：userData/plugin-state.json。
 // 形态 {version:1, disabled:['<插件id>', ...]}：
@@ -18,8 +18,8 @@ export class PluginStateStore {
   private file = ''
   private disabled = new Set<string>()
 
-  load(): void {
-    this.file = join(app.getPath('userData'), 'plugin-state.json')
+  load(root = app.getPath('userData')): void {
+    this.file = join(root, 'plugin-state.json')
     const raw = existsSync(this.file) ? readFileSync(this.file, 'utf-8') : ''
     this.disabled.clear()
     if (raw) {
@@ -50,7 +50,7 @@ export class PluginStateStore {
     else disabled.delete(id)
     const out: StateFile = { version: 1, disabled: [...disabled].sort() }
     const next = JSON.stringify(out, null, 2)
-    mkdirSync(app.getPath('userData'), { recursive: true })
+    mkdirSync(dirname(this.file), { recursive: true })
     const temp = this.file + '.' + process.pid + '.tmp'
     writeFileSync(temp, next, { mode: 0o600 })
     renameSync(temp, this.file)

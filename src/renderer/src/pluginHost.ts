@@ -1,3 +1,6 @@
+import { PluginOutput } from '../../shared/pluginOutput'
+import { activationState, allowedMethod, pluginLabel } from '../../shared/pluginRuntime'
+import type { TerminalScope } from '../../shared/types'
 import { tr, language } from '../../shared/i18n'
 // 代码级插件宿主（L3 Tier 2）：manifest 带 entry 的插件各自跑在一个
 // sandbox iframe 里（tmplug://<id>/__tmplug_host__ 合成页，每插件独立 origin），
@@ -26,7 +29,7 @@ import type {
   TmPluginEventName,
   TmRuntimeCommandDef,
   TmStatusItem,
-  TmStatusbarEntry,
+  TmStatusbarEntry
 } from '../../shared/types'
 import { sanitizeTheme, validColor } from '../../shared/themes'
 import type { PaletteCommand } from './palette'
@@ -34,6 +37,9 @@ import type { PaletteCommand } from './palette'
 export interface PluginHostDeps {
   newTab(profileId?: string, cwd?: string): Promise<TermInfo | undefined>
   activateTab(id: string): void
+  insight(id: string, request: string, kind: 'git' | 'system'): Promise<unknown>
+  selection(): string
+  showNotice(text: string): void
   getTabs(): TermInfo[]
   getActiveId(): string
   getThemeDefs(): ThemeDef[]
@@ -59,7 +65,7 @@ export interface HostSnapshot {
   commands: PaletteCommand[]
   themes: ThemeDef[]
   statusbar: TmStatusbarEntry[]
-  /** 已挂面板帧的插件（面板 header 切换器数据源） */
+  runtime: Record<string, { state: string; error?: string; loadMs?: number; listeners?: number }>
   panels: TmPanelEntry[]
 }
 
@@ -71,6 +77,8 @@ export interface PluginPermPrompt {
   name: string
   hosts: string[]
   fs: PluginFsScope[]
+  terminal: TerminalScope[]
+  legacy: boolean
 }
 
 // 防病态插件：单插件注册物上限（与主进程 manifest caps 同文化）
@@ -83,13 +91,15 @@ const MAX_WRITE_CHUNK = 16_384
 
 const LOCAL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const EVENT_NAMES = new Set<string>([
+  'task-completed',
+  'panel-visibility',
   'tab-created',
   'tab-closed',
   'tab-activated',
   'tab-renamed',
   'language-changed',
   'theme-changed',
-  'scheme-changed',
+  'scheme-changed'
 ])
 
 // ── 帧桥消息形态（帧 → 宿主）──
@@ -106,12 +116,18 @@ interface TmFrameLog {
   level: string
   message: string
 }
-type TmFrameMsg = TmFrameCall | TmFrameLog
+type TmFrameMsg = TmFrameCall | TmFrameLog | { kind: 'ready' } | { kind: 'failed'; message: string }
 
 // 宿主 → 帧的消息（reply/event/data/invoke）在 post 处内联构造，不单独建模
 
 interface FrameEntry {
   id: string
+  info: PluginInfo
+  sleep?: number
+  started: number
+  loadMs?: number
+  timeout: number
+  ready: boolean
   frameKey: string
   frame: HTMLIFrameElement
   /** 帧的 origin（`tmplug://<id>`），回执与推送的 targetOrigin */
@@ -160,15 +176,17 @@ interface EventSub {
 const eventReg = new Map<TmPluginEventName, EventSub[]>()
 
 interface DataSub {
+  output?: PluginOutput
   pluginId: string
   token: number
   cb: (data: string) => void
 }
 const dataReg = new Map<string, DataSub[]>() // key = 标签 id
 
-// manifest 的 panel 声明缓存（id → title/icon）：面板 header 的展示数据源，
-// loadCodePlugins 消费 plugins:list 时写入，帧拆除时一并清
-const panelDefs = new Map<string, { title: string; icon?: string }>()
+let catalog: PluginInfo[] = []
+const failures = new Map<string, { key: string; message: string }>()
+let visible: string | null = null
+const requested = new Set<string>()
 
 function countOwned<T extends { pluginId: string }>(m: Iterable<T>, pid: string): number {
   let n = 0
@@ -182,8 +200,14 @@ function postTo(id: string, msg: unknown): void {
   f?.frame.contentWindow?.postMessage(msg, f.origin)
 }
 
-function replyTo(src: MessageEventSource | null, origin: string, rid: number, ok: boolean, payload: unknown): void {
-  if (!src) return
+function replyTo(
+  src: MessageEventSource | null,
+  origin: string,
+  rid: number,
+  ok: boolean,
+  payload: unknown
+): void {
+  if (!src || !rid) return
   const msg = { __tmplug: 1, kind: 'reply', id: rid, ok } as Record<string, unknown>
   if (ok) msg.result = payload === undefined ? null : payload
   else msg.error = String(payload)
@@ -231,30 +255,52 @@ function buildStatusEntries(): TmStatusbarEntry[] {
 }
 
 function buildPanelEntries(): TmPanelEntry[] {
-  const out: TmPanelEntry[] = []
-  for (const f of frames.values()) {
-    if (!f.panel) continue
-    const meta = pluginMeta.get(f.id)
-    // panel 的展示字段来自 manifest（loadCodePlugins 消费时存进 meta 扩展位）
-    const p = panelDefs.get(f.id)
-    out.push({
-      pluginId: f.id,
-      builtin: meta?.builtin,
-      name: meta?.name ?? f.id,
-      title: p?.title ?? meta?.name ?? f.id,
-      icon: p?.icon
-    })
-  }
-  return out
+  return catalog.flatMap((p) =>
+    p.panel && !p.disabled
+      ? [
+          {
+            pluginId: p.id,
+            builtin: p.builtin,
+            name: p.name,
+            title: p.panel.title,
+            locale: p.locale,
+            icon: p.panel.icon
+          }
+        ]
+      : []
+  )
 }
-
-function notify(): void {
-  if (!changeCb) return
-  changeCb({
-    commands: buildCommandSnapshot(),
-    themes: themeReg.size ? [...themeReg.values()].map((e) => e.def) : [],
-    statusbar: buildStatusEntries(),
-    panels: buildPanelEntries()
+let scheduled = false
+function notify() {
+  if (scheduled) return
+  scheduled = true
+  queueMicrotask(() => {
+    scheduled = false
+    if (!changeCb) return
+    const runtime: HostSnapshot['runtime'] = Object.create(null)
+    for (const p of catalog) {
+      const frame = frames.get(p.id)
+      const error = failures.get(p.id)?.message
+      runtime[p.id] = {
+        state: error
+          ? 'failed'
+          : frame
+            ? frame.ready
+              ? 'running'
+              : 'loading'
+            : activationState(p, requested.has(p.id)),
+        loadMs: frame?.loadMs,
+        listeners: frame ? countOwnedEventSubs(p.id) + countOwnedDataSubs(p.id) : undefined,
+        error
+      }
+    }
+    changeCb({
+      commands: buildCommandSnapshot(),
+      themes: [...themeReg.values()].map((e) => e.def),
+      statusbar: buildStatusEntries(),
+      panels: buildPanelEntries(),
+      runtime
+    })
   })
 }
 
@@ -268,7 +314,29 @@ function validToken(t: unknown): t is number {
  * 这里重建为向帧推送 invoke/event/data 的桩）
  */
 function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown> {
+  let lastSample = 0
+  const sample = (kind: 'git' | 'system') => {
+    const request = frames.get(id)?.info.requestId
+    if (!deps || !request || Date.now() - lastSample < 500) throw Error('Please wait')
+    lastSample = Date.now()
+    return deps.insight(id, request, kind)
+  }
+  let notified = 0
   return {
+    'insights.git': () => sample('git'),
+    'insights.system': () => sample('system'),
+    'workspace.active': async () => {
+      const active = deps?.getActiveId()
+      if (!active || !deps) return
+      return { id: active, cwd: await deps.termCwd(active) }
+    },
+    'editor.selection': () => deps?.selection().slice(0, 65536) ?? '',
+    'notifications.show': (text) => {
+      if (!deps || typeof text !== 'string' || !text.trim() || Date.now() - notified < 3000) return false
+      notified = Date.now()
+      deps.showNotice(id + ' · ' + text.slice(0, 180))
+      return true
+    },
     registerCommand: (w) => {
       if (!deps || typeof w !== 'object' || w === null) return false
       const r = w as Record<string, unknown>
@@ -296,7 +364,11 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
     registerTheme: (t) => {
       if (!deps || typeof t !== 'object' || t === null) return false
       const cleaned = sanitizeTheme(t, `plugin:${id}:dyn`)
-      if (!cleaned || typeof (t as { id?: unknown }).id !== 'string' || !LOCAL_ID_RE.test((t as { id: string }).id)) {
+      if (
+        !cleaned ||
+        typeof (t as { id?: unknown }).id !== 'string' ||
+        !LOCAL_ID_RE.test((t as { id: string }).id)
+      ) {
         return false
       }
       const localId = (t as { id: string }).id
@@ -322,8 +394,16 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
       const list = eventReg.get(event) ?? []
       list.push(entry)
       eventReg.set(event, list)
+      if (
+        event === 'panel-visibility' &&
+        visible !== id &&
+        list.filter((e) => e.pluginId === id).length === 1
+      )
+        entry.cb({ visible: false })
+      notify()
     },
     off: (token) => {
+      notify()
       if (!validToken(token)) return
       for (const [ev, list] of [...eventReg]) {
         const next = list.filter((e) => !(e.pluginId === id && e.token === token))
@@ -333,20 +413,25 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
     sub: (termId, token) => {
       if (typeof termId !== 'string' || !validToken(token)) return
       if (countOwnedDataSubs(id) >= MAX_DATA_SUBS_PER_PLUGIN) return
-      const entry: DataSub = {
-        pluginId: id,
-        token,
-        cb: (data) => postTo(id, { __tmplug: 1, kind: 'data', termId, data })
-      }
+      if (!deps?.getTabs().some((t) => t.id === termId)) return
       const subs = dataReg.get(termId) ?? []
-      subs.push(entry)
+      const emit = (data: string, dropped = 0) =>
+        postTo(id, { __tmplug: 1, kind: 'data', termId, data, dropped })
+      const output =
+        frames.get(id)?.info.apiVersion === 2
+          ? (subs.find((s) => s.pluginId === id)?.output ?? new PluginOutput(emit))
+          : undefined
+      subs.push({ pluginId: id, token, output, cb: output ? (data) => output.push(data) : emit })
       dataReg.set(termId, subs)
+      notify()
     },
     unsub: (token) => {
+      notify()
       if (!validToken(token)) return
       for (const [tid, subs] of [...dataReg]) {
         const next = subs.filter((s) => !(s.pluginId === id && s.token === token))
         if (next.length === subs.length) continue
+        if (!next.some((s) => s.pluginId === id)) subs.find((s) => s.pluginId === id)?.output?.dispose()
         if (next.length) dataReg.set(tid, next)
         else dataReg.delete(tid)
       }
@@ -442,11 +527,7 @@ function countOwnedEventSubs(pid: string): number {
 }
 
 /** fs 通道透传（buildImpls 的局部 helper）：宿主无本地校验——防御全在主进程 */
-function fsPassthrough(
-  pluginId: string,
-  op: string,
-  args: unknown[]
-): Promise<FsCallShape> {
+function fsPassthrough(pluginId: string, op: string, args: unknown[]): Promise<FsCallShape> {
   if (!deps) return Promise.resolve({ ok: false, error: 'host not ready' })
   return deps.pluginFsCall(pluginId, op, args)
 }
@@ -475,12 +556,33 @@ export function initPluginHost(d: PluginHostDeps): void {
         }
       }
       if (!entry || ev.origin !== entry.origin) return
+      if (d.kind === 'ready') {
+        if (entry.ready) return
+        entry.ready = true
+        entry.loadMs = Math.round(performance.now() - entry.started)
+        window.clearTimeout(entry.timeout)
+        notify()
+        return
+      }
+      if (d.kind === 'failed') {
+        failFrame(entry, String(d.message).slice(0, 320))
+        return
+      }
       if (d.kind === 'log') {
         // 插件帧的异常回传（帧 console 渲染层默认看不到）
         console.error(tr('[plugin-host] 插件 {0} 帧内错误:', entry.id), d.message)
         return
       }
       if (d.kind !== 'call' || typeof d.method !== 'string') return
+      if (
+        !Object.hasOwn(entry.impls, d.method) ||
+        !Array.isArray(d.args) ||
+        d.args.length > 4 ||
+        !allowedMethod(entry.info, d.method, d.args)
+      ) {
+        replyTo(ev.source, entry.origin, d.id, false, 'Permission denied or unknown method')
+        return
+      }
       const impl = entry.impls[d.method]
       const src = ev.source
       if (typeof impl !== 'function') {
@@ -519,10 +621,12 @@ function ensureContainer(): void {
   document.body.appendChild(container)
 }
 
-function createFrame(id: string, entry: string, frameKey: string, panel?: { title: string; icon?: string }): void {
+function createFrame(info: PluginInfo, frameKey: string): void {
+  const { id, panel, entry } = info
+  if (!entry) return
   if (frames.has(id)) return
-  const body = panel ? deps?.getPanelBodyEl() ?? null : null
-  if (panel) panelDefs.set(id, { title: panel.title, icon: panel.icon })
+  const body = panel ? (deps?.getPanelBodyEl() ?? null) : null
+
   ensureContainer()
   const frame = document.createElement('iframe')
   // allow-same-origin：tmplug://<id> 是每插件独立 origin（与应用页面跨源），
@@ -538,90 +642,118 @@ function createFrame(id: string, entry: string, frameKey: string, panel?: { titl
   // 执行（命令/状态栏仍可用），下次 plugins:list 重扫时回到面板
   if (panel && body) body.appendChild(frame)
   else container!.appendChild(frame)
-  frames.set(id, {
+  const item: FrameEntry = {
+    info,
+    ready: false,
+    started: performance.now(),
+    timeout: window.setTimeout(() => failFrame(item, 'Activation timeout'), 15000),
     id,
     frameKey,
     frame,
     origin: `tmplug://${id}`,
     impls: buildImpls(id),
     panel: panel ? true : undefined
-  })
-  if (panel) {
-    if (activePanelId) frame.style.display = 'none'
-    else setActivePanel(id)
-    notify()
   }
+  frames.set(id, item)
+  syncSleep(item)
+  if (panel) frame.style.display = activePanelId === id ? '' : 'none'
 }
 
-function removeFrame(id: string): void {
-  const f = frames.get(id)
-  if (!f) return
+function failFrame(item: FrameEntry, message: string) {
+  if (frames.get(item.id) !== item) return
+  failures.set(item.id, { message, key: item.frameKey })
+  removeFrame(item.id)
+}
+function removeFrame(id: string) {
+  const item = frames.get(id)
+  if (!item) return
+  window.clearTimeout(item.timeout)
+  window.clearTimeout(item.sleep)
   frames.delete(id)
-  f.frame.remove()
-  panelDefs.delete(id)
-  // 激活面板被移除：顺延到剩余面板（保持「body 内恒有一个可见面板帧」），
-  // 无剩余面板则清空激活态
-  if (f.panel && activePanelId === id) {
-    const next = [...frames.values()].find((x) => x.panel)
-    if (next) setActivePanel(next.id)
-    else activePanelId = null
-    notify()
-  }
+  item.frame.remove()
+  teardown(id)
 }
 
-/** 切换可见面板（多面板插件共用一个 body 区，一次只显示一个）；同时是
- *  App 面板 header 高亮的数据同步点（App 持同名 state 并调此处） */
-export function setActivePanel(pluginId: string): void {
+export function setActivePanel(pluginId: string) {
   activePanelId = pluginId
-  for (const f of frames.values()) {
-    if (!f.panel) continue
-    f.frame.style.display = f.id === pluginId ? '' : 'none'
+  for (const f of frames.values()) if (f.panel) f.frame.style.display = f.id === pluginId ? '' : 'none'
+}
+export function focusPanelFrame(id: string) {
+  frames.get(id)?.frame.focus()
+}
+
+function syncSleep(item: FrameEntry) {
+  if (visible === item.id) {
+    window.clearTimeout(item.sleep)
+    item.sleep = undefined
+  } else if (item.sleep === undefined && item.info.suspendAfter) {
+    item.sleep = window.setTimeout(() => {
+      if (frames.get(item.id) === item) suspendPanel(item.id)
+    }, item.info.suspendAfter * 1000)
   }
 }
 
-/** 把键盘焦点交给面板帧（面板打开/切入时调用；iframe.focus 让按键直达插件 UI） */
-export function focusPanelFrame(pluginId: string): void {
-  const f = frames.get(pluginId)
-  if (f?.panel) f.frame.focus()
+export function showPanel(id: string | null) {
+  if (visible !== id) {
+    const old = visible
+    visible = id
+    for (const item of frames.values()) syncSleep(item)
+    const listeners = eventReg.get('panel-visibility')
+    if (old) listeners?.find((s) => s.pluginId === old)?.cb({ visible: false })
+    if (id) listeners?.find((s) => s.pluginId === id)?.cb({ visible: true })
+  }
+  if (id) requested.add(id)
+  return loadCodePlugins(catalog)
+}
+export function suspendPanel(id: string) {
+  if (visible === id || frames.get(id)?.info.activation !== 'panel') return
+  requested.delete(id)
+  removeFrame(id)
+}
+export function restartPlugin(id: string) {
+  removeFrame(id)
+  failures.delete(id)
+  requested.add(id)
 }
 
-// 每次扫描都返回完整的待确认列表。仅挂载当前已决策的帧，来源、版本、
-// 声明变化后必须销毁旧帧和注册物，避免沿用旧 CSP。
 export function loadCodePlugins(infos: PluginInfo[]): PluginPermPrompt[] {
+  catalog = infos
+  const active = new Set(infos.filter((p) => !p.disabled && p.entry).map((p) => p.id))
+  for (const id of requested) if (!active.has(id)) requested.delete(id)
+  for (const id of failures.keys()) if (!active.has(id)) failures.delete(id)
   const prompts: PluginPermPrompt[] = []
-  const present = new Set<string>()
+  const keep = new Set<string>()
   for (const info of infos) {
-    if (info.disabled || !info.entry || !info.requestId) continue
+    const state = activationState(info, requested.has(info.id))
     const perm = info.permDecision
-    if (perm && !perm.decided) {
+    if (state === 'prompt' && perm)
       prompts.push({
-        id: info.id, name: info.name, requestId: info.requestId,
-        builtin: !!info.builtin, hosts: perm.hosts, fs: perm.fs
+        id: info.id,
+        name: pluginLabel(info).name,
+        requestId: info.requestId!,
+        builtin: !!info.builtin,
+        hosts: perm.hosts,
+        fs: perm.fs,
+        terminal: info.permissions?.terminal ?? [],
+        legacy: info.apiVersion === 1
       })
-      continue
-    }
-    present.add(info.id)
-    const frameKey = JSON.stringify([info.requestId, info.version, info.panel, perm?.denied])
-    const existing = frames.get(info.id)
-    if (existing?.frameKey === frameKey) continue
-    if (existing) {
-      removeFrame(info.id)
-      teardown(info.id)
-    }
+    if (state !== 'running') continue
+    keep.add(info.id)
+    const key = JSON.stringify([info.requestId, perm?.denied, perm?.omit])
+    if (frames.get(info.id)?.frameKey === key || failures.get(info.id)?.key === key) continue
+    removeFrame(info.id)
+    failures.delete(info.id)
     pluginMeta.set(info.id, { builtin: info.builtin, name: info.name, version: info.version })
-    createFrame(info.id, info.entry, frameKey, info.panel)
+    createFrame(info, key)
   }
-  for (const id of frames.keys()) {
-    if (present.has(id)) continue
-    removeFrame(id)
-    teardown(id)
-  }
+  for (const id of frames.keys()) if (!keep.has(id)) removeFrame(id)
+  notify()
   return prompts
 }
 
 function teardown(pid: string): void {
   pluginMeta.delete(pid)
-  panelDefs.delete(pid)
+
   for (const [k, v] of [...cmdReg]) if (v.pluginId === pid) cmdReg.delete(k)
   for (const [k, v] of [...themeReg]) if (v.pluginId === pid) themeReg.delete(k)
   for (const [k, v] of [...statusReg]) if (v.pluginId === pid) statusReg.delete(k)
@@ -630,6 +762,7 @@ function teardown(pid: string): void {
     if (next.length !== list.length) eventReg.set(ev, next)
   }
   for (const [id, subs] of [...dataReg]) {
+    subs.find((s) => s.pluginId === pid)?.output?.dispose()
     const next = subs.filter((s) => s.pluginId !== pid)
     if (next.length === subs.length) continue
     if (next.length) dataReg.set(id, next)
@@ -641,9 +774,17 @@ function teardown(pid: string): void {
 /** App 在标签生命周期/设置变化处调用：向插件帧扇出事件（桩内推消息，天然
     隔离异常——帧侧桥再向插件回调 try/catch） */
 export function emitTmEvent(event: TmPluginEventName, payload: unknown): void {
+  if (event === 'tab-closed') {
+    const id = (payload as { id: string }).id
+    for (const sub of dataReg.get(id) ?? []) sub.output?.dispose()
+    dataReg.delete(id)
+  }
   const list = eventReg.get(event)
   if (!list?.length) return
-  for (const e of [...list]) {
+  const sent = new Set<string>()
+  for (const e of list) {
+    if (sent.has(e.pluginId)) continue
+    sent.add(e.pluginId)
     try {
       e.cb(payload)
     } catch (err) {
@@ -656,7 +797,14 @@ export function emitTmEvent(event: TmPluginEventName, payload: unknown): void {
 export function dispatchTermData(id: string, data: string): void {
   const subs = dataReg.get(id)
   if (!subs?.length) return
-  for (const s of [...subs]) {
+  if (subs.length === 1) {
+    subs[0].cb(data)
+    return
+  }
+  const sent = new Set<string>()
+  for (const s of subs) {
+    if (sent.has(s.pluginId)) continue
+    sent.add(s.pluginId)
     try {
       s.cb(data)
     } catch (err) {

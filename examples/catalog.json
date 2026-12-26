@@ -1,0 +1,12 @@
+[
+  {
+    "id": "focus-timer",
+    "license": "MIT",
+    "sha256": "d800c067d81355a2b3adda6ed79fec188994a154e6da1376e0975d037aa5cb02"
+  },
+  {
+    "id": "text-stats",
+    "license": "MIT",
+    "sha256": "7046f0b7aabed6fca5ef6cd07fa76cd59a51d518cfc8aac25f2450c01de4afd5"
+  }
+]

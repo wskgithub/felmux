@@ -1,7 +1,16 @@
 import { tr } from '../shared/i18n'
+import {
+  bundleDirectory,
+  directorySnapshot,
+  parsePackage,
+  PluginPackages,
+  summary,
+  type PluginBundle
+} from './pluginPackages'
+import type { PluginIssue } from '../shared/types'
 import { app } from 'electron'
 import { createHash } from 'crypto'
-import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
 import { join } from 'path'
 import type {
   PluginAction,
@@ -20,19 +29,8 @@ import { findOnPath, validProfile } from './profiles'
 
 export type { PluginInfo } from '../shared/types'
 
-// 声明式插件注册表：plugins/<目录>/manifest.json，一个文件夹一个插件。
-// 能力封闭为三类数据贡献——注入 profile（新标签菜单/面板可选）、命令面板条目
-// （动作词汇封闭，见 PluginAction）、主题包（themes/ 子目录，与全局主题同格式、
-// id 命名空间化）。零代码执行、零网络：manifest 是纯数据，安装即信任其声明的
-// 内容（launch 动作 = 用户亲手在面板触发）。文件夹在即生效、删除即停用，
-// 无启用状态持久化（管理界面属后续阶段）。
-//
-// 扫描目录两级：用户目录 userData/plugins（先扫，先到先得）+ 内置目录
-// （安装包 resources/plugins，仓库 plugins-builtin/ 同源；dev 直读仓库）。
-// 同 id 时用户副本整体覆盖内置——官方插件可被本地替换/降级，内置目录只读。
-//
-// 只读不落盘（同 ThemeRegistry）：plugins:list 每次调用重扫。
-
+// The registry owns discovery, source precedence, and enablement. Official resources
+// are immutable for the lifetime of the process. User folders remain live for development.
 const LOCAL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 // 插件 id 更严：全小写（它要进 palette 的 data-key 与主题 id 命名空间）
 const PLUGIN_ID_RE = /^[a-z0-9-]{1,64}$/
@@ -74,6 +72,9 @@ export function validEntryPath(dir: string, entry: string): boolean {
 }
 
 interface LoadedPlugin extends PluginInfo {
+  files?: Record<string, string>
+  digest?: string
+  stamp?: string
   // 本地 profile id 集：launch 动作引用合法性的校验依据
   localProfileIds: Set<string>
   // 插件目录绝对路径：tmplug:// 协议解析的唯一权威（重复 id 先到先得）
@@ -180,18 +181,34 @@ function validAction(
       }
       return { type: 'set-scheme', id: a.id }
     default:
-      console.error(tr('[plugins] {0}: 未知 action 类型 \'{1}\'，丢弃', source, String(a.type)))
+      console.error(tr("[plugins] {0}: 未知 action 类型 '{1}'，丢弃", source, String(a.type)))
       return null
   }
 }
 
-function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
+function fromBundle(p: PluginBundle, dir: string): LoadedPlugin {
+  return {
+    ...summary(p),
+    dir,
+    files: p.files,
+    digest: p.digest,
+    profiles: [],
+    commands: [],
+    themes: [],
+    localProfileIds: new Set(),
+    declaredFs: p.permissions?.fs ?? []
+  }
+}
+
+function loadPlugin(dir: string, dirName: string, previous?: LoadedPlugin): LoadedPlugin | null {
   const source = `plugins/${dirName}`
   let raw: string
   try {
+    const st = lstatSync(join(dir, 'manifest.json'))
+    if (!st.isFile() || st.size > 65536) return null
     raw = readFileSync(join(dir, 'manifest.json'), 'utf-8')
   } catch (e) {
-    console.error(tr('[plugins] {0}: manifest.json 读取失败, skipped:', source), e)
+    console.error(tr('[plugins] {0}: manifest.json 读取失败, skipped:', source), String(e))
     return null
   }
   let parsed: unknown
@@ -203,6 +220,12 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
   }
   if (typeof parsed !== 'object' || parsed === null) return null
   const r = parsed as Record<string, unknown>
+  if (r.apiVersion === 2) {
+    const snapshot = directorySnapshot(dir)
+    if (previous?.stamp === snapshot.stamp) return previous
+    return { ...fromBundle(parsePackage(snapshot.read()), dir), stamp: snapshot.stamp }
+  }
+  if (r.apiVersion !== undefined && r.apiVersion !== 1) throw Error('apiVersion')
   if (typeof r.id !== 'string' || !PLUGIN_ID_RE.test(r.id)) {
     console.error(tr('[plugins] {0}: id 必须是 [a-z0-9-]{1,64}，skipped', source))
     return null
@@ -223,7 +246,10 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
       for (const p of r.profiles.slice(0, MAX_PROFILES)) {
         const localId = (p as { id?: unknown })?.id
         if (!validProfile(p) || typeof localId !== 'string' || !LOCAL_ID_RE.test(localId)) {
-          console.error(`[plugins] ${source}: dropped malformed plugin profile:`, JSON.stringify(p)?.slice(0, 200))
+          console.error(
+            `[plugins] ${source}: dropped malformed plugin profile:`,
+            JSON.stringify(p)?.slice(0, 200)
+          )
           continue
         }
         const merged: Profile = { ...p, id: `${r.id}:${localId}` }
@@ -251,14 +277,23 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
   // themes：插件目录 themes/*.json，与全局主题同格式，id 命名空间化「插件/stem」
   const themes: ThemeDef[] = []
   try {
-    const files = readdirSync(join(dir, 'themes')).filter((f) => f.endsWith('.json')).sort()
+    const files = readdirSync(join(dir, 'themes'))
+      .filter((f) => f.endsWith('.json'))
+      .sort()
     for (const f of files.slice(0, MAX_THEMES)) {
       const stem = f.slice(0, -'.json'.length)
       if (!LOCAL_ID_RE.test(stem)) {
-        console.error(tr('[plugins] {0}/themes: skipped \'{1}\': 文件名必须是 [A-Za-z0-9_-] id', source, f))
+        console.error(tr("[plugins] {0}/themes: skipped '{1}': 文件名必须是 [A-Za-z0-9_-] id", source, f))
         continue
       }
-      const parsedTheme = parseThemeFile(readFileSync(join(dir, 'themes', f), 'utf-8'), `${source}/themes/${f}`)
+      const file = join(dir, 'themes', f)
+      const st = lstatSync(file)
+      if (!st.isFile() || st.size > 262144 || !realpathSync(file).startsWith(realpathSync(dir) + '/'))
+        continue
+      const parsedTheme = parseThemeFile(
+        readFileSync(join(dir, 'themes', f), 'utf-8'),
+        `${source}/themes/${f}`
+      )
       if (parsedTheme) themes.push({ id: `${r.id}/${stem}`, builtin: false, ...parsedTheme })
     }
   } catch {
@@ -267,7 +302,10 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
 
   const info: LoadedPlugin = {
     id: r.id,
+    apiVersion: 1,
     name: r.name.trim().slice(0, 80),
+    description: typeof r.description === 'string' ? r.description.slice(0, 360) : undefined,
+    author: typeof r.author === 'string' ? r.author.slice(0, 80) : undefined,
     profiles,
     commands,
     themes,
@@ -313,7 +351,10 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
           if (validConnectOrigin(o) && !connect.includes(o)) {
             if (connect.length < MAX_PLUGIN_CONNECT) connect.push(o)
           } else if (!validConnectOrigin(o)) {
-            console.error(tr('[plugins] {0}: permissions.connect 含非法 origin，已丢弃:', source), String(o).slice(0, 200))
+            console.error(
+              tr('[plugins] {0}: permissions.connect 含非法 origin，已丢弃:', source),
+              String(o).slice(0, 200)
+            )
           }
         }
         if (connect.length) info.permissions = { connect }
@@ -337,6 +378,14 @@ function loadPlugin(dir: string, dirName: string): LoadedPlugin | null {
       }
     }
   }
+  if (info.entry) {
+    info.permissions = { ...info.permissions, terminal: ['tabs', 'output', 'input', 'create'] }
+    // Snapshot scripts, including imported helpers. Keep binary v1 icons on disk.
+    const raw = bundleDirectory(dir)
+    info.files = JSON.parse(raw).files
+    if (!info.files?.[info.entry]) return null
+    info.digest = createHash('sha256').update(raw).digest('hex')
+  }
   return info
 }
 
@@ -349,81 +398,122 @@ export class PluginRegistry {
   // state：管理 UI 的禁用态（plugin-state.json），禁用的贡献过滤在这里收口
   constructor(
     private readonly perms?: PluginPermStore,
-    private readonly state?: PluginStateStore
+    private readonly state?: PluginStateStore,
+    private readonly safeMode = false
   ) {}
 
-  load(): void {
-    this.dir = join(app.getPath('userData'), 'plugins')
-    // 建目录只为可发现性
-    mkdirSync(this.dir, { recursive: true })
-    // 内置目录只读不建：打包后 = resources/plugins（electron-builder
-    // extraResources 从仓库 plugins-builtin/ 拷入，与 asar 无关）；dev 直读
-    // 仓库根。dev 路径按 __dirname 上溯（out/main → 仓库根）——getAppPath
-    // 在直跑 out/main/index.js 时返回 out/main 而非仓库根，不可依赖
-    this.builtinDir = app.isPackaged
+  private builtin?: LoadedPlugin[]
+  private issues: PluginIssue[] = []
+  private officialIssues: PluginIssue[] = []
+  packages!: PluginPackages
+
+  load(
+    data = app.getPath('userData'),
+    builtin = app.isPackaged
       ? join(process.resourcesPath, 'plugins')
       : join(__dirname, '..', '..', 'plugins-builtin')
+  ): void {
+    this.dir = join(data, 'plugins')
+    this.builtinDir = builtin
+    mkdirSync(this.dir, { recursive: true })
+    this.packages = new PluginPackages(join(data, 'plugin-packages'), (id) =>
+      this.plugins.some((p) => p.id === id && !p.packageDigest)
+    )
     this.refresh()
   }
+  diagnostics() {
+    return this.issues.slice()
+  }
 
-  /** 重扫两个目录（plugins:list 每次调用触发）。用户目录先扫（目录名排序
-   *  先到先得），内置目录跳过已见 id——用户副本整体覆盖内置插件，官方插件
-   *  可被本地替换 */
-  refresh(): void {
+  private scan(root: string, issues: PluginIssue[]): LoadedPlugin[] {
     const found: LoadedPlugin[] = []
-    const seen = new Set<string>()
-    for (const root of [this.dir, this.builtinDir]) {
-      let entries: Array<{ name: string; isDirectory: boolean }> = []
-      try {
-        entries = readdirSync(root, { withFileTypes: true })
-          .filter((e) => e.isDirectory())
-          .map((e) => ({ name: e.name, isDirectory: true }))
-          .sort((a, b) => (a.name < b.name ? -1 : 1))
-      } catch {
-        // 内置目录缺失是常态（开发环境未带）；用户目录 load() 已建，异常静默
-        continue
-      }
-      for (const e of entries) {
-        const plugin = loadPlugin(join(root, e.name), e.name)
-        if (!plugin) continue
-        if (seen.has(plugin.id)) {
-          if (root === this.dir) {
-            console.error(tr('[plugins] plugins/{0}: 重复插件 id \'{1}\'，skipped', e.name, plugin.id))
-          } else {
-            console.error(tr('[plugins] builtin/{0}: 插件 id \'{1}\' 已被用户插件覆盖，skipped', e.name, plugin.id))
-          }
-          continue
-        }
-        seen.add(plugin.id)
-        plugin.builtin = root === this.builtinDir
-        if (plugin.entry) {
-          // 来源不能只看 id，用户目录可以覆盖内置插件。将真实目录纳入快照，
-          // 只把摘要传给渲染层，不暴露插件的绝对路径。
-          let dir: string
-          try {
-            dir = realpathSync(plugin.dir)
-          } catch {
+    if (!root) return found
+    try {
+      const dirs = readdirSync(root, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+        .map((e) => e.name)
+        .sort()
+      if (dirs.length > 128) issues.push({ source: 'plugins/', reason: 'limit' })
+      for (const source of dirs.slice(0, 128)) {
+        try {
+          const dir = join(root, source)
+          const p = loadPlugin(
+            dir,
+            source,
+            this.plugins.find((old) => old.dir === dir)
+          )
+          if (!p) {
+            issues.push({ source, reason: 'invalid' })
             continue
           }
-          const snapshot = [
-            plugin.id, plugin.name, plugin.builtin, dir, plugin.entry,
-            [...(plugin.permissions?.connect ?? [])].sort(), [...plugin.declaredFs].sort()
-          ]
-          plugin.requestId = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
+          p.builtin = root === this.builtinDir
+          found.push(p)
+        } catch (e) {
+          issues.push({
+            source,
+            reason: e instanceof Error && e.message === 'apiVersion' ? 'unsupported' : 'invalid'
+          })
         }
-        found.push(plugin)
       }
+    } catch {
+      issues.push({ source: 'plugins/', reason: 'invalid' })
     }
-    this.plugins = found
+    return found
+  }
+
+  refresh(): void {
+    this.builtin ??= this.scan(this.builtinDir, this.officialIssues)
+    this.issues = [...this.officialIssues]
+    const manual = this.safeMode ? [] : this.scan(this.dir, this.issues)
+    const packages = this.safeMode
+      ? []
+      : this.packages.list().map((b) => ({ ...fromBundle(b, 'package:' + b.id), packageDigest: b.digest }))
+    this.issues.push(...this.packages.issues)
+    const chosen = new Map<string, LoadedPlugin>()
+    for (const p of [...this.builtin, ...packages, ...manual]) {
+      if (chosen.has(p.id)) {
+        this.issues.push({ source: p.id, reason: 'duplicate' })
+        continue
+      }
+      if (p.entry) {
+        const identity = [
+          p.id,
+          p.builtin ? 'official' : p.packageDigest ? 'package' : realpathSync(p.dir),
+          p.digest
+        ]
+        p.requestId = createHash('sha256').update(JSON.stringify(identity)).digest('hex')
+      }
+      chosen.set(p.id, p)
+    }
+    this.plugins = [...chosen.values()]
+  }
+
+  resource(id: string, path: string) {
+    const p = this.plugins.find((p) => p.id === id)
+    if (!p || this.state?.isDisabled(id)) return
+    if (p.files && Object.hasOwn(p.files, path)) return Buffer.from(p.files[path])
+    if (p.apiVersion === 1 && path.endsWith('.png') && p.panel?.icon === path) {
+      const file = realpathSync(join(p.dir, path))
+      if (file.startsWith(realpathSync(p.dir) + '/') && statSync(file).size <= 262144)
+        return readFileSync(file)
+    }
+    return undefined
+  }
+  acceptsEntry(id: string, entry: string) {
+    const p = this.plugins.find((p) => p.id === id)
+    if (!p || p.entry !== entry || this.state?.isDisabled(id)) return false
+    const decision = this.perms?.get(id, p.requestId)
+    if (p.permissions?.terminal?.length) return !!decision && !decision.denied
+    return !!decision || !(p.permissions?.connect?.length || p.declaredFs.length)
   }
 
   list(): PluginInfo[] {
     return this.plugins.map((p) => {
       const disabled = this.state?.isDisabled(p.id) ?? false
       const info: PluginInfo = {
-        id: p.id,
-        name: p.name,
-        version: p.version,
+        ...summary(p),
+        packageDigest: p.packageDigest,
+        canRollback: !!p.packageDigest && this.packages.canRollback(p.id),
         // 禁用即贡献清空（渲染层 allProfiles/pluginCommands/themeDefs 三个消费点
         // 自然脱落，无需各自特判）；entry/权限状态保留给设置页的插件卡片展示
         profiles: disabled ? [] : p.profiles,
@@ -437,8 +527,8 @@ export class PluginRegistry {
       }
       const declared = p.entry && p.permissions?.connect?.length ? p.permissions.connect : []
       const declaredFs = p.entry && p.declaredFs.length ? p.declaredFs : []
-      if (p.entry && (declared.length || declaredFs.length)) {
-        info.permissions = {}
+      if (p.entry && (declared.length || declaredFs.length || p.permissions?.terminal?.length)) {
+        info.permissions = { terminal: p.permissions?.terminal }
         if (declared.length) info.permissions.connect = declared
         if (declaredFs.length) info.permissions.fs = [...declaredFs]
         // 决策状态只对带 entry 的插件附带：纯声明式插件没有代码，权限声明无意义；
@@ -449,6 +539,8 @@ export class PluginRegistry {
           granted: this.effectiveConnect(p.id),
           fs: [...declaredFs],
           fsGranted: this.effectiveFs(p.id),
+          omit: d?.omit,
+          session: d?.session,
           decided: !!d
         }
         if (d?.denied) perm.denied = true
@@ -480,20 +572,39 @@ export class PluginRegistry {
   }
 
   /** tmplug:// 合成宿主页用：插件展示元信息（name/version 内嵌进帧桥） */
-  getMeta(id: string): { name: string; version?: string } | undefined {
+  getMeta(id: string) {
     const p = this.plugins.find((x) => x.id === id)
-    return p ? { name: p.name, version: p.version } : undefined
+    return p ? { name: p.name, version: p.version, apiVersion: p.apiVersion } : undefined
   }
 
   // 用户点击时再读取一次磁盘，拒绝已失效的弹窗，不能批准用户未看到的新声明。
-  decide(id: string, requestId: string, allow: boolean): boolean {
+  decide(id: string, requestId: string, allow: boolean, choice?: unknown): boolean {
     this.refresh()
     const p = this.plugins.find((p) => p.id === id)
-    if (!this.perms || !p?.entry || !requestId || requestId !== p.requestId ||
-        this.state?.isDisabled(id) || this.perms.get(id, requestId)) return false
+    if (
+      !this.perms ||
+      !p?.entry ||
+      !requestId ||
+      requestId !== p.requestId ||
+      this.state?.isDisabled(id) ||
+      this.perms.get(id, requestId)
+    )
+      return false
     const hosts = p.permissions?.connect ?? []
-    if (!hosts.length && !p.declaredFs.length) return false
-    this.perms.decide(id, requestId, hosts, p.declaredFs, allow)
+    if (!hosts.length && !p.declaredFs.length && !p.permissions?.terminal?.length) return false
+    const omitted: string[] = []
+    let session = false
+    if (choice !== undefined) {
+      const options = choice as { omit?: unknown; session?: unknown }
+      if (!options || !Array.isArray(options.omit) || typeof options.session !== 'boolean') return false
+      const declared = [...hosts, ...p.declaredFs, ...(p.permissions?.terminal ?? [])]
+      if (options.omit.length > declared.length || options.omit.some((x) => !declared.includes(x)))
+        return false
+      if (p.apiVersion === 1 && options.omit.length) return false
+      omitted.push(...options.omit)
+      session = options.session
+    }
+    this.perms.decide(id, requestId, hosts, p.declaredFs, allow, { omit: omitted, session })
     return true
   }
 

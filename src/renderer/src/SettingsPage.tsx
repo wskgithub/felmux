@@ -163,6 +163,8 @@ interface Props {
   connect: (id: string) => void
   // 插件节动作（禁用/重批权限）后的回流刷新（= App 的 refreshProfiles：重拉
   // profiles+plugins 并重挂/拆除代码帧）
+  runtime: import('./pluginHost').HostSnapshot['runtime']
+  onOpenPlugin:(id:string)=>void
   onPluginsChanged: () => Promise<void>
   onChange: (patch: Partial<AppSettings>) => void
   onClose: () => void
@@ -177,7 +179,7 @@ export function SettingsPage({
   initialSection,
   saveConnections,
   connect,
-  onPluginsChanged,
+  onPluginsChanged,runtime,onOpenPlugin,
   onChange,
   onClose
 }: Props) {
@@ -757,7 +759,7 @@ export function SettingsPage({
         {section === 'plugins' && (
           <div className="settings-panel">
             <div className="settings-content">
-              <PluginManager infos={pluginInfos} onChanged={onPluginsChanged} />
+              <PluginManager runtime={runtime} onOpen={onOpenPlugin} infos={pluginInfos} onChanged={onPluginsChanged} />
             </div>
           </div>
         )}

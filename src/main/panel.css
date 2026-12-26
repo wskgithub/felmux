@@ -1,0 +1,105 @@
+/* Opt-in panel defaults. Values follow the host palette. */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 16px;
+  font:
+    13px/1.55 system-ui,
+    sans-serif;
+  background: var(--bg-deep, #161927);
+  color: var(--text, #d6def7);
+  overflow-wrap: anywhere;
+}
+h2 {
+  color: var(--text-bright);
+  margin: 0 0 5px;
+  font-size: 16px;
+  font-weight: 600;
+}
+small,
+p,
+output {
+  display: block;
+  margin: 6px 0 12px;
+  opacity: 0.78;
+}
+input,
+textarea,
+select,
+button {
+  color: inherit;
+  font: inherit;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 6px 9px;
+  min-width: 0;
+}
+input,
+textarea {
+  background: var(--bg-inset);
+  width: 100%;
+  margin: 5px 0;
+}
+textarea,
+pre,
+code {
+  font: 12px/1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+  resize: vertical;
+}
+textarea {
+  min-height: 96px;
+}
+button {
+  cursor: pointer;
+  font-size: 12px;
+}
+button:hover {
+  background: var(--surface-hover);
+}
+button.primary,
+button[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.row input {
+  flex: 1;
+}
+section {
+  background: var(--bg-inset);
+  border: 1px solid var(--hairline);
+  border-radius: 9px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+.warn {
+  color: var(--warn);
+}
+::-webkit-scrollbar {
+  width: 7px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--thumb);
+  border-radius: 4px;
+}

@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-[English](README.md) · **简体中文**　|　[下载 v1.0.0](https://github.com/wskgithub/term-manager/releases/tag/v1.0.0) · [使用指南](docs/guide.zh-CN.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · **简体中文**　|　[下载公开版](https://github.com/wskgithub/term-manager/releases/latest) · [使用指南](docs/guide.zh-CN.md) · [更新日志](CHANGELOG.md)
 
 **关掉窗口，编译继续。**
 
@@ -21,7 +21,27 @@ Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，
 - **双手留在键盘上。** 放大窗格、拆成独立标签，或把快捷键交给终端程序处理。记不住快捷键时，按 `Ctrl+Shift+P` 搜索操作。
 - **从当前目录继续。** 浏览和预览文件、粘贴带引号的路径，或就地启动已安装的 AI 命令行工具。SSH 连接沿用系统 OpenSSH 配置。
 
+## 1.1.0 RC4 预览 · 插件中心
+
+按 `Ctrl+Shift+P` 搜索插件名称，即可打开对应面板。八个官方插件按需加载。
+
+| 插件 | 可以试试 |
+| --- | --- |
+| 文件面板 | 跟随当前目录，预览文件，把带引号的路径插入命令行 |
+| 命令片段 | 保存常用单行命令，搜索并插入，自己确认后再按回车 |
+| 日志观察器 | 观察当前标签的新输出，按关键字过滤或只看错误，离开面板就停止 |
+| JSON 工具箱 | 本地校验、格式化或压缩 JSON，保留大整数、重复键和数字原文 |
+| Git 工作台 | 查看当前目录的分支、状态、最近 12 次提交和未提交的差异 |
+| 系统监控 | 查看 CPU、内存、根分区和负载，离开面板自动暂停 |
+| 任务通知 | 按耗时提醒，保留最近 30 条退出状态，需要 OSC 133 Shell 集成 |
+| 编码转换 | 本地处理 UTF-8 Base64 和 URL 编解码 |
+
+在 **设置 → 插件 → 发现** 离线试装专注计时器或文本统计。按需勾选权限，用运行诊断查看耗时和订阅。更新出问题时可以预览并恢复上一版。
+想分享自己的工具？从[插件开发快速入门](docs/plugin-sdk.zh-CN.md)开始。
+
 ## 在 Linux x86-64 上安装 v1.0.0
+
+[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。以下是稳定版安装包。体验 RC4 请从当前分支构建。
 
 在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS)，运行
 `sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。

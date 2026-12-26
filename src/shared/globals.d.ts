@@ -5,3 +5,8 @@ declare const __E2E__: boolean
 
 declare const __APP_VERSION__: string
 declare const __BUILD_INFO__: { revision: string; utc: string }
+declare module '*.tmplugin?raw' {
+  const content: string
+  export default content
+}
+declare module '*.css?raw' { const content:string; export default content }

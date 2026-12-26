@@ -1,8 +1,6 @@
 # Term Manager Plugin Development Guide
 
-For community plugin authors: from your first plugin to the complete reference — manifest
-fields, the code-level API, validation rules and debugging. Targets plugin API v1
-(`termManager.version === '1'`).
+**Start with [API 2 and portable packages](plugin-sdk.md)** for new plugins. This reference covers legacy folder manifests and the shared bridge. In 1.1, legacy scripts require confirmation of full terminal access. API 2 requests declared capabilities.
 
 The [“Declarative plugins”](customization.md#declarative-plugins) and
 [“Code-level plugins”](customization.md#code-level-plugins-isolated-host) sections of the
@@ -28,8 +26,7 @@ customization guide are feature overviews; this document is the full reference.
 
 ## Plugin model at a glance
 
-A plugin = **one folder** under the `plugins/` directory containing a `manifest.json`.
-Two tiers:
+Each legacy plugin lives in a folder under `plugins/` containing a `manifest.json`.
 
 | | Declarative (data) | Code-level (behavior) |
 | --- | --- | --- |
@@ -38,9 +35,7 @@ Two tiers:
 | Has code | No — pure data | Yes — an ES module running in its own sandboxed iframe (isolated host) |
 | Good for | new terminal types, quick actions, color schemes | reacting to output, automation, status display |
 
-Rule of thumb: **prefer declarative when it suffices** (zero code means zero audit cost
-for your users and no security questions). Reach for code only when you need to *listen*
-or *react*. Both tiers can coexist in one plugin (declarative profiles + code extras).
+Review executable names and arguments even for declarative profiles. Legacy folders can combine profiles and scripts. Portable packages only support API 2 scripts.
 
 ## Quick start: a plugin in five minutes
 
@@ -74,31 +69,7 @@ That's a complete declarative plugin. To add code, see
 
 ## Install, refresh, uninstall
 
-| Question | Answer |
-| --- | --- |
-| Where do plugins live | `<userData>/plugins/<folder>/` — on an installed Linux build that is `~/.config/term-manager/plugins/` (running from source uses a different userData, see [Debugging](#debugging-guide)) |
-| How to install | Copy the folder (or `git clone` / symlink) there; the app creates the plugins directory automatically |
-| When does it take effect | Loaded at startup; afterwards **every open of the command palette / `+` menu / settings page rescans**, new plugins appear immediately |
-| How to uninstall | Delete the folder. Declarative contributions vanish on the next rescan; a code plugin's registrations (commands/themes/status-bar items/event & data subscriptions) are torn down **immediately** |
-| Is there an enable toggle | Yes — Settings → *Plugins*: every plugin has a card with an enable toggle. Disabling is equivalent to a temporary uninstall (contributions removed, sandbox frame destroyed) and persists across restarts (`plugin-state.json`); the folder itself is untouched |
-| How to distribute | Git repo, zip, anything — this project deliberately ships no marketplace (see the end of the customization guide) |
-
-Four semantics specific to code plugins:
-
-- **Unloading actually unloads**: after you delete the plugin folder, everything it
-  registered disappears immediately and the sandboxed iframe carrying it is destroyed
-  with it (closures, timers, open connections all end with the frame) — no restart needed.
-- **How to re-execute changed code**: the plugin frame is created once per
-  `pluginId@version`. After editing `main.mjs`, bump the manifest `version`
-  (e.g. `1.0.0` → `1.0.1`) and the next rescan rebuilds the frame; or restart the app.
-- **Network permissions need approval**: a plugin declaring `permissions.connect` shows
-  an approval dialog on first load (allow / deny; Esc counts as deny); the decision
-  persists and does not nag again — until the declared list changes. See
-  [runtime model](#code-level-plugins-entry-and-runtime-model).
-- **Disabling and re-asking permissions happen in the settings page**: the plugin card
-  shows each declared origin with its granted state; the re-ask button clears the stored
-  decision (the frame is torn down and the approval dialog reappears — deny leaves the
-  plugin with zero network, and the frame CSP tightens accordingly).
+Import a `.tmplugin` file in Settings → Plugins or use a real directory under `~/.config/term-manager/plugins/`. Check the developer folder shown in Settings for the actual path. Rescan detects changes. Reload recreates the frame. Disabling removes contributions while keeping settings. Removing a managed package clears permission decisions. For manual installations, move the directory out. Browser storage persists.
 
 ## manifest.json field reference
 
@@ -163,14 +134,8 @@ scopes):
 `fs.find`; `write` covers `fs.create` / `fs.write` / `fs.mkdir` / `fs.rename` / `fs.trash` / `fs.copy` /
 `fs.move`):
 
-- file-manager-style plugins need full-disk addressing (they follow the terminal's cwd),
-  so the granularity is the **scope**, not a directory allow-list; the write scope is
-  permanently converged on reversible operations — deletion only goes to the system
-  trash, `rename` refuses to overwrite an existing target, `copy` / `move` refuse
-  unless `overwrite: true` (and `move` only unlinks the source inside its own
-  cross-device fallback — there is still no exposed delete op);
-- first load after declaring shows the approval dialog (both dimensions listed); allow =
-  the whole declared set at once, deny = zero network **and** zero file access;
+- filesystem permissions cover paths accessible to your account. `fs.write` can overwrite files. Deletion uses the system trash. `rename` refuses to overwrite, while `copy` and `move` require explicit `overwrite: true` to do so.
+- API 2 allows individual permissions and session-only decisions. Denying terminal access stops activation. API 2 scripts requesting only file or network access can still run in restricted mode.
 - the decision applies to the displayed plugin, its source directory, entry and
   declared permissions. If any of these changes, the app discards pending clicks
   and asks again. Upgrading from records without a source requires one new
@@ -343,8 +308,7 @@ Runtime model essentials:
    and executed in the main process, never by the frame itself.
 5. **Persistence**: v1 has no plugin storage API. `localStorage` works and is
    **naturally isolated** — the plugin frame's origin is `tmplug://<pluginId>/`, distinct
-   from the app and from every other plugin (no key prefixing needed); deleting and
-   reinstalling the plugin starts from clean storage.
+   from the app and from every other plugin (no key prefixing needed). An installation with the same ID can read earlier local data.
 6. **Error isolation**: if your command run, event listener, data subscription or
    status-bar click callback throws, the app catches it and logs a console error without
    crashing or affecting sibling plugins. Failed loads are **not retried** (see refresh
@@ -598,7 +562,7 @@ Character-set rules in one place:
 | Symptom | Check |
 | --- | --- |
 | `termManager.init: unknown plugin id` | argument doesn't match the manifest `id`; or entry validation dropped the field (main-process `[plugins]` log: bad path / missing file / over 1MB) |
-| script doesn't run, no error | no entry at all (purely declarative); or the `id@version` frame already exists — bump the version and retry; or network permissions are declared but not yet approved (the dialog may have gone unnoticed — reopening the palette/settings page re-prompts) |
+| script doesn't run, no error | Check the entry and open the panel for on-demand loading. Review the state and permissions in Plugin Center or reload the plugin. |
 | `[plugin-host] script load failed / in-frame error: tmplug://…` | wrong path; imported a non-whitelisted type (`.txt` etc.); import escaped the plugin folder; the `in-frame error` prefix forwards plugin runtime exceptions (with stack) |
 | `registerCommand` returns false | id charset / empty label / over the per-plugin cap (see summary) |
 | command not findable in the palette | type a more specific query first (the palette caps at 60 matches); confirm registration returned true |
@@ -612,76 +576,19 @@ described here — readable as an executable spec.
 
 ## Security model (read before installing)
 
-The Tier 2 isolated-host trust model, in four sentences:
-
-1. **Sandbox isolation is structural**: plugin frames are
-   `sandbox="allow-scripts allow-same-origin"` and cross-origin to the UI (a unique
-   `tmplug://` origin per plugin) — the DOM, `window.api` and the app's localStorage are
-   all unreachable; only data and callback tokens cross the bridge. The `termManager`
-   API is the **entire** capability surface.
-2. **Zero network by default, declared opt-in**: each plugin frame carries its own CSP
-   (`default-src 'none'`) whose `connect-src` contains only origins declared in the
-   manifest *and* approved by you — the “phone home” path is closed at the browser
-   layer, and changing the declaration re-prompts. The app page's own CSP stays
-   `connect-src 'none'`.
-3. **Writing to terminals = shell command injection**: `terminals.write` can silently
-   inject input, and the shell itself has network access. Granting network permission
-   and allowing terminal writes are two stacking grants of trust — only install code
-   plugins you trust; as an author, state honestly in your README which origins you
-   declare and what you write to terminals.
-4. **Filesystem access is scope-gated and defense-in-depthed**: `permissions.fs` gates
-   the `tm.fs.*` RPC at the main process — even a compromised renderer cannot bypass it
-   (the scope check, path validation and size caps all live in
-   `src/main/pluginFs.ts`). The `write` scope is deliberately converged on reversible
-   operations: deletion goes to the system trash only, `rename` refuses to overwrite.
-   Scope granularity is by design — file-manager plugins must follow the terminal
-   anywhere, so per-directory allow-lists would only create a false sense of control.
-5. **Permission decisions are yours**: the approval dialog is a binary allow/deny
-   (Esc = deny); denying does not disable the plugin (code runs, network and files
-   don't). Decisions persist in `userData/plugin-permissions.json` and may be hand-edited
-   (grants never exceed the declared list — undeclared entries are silently stripped).
+1. **Runtime**. Each plugin runs in a sandboxed frame on its own origin and communicates with the host through `termManager`. Installations with the same ID share a `tmplug://` origin and local data. Check who published an update before installing it.
+2. **Network requests**. Only approved origins enter a plugin's CSP `connect-src`. For example, a plugin using the GitHub API can declare `https://api.github.com`. Changing the declaration requires approval again.
+3. **Terminal access**. Output can contain credentials. Input can run shell commands. Creating tabs can start configured programs. Consider the filesystem and network access of those programs before granting these capabilities.
+4. **File access**. The main process checks permissions, paths and sizes in `src/main/pluginFs.ts`. A plugin with write permission can overwrite files writable by your account.
+5. **Persistent permission decisions** reside in `plugin-permissions.json`. Denying terminal access stops script activation. API 2 plugins requesting only filesystem or network permissions can run with those capabilities blocked.
 
 ## Known limitations and roadmap
 
-- The palette shows at most 60 matching commands (may crowd out with many tabs — narrow
-  the query) — existing interaction behavior;
-- the management UI covers enable/disable and permission re-asking, but offers
-  no uninstall button (deleting the folder remains the uninstall semantic — the renderer
-  deliberately does no filesystem deletion) and no per-origin / per-scope partial grants
-  (the approval dialog stays all-or-nothing over the declared set);
-- no plugin storage API (in-frame localStorage is isolated per plugin origin — enough
-  for v1);
-- the panel host shows one panel plugin at a time (a header switcher toggles between
-  them when several are installed) — dockable/multiple simultaneous panels are roadmap;
-- file watching is not part of the fs API (panel plugins re-list on demand or on
-  `tab-activated`) — a `fs.watch` vocabulary will be added on demand.
+API 2 allows individual permissions and session-only decisions. Only one panel is visible at a time. Frames remain mounted after switching by default. Persist data that needs to survive reloads.
 
 ## Bundled official plugins
 
-The installers ship a read-only **built-in plugin directory** alongside the user
-directory — same scanning pipeline, same capabilities, no special casing:
-
-| | Path |
-| --- | --- |
-| user directory (writable, created on first run) | `~/.config/term-manager/plugins/` |
-| built-in directory (read-only, from the package) | `<install>/resources/plugins/` — populated from the repository's `plugins-builtin/` at build time (dev runs read the repository directly) |
-
-Semantics:
-
-- the user directory is scanned **first**; a built-in plugin whose id also exists as a
-  user plugin is skipped entirely — **dropping a same-id folder into the user directory
-  is the official way to override or pin a bundled plugin** (the built-in copy is
-  read-only and never modified);
-- built-in plugins carry a "官方/bundled" badge in the settings page — display only;
-  their capability surface and the disable toggle behave exactly like user plugins
-  (disabling the Files panel plugin works and persists);
-- bundling more official plugins = adding a folder under `plugins-builtin/` (no code
-  change needed); the directory maps into deb/rpm/AppImage via one electron-builder
-  `extraResources` entry.
-
-Currently bundled: [`files`](#examples-index) — the Files panel (yazi-style file
-manager: browse/preview/filter, yank-path/cd/new-tab terminal integration, create /
-rename / trash file operations).
+The read-only `resources/plugins/` comes from `plugins-builtin/`. Built-in IDs take priority over user plugins. All plugins share the same bridge, permission checks and enable switch.
 
 ## Examples index
 
@@ -690,4 +597,8 @@ rename / trash file operations).
 | [`docs/examples/declarative-plugin/`](examples/declarative-plugin/) | declarative plugin: profiles + palette commands (launch/open-settings) + a theme pack, zero code |
 | [`docs/examples/code-plugin/`](examples/code-plugin/) | code-level plugin: commands / dynamic theme / events / status bar (incl. clickable) across every API group |
 | [`plugins-builtin/files/`](../plugins-builtin/files/) | bundled official plugin: a full panel plugin — visible host + `fs` read/write + terminal integration + theming, with its own keyboard map and virtual-scrolling list |
+| [Snippets](../plugins-builtin/snippets/) · [Log Lens](../plugins-builtin/log-lens/) · [JSON Lab](../plugins-builtin/json-lab/) | On-demand API 2 panels |
+| [Focus timer](../examples/focus-timer/) | Portable package sample |
 | [Themes and plugins](customization.md) | feature overview and security model |
+
+More examples include [Git workbench](../plugins-builtin/git-workbench/), [System monitor](../plugins-builtin/system-monitor/), [Task alerts](../plugins-builtin/task-notes/), [Text codec](../plugins-builtin/codec/) and [Text statistics](../examples/text-stats/).

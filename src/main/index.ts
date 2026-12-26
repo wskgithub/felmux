@@ -6,7 +6,7 @@ import { OutputQueue } from './outputQueue'
 import { EventEmitter } from 'events'
 import { prepareTests } from './testRunner'
 import { constants, statSync } from 'fs'
-import { access, realpath, stat, writeFile } from 'fs/promises'
+import { access, readFile, realpath, stat, writeFile } from 'fs/promises'
 import { extname, isAbsolute, join, resolve } from 'path'
 import { sshProfile } from '../shared/ssh'
 import { findOnPath, ProfileRegistry, type Profile } from './profiles'
@@ -14,6 +14,11 @@ import { SettingsStore, listMonospaceFonts } from './settings'
 import { agentName, listAgents, resolveAgent } from './agents'
 import { SessionStore } from './session'
 import { ThemeRegistry } from './themes'
+import {parsePackage,summary as packageSummary} from './pluginPackages'
+import catalog from '../../examples/catalog.json'
+import textSample from '../../examples/text-stats.tmplugin?raw'
+import examplePlugin from '../../examples/focus-timer.tmplugin?raw'
+import {readGit,readSystem} from './pluginInsights'
 import { PluginRegistry } from './plugins'
 import { PluginPermStore } from './pluginPerms'
 import { PluginStateStore } from './pluginState'
@@ -30,7 +35,7 @@ const themes = new ThemeRegistry()
 const pluginPerms = new PluginPermStore()
 // 管理 UI 的禁用态存储（list() 的贡献过滤收口在这里）
 const pluginState = new PluginStateStore()
-const plugins = new PluginRegistry(pluginPerms, pluginState)
+const plugins = new PluginRegistry(pluginPerms, pluginState, process.argv.includes('--safe-plugins'))
 // fs gate 的依赖面：插件活跃性 = 存在于当前扫描结果且未被禁用（getDir 以
 // 扫描结果为准，isDisabled 是管理 UI 的持久禁用态）
 const fsDeps: PluginFsDeps = {
@@ -502,14 +507,74 @@ function registerIpc(): void {
 
   // 声明式插件列表：每次调用重扫 plugins 目录（面板/菜单/设置页打开时拉取），
   // 附带 Tier 2 权限决策状态（entry 插件声明了 connect 才有）
+  const insightJobs=new Set<string>()
+  ipcMain.handle('plugins:insight',async(_e,id:unknown,request:unknown,pane:unknown,kind:unknown)=>{
+    if(typeof id!=='string'||typeof request!=='string'||typeof pane!=='string'||(kind!=='git'&&kind!=='system'))throw Error('invalid')
+    const allowed=()=>{
+      const p=plugins.list().find(x=>x.id===id&&x.requestId===request)
+      return p&&!p.disabled&&p.permDecision?.decided&&!p.permDecision.denied&&
+        !p.permDecision.omit?.includes(kind)&&p.permissions?.terminal?.includes(kind)
+    }
+    if(!allowed()||insightJobs.has(id)||insightJobs.size>=6)throw Error('unavailable')
+    insightJobs.add(id)
+    try{
+      const cwd=kind==='git'?await backend.paneCwdOf(pane):undefined
+      const result=kind==='system'?await readSystem():cwd?await readGit(cwd):undefined
+      if(!allowed()||!result)throw Error('unavailable')
+      return result
+    }finally{insightJobs.delete(id)}
+  })
+  ipcMain.handle('plugins:issues',()=>plugins.diagnostics())
+  const examples=new Map([['focus-timer',examplePlugin],['text-stats',textSample]])
+  const samples=catalog.flatMap(({id,license,sha256})=>{
+    const raw=examples.get(id)
+    if(!raw)return []
+    const pkg=parsePackage(raw)
+    return pkg.id===id&&pkg.digest===sha256?[{...packageSummary(pkg),license,digest:sha256}]:[]
+  })
+  ipcMain.handle('plugins:catalog',()=>({samples,safe:process.argv.includes('--safe-plugins')}))
+  ipcMain.handle('plugins:preview',async(_event,example:unknown)=>{
+    if(process.argv.includes('--safe-plugins'))throw Error('safe')
+    if(example){
+      const id=example===true?'focus-timer':example
+      if(typeof id!=='string'||!samples.some(x=>x.id===id))throw Error('unknown')
+      return plugins.packages.preview(examples.get(id)!)
+    }
+    const pick=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:'Term Manager',extensions:['tmplugin']}]})
+    if(pick.canceled||!pick.filePaths[0])return null
+    const path=pick.filePaths[0]
+    const st=await stat(path)
+    if(!st.isFile()||st.size>2_097_152)throw Error('size')
+    return plugins.packages.preview(await readFile(path,'utf8'))
+  })
+  ipcMain.handle('plugins:previous', (_e,id:unknown,digest:unknown)=>{
+    if(typeof id!=='string'||typeof digest!=='string') throw Error('stale')
+    plugins.refresh()
+    return plugins.packages.reviewPrevious(id,digest)
+  })
+  ipcMain.handle('plugins:install',(_e,digest:unknown)=>{
+    if(typeof digest!=='string')throw Error('digest')
+    plugins.refresh()
+    plugins.packages.install(digest)
+    plugins.refresh()
+  })
+  ipcMain.handle('plugins:remove',(_e,id:unknown,digest:unknown)=>{
+    if(typeof id!=='string'||typeof digest!=='string')throw Error('digest')
+    plugins.refresh()
+    if(!plugins.list().some(p=>p.id===id&&p.packageDigest===digest))throw Error('stale')
+    pluginPerms.clear(id)
+    plugins.packages.remove(id,digest)
+    plugins.refresh()
+  })
+
   ipcMain.handle('plugins:list', () => {
     plugins.refresh()
     return plugins.list()
   })
 
-  ipcMain.handle('plugins:grant-perm', (_e, id: unknown, requestId: unknown, allow: unknown) => {
+  ipcMain.handle('plugins:grant-perm', (_e, id: unknown, requestId: unknown, allow: unknown,choice:unknown) => {
     if (typeof id !== 'string' || typeof requestId !== 'string' || typeof allow !== 'boolean') return false
-    return plugins.decide(id, requestId, allow)
+    return plugins.decide(id, requestId, allow,choice)
   })
 
   // 插件 fs 通道（Tier 2 fs 权限）：渲染层只透传「插件 id + 操作名 + 参数」，

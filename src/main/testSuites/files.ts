@@ -101,6 +101,8 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
 
   // 3) 权限弹窗：files 声明 fs → 首次加载弹批准框（文案含文件系统权益行），
   //    批准前帧不挂（未决策插件不进面板/隐藏容器）
+  check('lazy-files', await js<boolean>("!document.querySelector('.perm-card, .plugin-panel-frame')"))
+  await js('window.__e2ePanelToggle()')
   const promptShown = await waitUntil(
     async () => (await js<boolean>("!!document.querySelector('.perm-card')")) === true,
     8000,
@@ -134,6 +136,8 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
     JSON.stringify({ g })
   )
 
+  await js('window.__e2ePanelToggle()')
+  await delay(160)
   // 真实快捷键必须把焦点从终端移交给面板，Esc 再还给终端。
   await js("document.querySelector('.xterm-helper-textarea')?.focus()")
   await pressKey(win, 'G', ['ctrl', 'shift'])
@@ -584,9 +588,9 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
   const override = plugins.list().find((p) => p.id === 'files')
   check(
     'permission-source',
-    !override?.builtin &&
-      override?.permDecision?.decided === false &&
-      !(await pluginFsCall(fsDeps, 'files', 'list', [FIX])).ok
+    !!override?.builtin &&
+      override.requestId === filesInfo?.requestId &&
+      plugins.diagnostics().some((e) => e.reason === 'duplicate' && e.source === 'files')
   )
 
   // 13) 禁用态：plugin-state.json 置禁用后 gate 拒绝（帧拆除由渲染层常规链路

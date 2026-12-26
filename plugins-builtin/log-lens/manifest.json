@@ -1,0 +1,24 @@
+{
+  "id": "log-lens",
+  "name": "日志观察器",
+  "version": "1.1.0",
+  "apiVersion": 2,
+  "author": "Term Manager",
+  "entry": "main.js",
+  "description": "手动订阅当前标签的新输出，筛选错误和关键词。离开面板即停止，内容只保留在内存。",
+  "panel": {
+    "title": "日志",
+    "icon": "icon.svg"
+  },
+  "locale": {
+    "name": "Log Lens",
+    "title": "Logs",
+    "description": "Watch new output from one tab. Filter errors or text. Stops when hidden and keeps only an in-memory tail."
+  },
+  "permissions": {
+    "terminal": [
+      "tabs",
+      "output"
+    ]
+  }
+}

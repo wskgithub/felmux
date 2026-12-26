@@ -80,13 +80,14 @@ import {
   dispatchTermData,
   emitTmEvent,
   focusPanelFrame,
-  initPluginHost,
+  initPluginHost,showPanel,
   loadCodePlugins,
   onHostChange,
   setActivePanel,
   type HostSnapshot,
   type PluginPermPrompt,
 } from './pluginHost'
+import {pluginLabel} from '../../shared/pluginRuntime'
 import { PluginPanel } from './PluginPanel'
 
 // agent 子菜单条目的首字母圆标（monogram）：不引入品牌资产，取显示名首字符
@@ -190,10 +191,10 @@ export default function App({ language }: { language: Language }) {
   // Tier 2 待批准的插件网络权限队列（每次弹队首；决策后 pluginHost 补挂帧）
   const [permPrompts, setPermPrompts] = useState<PluginPermPrompt[]>([])
 
-  const decidePerm = (allow: boolean) => {
+  const decidePerm = (allow: boolean,choice?:import('../../shared/types').PluginChoice) => {
     const p = permPrompts[0]
     if (!p) return
-    void api.grantPluginPermission(p.id, p.requestId, allow)
+    void api.grantPluginPermission(p.id, p.requestId, allow,choice)
       .catch((e) => {
         console.error('[plugins] permission save failed:', e)
         setCreateError(tr('插件授权保存失败，请检查配置目录后重试'))
@@ -223,8 +224,10 @@ export default function App({ language }: { language: Language }) {
     void api.listAgents().then(setAgents)
   }, [])
   // 「管理 AI Agent…」入口带出的设置页定位区块（打开时消费；关闭即清回默认）
-  const [settingsSection, setSettingsSection] = useState<'agents' | 'ssh' | null>(null)
+  const [settingsSection, setSettingsSection] = useState<'agents' | 'ssh' | 'plugins' | null>(null)
   // 新建终端失败提示（tmux 死了/profile 失效等），下次成功即清除
+  const [pluginNotice,setPluginNotice]=useState('')
+  const noticeTimer=useRef<number>()
   const [createError, setCreateError] = useState('')
   // 命令面板开关（Ctrl+Shift+P；纯运行时态，不持久化）
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -237,7 +240,7 @@ export default function App({ language }: { language: Language }) {
   searchOpenRef.current = searchOpen
   // 代码级插件（L3）的注册物快照：面板命令/动态主题/状态栏项/面板清单。
   // pluginHost 单订阅推送，插件脚本异步注册时经 onHostChange 到达这里
-  const [hostSnap, setHostSnap] = useState<HostSnapshot>({ commands: [], themes: [], statusbar: [], panels: [] })
+  const [hostSnap, setHostSnap] = useState<HostSnapshot>({ commands: [], themes: [], statusbar: [], panels: [],runtime:{} })
   // 插件面板（panel 型代码插件的可见宿主）：开关与激活项是纯运行时态（同
   // paletteOpen，不持久化）；body 容器 ref 交给 pluginHost 命令式挂帧
   const [pluginPanelOpen, setPluginPanelOpen] = useState(false)
@@ -449,6 +452,13 @@ export default function App({ language }: { language: Language }) {
     initPluginHost({
       newTab,
       activateTab,
+      insight:(id,request,kind)=>api.pluginInsight(id,request,activePaneOf(activeRef.current),kind),
+      selection:()=>terms.current.get(activePaneOf(activeRef.current))?.getSelection()??'',
+      showNotice:text=>{
+        window.clearTimeout(noticeTimer.current)
+        setPluginNotice(text)
+        noticeTimer.current=window.setTimeout(()=>setPluginNotice(''),5000)
+      },
       getTabs: () => tabsRef.current,
       getActiveId: () => activeRef.current,
       getThemeDefs: () => themeDefsRef.current,
@@ -881,6 +891,7 @@ export default function App({ language }: { language: Language }) {
   const pluginCommands: PaletteCommand[] = useMemo(() => {
     const out: PaletteCommand[] = []
     for (const info of pluginInfos) {
+      if(info.panel&&!info.disabled)out.push({key:'panel:'+info.id,label:tr('打开插件 · {0}',pluginLabel(info).name),keywords:'plugin panel '+info.id,action:()=>{setActivePanel_(info.id);setPluginPanelOpen(true)}})
       for (const c of info.commands) {
         const base = { key: `plugin:${info.id}:${c.id}`, label: c.label, keywords: c.keywords, hint: c.hint }
         if (c.action.type === 'launch') {
@@ -912,7 +923,7 @@ export default function App({ language }: { language: Language }) {
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pluginInfos, allProfiles, themeDefs])
+  }, [pluginInfos, allProfiles, themeDefs, language])
 
   // 组内最后一个成员离开（关闭/移出/固定）时组自动消失
   const pruneGroups = (ts: TermInfo[]) => {
@@ -1149,13 +1160,14 @@ export default function App({ language }: { language: Language }) {
 
   // 全局快捷键只在初次渲染时绑定，等面板可见且帧已加载再交接焦点。
   const panelId = hostSnap.panels.find((p) => p.pluginId === activePanel)?.pluginId ??
-    hostSnap.panels[0]?.pluginId
+    hostSnap.panels.find(p=>p.builtin&&p.pluginId==='files')?.pluginId ?? hostSnap.panels[0]?.pluginId
   useEffect(() => {
+    setPermPrompts(showPanel(pluginPanelOpen&&!settingsOpen&&panelId?panelId:null))
     if (!panelId) return
     setActivePanel_(panelId)
     setActivePanel(panelId)
-    if (pluginPanelOpen) focusPanelFrame(panelId)
-  }, [pluginPanelOpen, panelId])
+    if (pluginPanelOpen&&!settingsOpen) focusPanelFrame(panelId)
+  }, [pluginPanelOpen, panelId, settingsOpen])
 
   // 侧栏树拖拽落点执行（不变量仍由本组件单点维护）：
   // 组头落点 = 入组（固定标签永不入组、同组无意义，静默忽略）；标签行落点 =
@@ -1663,6 +1675,7 @@ export default function App({ language }: { language: Language }) {
               onClose={closeTermSearch}
             />
           )}
+          {pluginNotice && !createError && <div role="status" className="plugin-notice">{pluginNotice}</div>}
           {createError && connection === 'ready' && <div className="create-error" role="alert">{createError}</div>}
           {settingsOpen && (
             <SettingsPage
@@ -1678,6 +1691,8 @@ export default function App({ language }: { language: Language }) {
               }}
               connect={(id) => { setSettingsSection(null); void newTab(id) }}
               onPluginsChanged={refreshProfiles}
+              runtime={hostSnap.runtime}
+              onOpenPlugin={id=>{setSettingsOpen(false);setSettingsSection(null);setActivePanel_(id);setPluginPanelOpen(true)}}
               onChange={applySettings}
               onClose={() => {
                 setSettingsOpen(false)
@@ -1719,8 +1734,10 @@ export default function App({ language }: { language: Language }) {
           开合走 CSS——卸载会连带销毁 iframe realm。body 的子节点由 pluginHost
           命令式管理（面板帧），React 不碰 */}
       <PluginPanel
-        open={pluginPanelOpen}
+        open={pluginPanelOpen&&!settingsOpen}
         panels={hostSnap.panels}
+        runtime={hostSnap.runtime}
+        onManage={()=>{setSettingsSection('plugins');setSettingsOpen(true)}}
         activePanelId={activePanel}
         bodyRef={pluginPanelBodyRef}
         onSelect={selectPluginPanel}
@@ -1976,6 +1993,7 @@ export default function App({ language }: { language: Language }) {
             }
           }),
             ...readingActions(focusedId),
+            {key:'plugin-center',label:tr('打开插件中心'),keywords:'plugins extensions 插件',action:()=>{setSettingsSection('plugins');setSettingsOpen(true)}},
             { key: 'ssh-manager', label: tr('SSH 连接管理'), keywords: tr('ssh remote 远程'), action: () => { setSettingsSection('ssh'); setSettingsOpen(true) } },
             { key: 'resources', label: tr('资源监视器'), keywords: 'resources cpu memory', action: () => setTool('resources') },
             { key: 'sleep-tabs', label: tr('立即休眠其他空闲标签'), keywords: 'sleep idle', action: () => void sweep(true) },

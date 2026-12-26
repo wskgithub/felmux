@@ -31,7 +31,7 @@
 
 ## 声明式插件
 
-插件是**数据不是代码**：`~/.config/term-manager/plugins/` 下一个带 `manifest.json`
+声明式插件使用清单提供数据。`~/.config/term-manager/plugins/` 下一个带 `manifest.json`
 的文件夹即可贡献 profile、命令面板条目和主题包。零代码执行、零网络——安装插件
 即信任其声明的内容（`launch` 动作只在你亲手按名触发时执行）。文件夹在即生效、
 删除即停用。
@@ -69,9 +69,7 @@ plugins/docker-tools/
   （`docker-tools/night`）进配色选择器。
 - 校验沿用 profiles.json 的文化：坏 manifest 跳过、坏条目逐个丢弃（均有日志），
   重复插件 id 取先（按目录名排序）。面板/＋菜单/设置页打开时重扫目录。
-- 刻意**不做市场、不做更新检查、不做遥测**：应用本身永不联网（渲染层 CSP 机制
-  强制）。分发就是 git clone 或下载文件夹。若未来需要插件市场，预期由生态*以插件
-  形式*自建——该路线图阶段会带隔离的、声明式权限的插件宿主，不属于本声明式阶段。
+- 声明式插件仍以文件夹分发。请先核对启动命令和参数。内置插件优先于同名托管包和开发者目录中的插件。
 
 想自己写插件？完整开发指南——manifest 字段、校验规则、主题格式、代码级 API、
 上限与调试——见 **[docs/plugins.zh-CN.md](plugins.zh-CN.md)**，配套可拷贝示例在
@@ -79,6 +77,8 @@ plugins/docker-tools/
 [docs/examples/code-plugin/](examples/code-plugin/)。
 
 ## 代码级插件（隔离宿主）
+
+新插件请使用 [API 2 脚手架与打包工具](plugin-sdk.zh-CN.md)。下列示例使用旧版文件夹格式，运行前需确认完整终端权限。
 
 声明式插件覆盖「数据」类扩展；需要**行为**时（监听输出、自动化动作、状态栏展示），
 在 manifest 里加一个 `"entry"`，插件就能带代码运行：
@@ -121,46 +121,11 @@ API 面（v1；完整类型见 `src/shared/types.ts` 的 `TmScopedApi`）。隔�
 | 终端 | `terminals.subscribe(id, cb)`（实时输出流，不含历史回放）、`terminals.write(id, data)`（注入输入，直达 tmux 不走广播扇出） |
 | 状态栏 | `statusbar.setItem(itemId, { text, color?, tooltip?, onClick? } | null)`——底部状态栏仅当有插件项时才出现 |
 
-**声明式网络权限**：默认逐插件 CSP 零网络。manifest 里声明、用户批准后，该
-插件帧的 `connect-src` 才放行对应 origin：
+### 授权与维护
 
-```json
-{ "id": "my-tools", "entry": "main.mjs",
-  "permissions": { "connect": ["https://api.github.com"] } }
-```
+在 **设置 → 插件** 查看来源、权限与运行状态。API 2 面板默认首次打开时加载。API 2 支持逐项取消勾选，还可选择仅本次运行有效。拒绝终端权限后脚本不会启动，只有网络或文件请求的脚本被拒绝后仍能以受限模式运行。来源或内容改变后需要重新确认。
 
-- origin 规则：`https://任意主机` 或 `http://localhost / 127.0.0.1`（scheme://host[:port]，
-  不含路径），单插件至多 8 条；声明后首次加载弹批准框（允许/拒绝，Esc 视为拒绝）。
-- 决策持久化在 `userData/plugin-permissions.json`；插件**改动声明的地址列表后
-  会重新弹框**——旧批准不覆盖新地址。
-- 拒绝不影响插件加载：代码照常运行，只是连不了网。
+- 网络请求受插件的 CSP 限制。声明并获批的来源才会加入 `connect-src`。终端写入能执行 Shell 命令，文件授权的范围是当前用户可以访问的文件，请仅安装可信插件。
+- 禁用或重新加载会销毁旧帧并清理注册项。移除单文件包会清除其授权，开发者目录中的插件请手动移走。同 ID 的插件可读到此前保留的浏览器本地数据。
 
-- **刷新/卸载语义**：启动时加载；面板/＋菜单/设置页打开触发重扫——新插件即时
-  挂载，被删插件的注册物（命令/主题/状态栏项/事件与数据订阅）与沙箱帧**一并
-  销毁**（隔离宿主下插件真正可卸载）；改版本号后重新放回会重建帧重新执行。
-- 入口在主进程校验：相对路径、`.js`/`.mjs`、≤1MB。`tmplug://` 只服务插件目录内
-  白名单类型文件（js/mjs/css/json/png/svg）与两个合成资源（帧宿主页/帧桥），
-  路径穿越双重拒绝（`..` 段检查 + resolve 后目录前缀校验）。
-
-**安全模型（安装前请读）**——Tier 2 隔离宿主：
-
-- **沙箱隔离**：插件帧 `sandbox="allow-scripts allow-same-origin"` 且与应用页面
-  跨源（每插件独立 `tmplug://` origin）——DOM、`window.api`、应用 localStorage
-  一概不可达，跨桥的只有数据与回调 token，`termManager` 是唯一能力面。
-- **零网络默认 + 声明放行**：逐插件 CSP `default-src 'none'`，`connect-src` 仅含
-  用户批准的 origin；应用本体 CSP 仍是 `connect-src 'none'` 技术强制。
-- **写终端 = 可注入 shell 命令**：`terminals.write` 能向已存在的终端静默注入
-  输入，而 shell 自身可以联网。批准网络权限与放行写终端是叠加的两份信任，
-  不要安装你不信任的代码插件。
-- 插件有自己的 origin 存储（localStorage 随插件隔离，卸载重装即清空）；
-  插件帧内异常会回传宿主控制台（`--remote-debugging-port` 可达）。
-
-完整可拷贝示例见 [`docs/examples/code-plugin/`](examples/code-plugin/)；
-API 逐组讲解、权限与 CSP 说明、上限总表与调试方法见[插件开发指南](plugins.zh-CN.md)。
-
-**管理已安装的插件**——设置 → 插件：每个已装插件一张卡片（名称、版本、
-声明式/代码级类型）带**启用开关**——禁用即时移除其全部贡献（profile、命令、
-主题）并销毁沙箱帧，状态跨重启保留（`plugin-state.json`）。声明了网络权限的
-代码级插件逐条列出 origin 与授权状态，并有一个**重新询问**按钮：清除已存
-决策、重新弹批准框（拒绝即保持零网络）。插件目录路径旁有「打开目录」按钮；
-文件夹增删仍是安装/卸载的语义。
+查看[单文件包与授权示例](plugin-sdk.zh-CN.md)、[接口参考](plugins.zh-CN.md)和[旧版脚本示例](examples/code-plugin/)。

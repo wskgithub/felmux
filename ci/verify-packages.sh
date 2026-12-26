@@ -32,9 +32,8 @@ for format in deb rpm image; do
     cmp "build/icons/$dims.png" "$prefix/usr/share/icons/hicolor/$dims/apps/term-manager.png"
   done
   echo "Launcher icons verified for $format"
-  for file in main.js en.js manifest.json; do
-    cmp "plugins-builtin/files/$file" "$app/resources/plugins/files/$file"
-  done
+  diff -r plugins-builtin "$app/resources/plugins"
+  echo "All built-in plugins verified for $format"
   echo "Files translations verified for $format"
   cmp "$app/resources/app.asar" "$dir/linux-unpacked/resources/app.asar"
   timeout 90 xvfb-run -a bash ci/check-release.sh "$app"

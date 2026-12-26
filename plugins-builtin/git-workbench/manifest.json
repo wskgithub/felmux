@@ -1,0 +1,24 @@
+{
+  "apiVersion": 2,
+  "suspendAfter": 120,
+  "id": "git-workbench",
+  "name": "Git 工作台",
+  "author": "Term Manager",
+  "version": "1.1.0",
+  "entry": "main.js",
+  "description": "检查当前目录的分支、文件改动、最近提交和差异。",
+  "panel": {
+    "title": "Git",
+    "icon": "icon.svg"
+  },
+  "locale": {
+    "name": "Git workbench",
+    "title": "Git",
+    "description": "Inspect the working tree, recent commits and changes against HEAD."
+  },
+  "permissions": {
+    "terminal": [
+      "git"
+    ]
+  }
+}

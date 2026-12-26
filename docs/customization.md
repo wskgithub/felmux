@@ -77,11 +77,7 @@ plugins/docker-tools/
 - Validation follows the profiles.json culture: bad manifests are skipped, bad entries
   dropped individually with a log; duplicate plugin ids keep the first (directory order).
   The directory is re-scanned whenever the palette, `+` menu or settings page opens.
-- Deliberately **no marketplace, no updater, no telemetry**: the app itself never makes
-  network connections (renderer CSP enforces it). Distribution is a git clone or a
-  downloaded folder. A marketplace, if ever wanted, is expected to be built *as a plugin*
-  by the ecosystem — that tier of the roadmap comes with an isolated, permission-declaring
-  plugin host and is not part of this declarative stage.
+- Distribute declarative plugins as folders. Review the commands and arguments before use. Built-in IDs take priority over managed packages and developer folders.
 
 Writing your own plugin? The complete author reference — manifest fields, validation
 rules, the theme format, the code-level API, limits and debugging — lives in
@@ -90,6 +86,8 @@ rules, the theme format, the code-level API, limits and debugging — lives in
 [docs/examples/code-plugin/](examples/code-plugin/).
 
 ## Code-level plugins (isolated host)
+
+For new work, start with the [API 2 author tools](plugin-sdk.md). The legacy folder examples below require approval of full terminal access.
 
 Declarative plugins cover *data-shaped* extensions. When you need **behavior** (watching
 output, automated actions, status-bar display), add an `"entry"` to the manifest and the
@@ -135,59 +133,11 @@ keeps its semantics:
 | Terminals | `terminals.subscribe(id, cb)` (live output stream, no historical replay) and `terminals.write(id, data)` (input injection, straight to tmux, no broadcast fan-out) |
 | Status bar | `statusbar.setItem(itemId, { text, color?, tooltip?, onClick? } | null)` — the bottom status bar only appears while a plugin item exists |
 
-**Declared network permissions**: the per-plugin CSP starts at zero network. Origins that
-are *declared in the manifest* and *approved by the user* are the only ones let into the
-plugin frame's `connect-src`:
+### Permissions and maintenance
 
-```json
-{ "id": "my-tools", "entry": "main.mjs",
-  "permissions": { "connect": ["https://api.github.com"] } }
-```
+Review sources, permissions and runtime state in **Settings → Plugins**. API 2 panels load on first use by default. API 2 allows individual permissions and session-only decisions. Denying terminal access stops activation. Scripts requesting only filesystem or network access can run in restricted mode after denial. A change to the source or contents requires a new decision.
 
-- Origin rules: `https://` any host, or `http://localhost` / `http://127.0.0.1`
-  (scheme://host[:port], no path); at most 8 per plugin. The first load after declaring
-  shows an approval dialog (allow / deny; Esc counts as deny).
-- Decisions persist in `userData/plugin-permissions.json`. **Changing the declared list
-  re-prompts** — an old approval never covers new addresses.
-- Denying does not block the plugin: the code runs normally, just without network.
+- Only declared and approved origins enter the plugin CSP's `connect-src`. Terminal input can execute shell commands and filesystem permissions cover paths accessible to your account. Install code only from sources you trust.
+- Disabling or reloading destroys the old frame and removes registered contributions. Removing a managed package clears its grants. Move manual installations out of the developer folder yourself. A plugin with the same ID can read previously saved local browser data.
 
-- **Refresh/unload semantics**: loaded at startup; the palette / `+` menu / settings page
-  trigger rescans — new plugins mount on the fly, and a deleted plugin's registrations
-  (commands/themes/status items/subscriptions) **and its sandbox frame are destroyed
-  together** (under the isolated host, plugins truly unload). Putting the folder back
-  with a bumped version rebuilds the frame and re-executes it.
-- The entry is validated main-side: relative path, `.js`/`.mjs`, ≤1 MB. `tmplug://` only
-  serves allowlisted file types inside the plugin folder (js/mjs/css/json/png/svg) plus
-  two synthesized resources (the frame host page / the frame bridge), with path traversal
-  doubly rejected (`..` segment check + resolved-prefix containment).
-
-**Security model (read before installing)** — the Tier 2 isolated host:
-
-- **Sandbox isolation**: plugin frames are `sandbox="allow-scripts allow-same-origin"`
-  and cross-origin to the app page (unique `tmplug://` origin per plugin) — the DOM,
-  `window.api` and the app's localStorage are all unreachable; only data and callback
-  tokens cross the bridge. `termManager` is the sole capability surface.
-- **Zero network by default, declared opt-in**: per-plugin CSP `default-src 'none'`,
-  `connect-src` limited to user-approved origins; the app page's own CSP remains
-  `connect-src 'none'` as a technical guarantee.
-- **Writing to a terminal = shell command injection**: `terminals.write` can silently
-  inject input into an existing terminal, and shells have network access. Granting
-  network permission and allowing terminal writes are two stacking grants of trust —
-  do not install code plugins you do not trust.
-- A plugin gets storage on its own origin (localStorage is per-plugin; uninstalling and
-  reinstalling starts clean); errors inside plugin frames are forwarded to the host
-  console (reachable via `--remote-debugging-port`).
-
-A complete, copyable example lives at [`docs/examples/code-plugin/`](examples/code-plugin/);
-the full API walkthrough, limits and debugging notes are in the
-[plugin development guide](plugins.md).
-
-**Managing installed plugins** — Settings → *Plugins*: every installed plugin appears as
-a card (name, version, declarative / code-level type) with an **enable toggle** —
-disabling immediately removes all of its contributions (profiles, commands, themes) and
-destroys its sandbox frame; the state persists across restarts (`plugin-state.json`).
-Code-level plugins that declared network permissions list each origin with its granted
-state, plus a **re-ask** button that clears the stored decision and re-shows the
-approval dialog (deny keeps the plugin at zero network). The plugins directory path is
-shown with an open-directory button; folder add/remove remains the install/uninstall
-semantic.
+See [packaging and permissions](plugin-sdk.md), the [API reference](plugins.md) and a [legacy script example](examples/code-plugin/).

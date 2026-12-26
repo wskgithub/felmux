@@ -397,18 +397,27 @@ the remote or the tmux server does with it. Each write accepts up to 1 MiB of de
 text. Term Manager ignores clipboard read queries (`?`). A settings toggle (Terminal page, on by default) disables the
 whole pathway.
 
+## Plugin Center
+
+Press `Ctrl+Shift+P` and search for “Open Plugin Center” or a panel name. In **Settings → Plugins**, inspect sources, runtime states, permissions and scan diagnostics. Toggle the side panel with `Ctrl+Shift+G` and select a plugin at the top. Settings temporarily hides the panel.
+
+- **Command snippets** stores up to 150 one-line commands locally. Check your active terminal and existing input first. Insertion does not send Enter. Keep credentials out of snippets.
+- **Log Lens** captures new output from the chosen tab, including split panes. It shows a tail of up to 500 lines. Switching panels, opening settings or hiding the panel stops observation. Use source logs for full archives.
+- **JSON Lab** validates, formats, compacts and supports one-step undo. It preserves large numbers, duplicate keys and numeric spelling.
+- **Focus timer** is an optional community example. Install it offline and start a countdown to see the time in the status bar.
+
+- **Git workbench** needs local Git. Refresh after switching directories. Diff compares against HEAD and excludes untracked files.
+- **System monitor** samples every two seconds and stops while hidden. Hidden monitor and Git panels unload after one and two minutes respectively.
+- **Task alerts** listens for OSC 133 completions after first use, even in the background. It keeps 30 statuses and can be paused.
+- **Text codec** converts UTF-8 Base64 and URL encoding locally.
+
+Discover offers two offline examples. Updates compares versions from the bundled catalog only. Restore the previous package from its card after an update. Stored data stays unchanged. Runtime displays status, startup time and subscriptions. Suspending a panel discards unsaved input.
+
+Review individual API 2 permissions or limit your decision to this session. For troubleshooting, quit the application and launch `term-manager --safe-plugins` to skip third-party plugins. Legacy scripts require confirmation of full terminal access. See the [author guide](plugin-sdk.md) for package installation, updates and removal.
+
 ## Files panel (bundled official plugin)
 
-A yazi-style file panel lives on the right side of the window — open it with
-`Ctrl+Shift+G`, the tab-bar folder button, or the palette entry. It ships as the first
-**bundled official plugin** (in `plugins-builtin/files/`, installed read-only under
-`resources/plugins/`): same plugin system as community plugins, same permission gates,
-disableable from Settings → Plugins like anything else. Dropping a folder with the same
-id into the user plugins directory replaces it entirely.
-
-On first use it asks for its declared permissions — file-system `read` + `write` (the
-write scope is converged on reversible operations: deletion only goes to the system
-trash, rename refuses to overwrite). Then:
+Choose Files in the side panel. First use requests file read/write, tab and directory access, terminal input and creation of tabs. Deletions use the system trash and rename refuses to overwrite. Choose another ID for custom forks.
 
 - **Browse**: virtual-scrolling list (huge directories stay smooth), directories first,
   vim keys (`j/k` move, `Enter`/`l` enter, `h`/`Backspace` up, `gg`/`G`/`Home`/`End`,

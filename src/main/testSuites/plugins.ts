@@ -51,14 +51,16 @@ export async function runPluginsSequence(win: BrowserWindow, ctx: SuiteContext):
 
   // 1) 注册表集合：坏 JSON 与重复 id 整插件丢弃；e2e-tools 的坏引用命令被丢弃、
   //    好命令保留；profile id 已重写为「插件:局部」并探测 available。
-  //    顺序：用户目录按目录名排序（e2e-bad 在 e2e-tools 前）+ 内置目录（files）
+  //    内置插件优先保留，手动安装的条目按目录名排序。
   const plugins = await js<PluginListEntry[]>('window.api.listPlugins()')
   const ids = plugins.map((p) => p.id)
   const tools = plugins.find((p) => p.id === 'e2e-tools')
   const bad = plugins.find((p) => p.id === 'e2e-bad')
   check(
     'plugins-listed',
-    ids.join(',') === 'e2e-bad,e2e-tools,files' &&
+    ids.includes('files') &&
+      ids.filter((id) => id.startsWith('e2e-')).join(',') === 'e2e-bad,e2e-tools' &&
+      new Set(ids).size === ids.length &&
       tools?.profiles.length === 1 &&
       tools.profiles[0]?.id === 'e2e-tools:hello' &&
       tools.profiles[0]?.available === true &&
@@ -277,7 +279,7 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
   }
 
   // 1) entry / permissions 字段：好插件与坏脚本插件都带相对路径（主进程只验
-  //    形状/存在性，语法错误是加载期的事），纯声明插件缺省；codenet 声明的
+  //    语法与依赖，入口抛错发生在加载期），纯声明插件缺省；codenet 声明的
   //    connect 已随端口改写进入下发数据
   const infos = await js<
     Array<{
@@ -289,6 +291,13 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
   >('window.api.listPlugins()')
   const byId = new Map(infos.map((p) => [p.id, p]))
   check(
+    'syntax-rejected',
+    !byId.has('e2e-syntax') &&
+      (await js<boolean>(
+        "window.api.pluginIssues().then(list=>list.some(x=>x.source==='e2e-syntax'&&x.reason==='invalid'))"
+      ))
+  )
+  check(
     'entry-fields',
     byId.get('e2e-codegood')?.entry === 'main.mjs' &&
       byId.get('e2e-codebad')?.entry === 'main.mjs' &&
@@ -299,15 +308,25 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
     'permissions-fields',
     byId.get('e2e-codenet')?.permissions?.connect?.[0] === `http://127.0.0.1:${okPort}` &&
       byId.get('e2e-codenet')?.permDecision?.decided === false &&
-      byId.get('e2e-codegood')?.permDecision === undefined,
+      byId.get('e2e-codegood')?.permDecision?.decided === false,
     JSON.stringify({
       codenet: byId.get('e2e-codenet')?.permissions,
       codegood: byId.get('e2e-codegood')?.permDecision
     })
   )
 
-  // 2) 无权限声明的插件立即可用：module 在沙箱帧内异步到达，等插件初始化
-  //    标记出现（状态栏项是帧桥 RPC 落到宿主注册表的可见结果）
+  check(
+    'legacy-trust',
+    await waitUntil(
+      () =>
+        js<boolean>(
+          "document.querySelector('.perm-card')?.textContent.includes('旧版代码') && !document.querySelector('[title=\"plugin:e2e-codegood\"]')"
+        ),
+      5000,
+      80
+    )
+  )
+  await js("document.querySelector('[data-key=perm-allow]')?.click()")
   const scriptLoaded = await waitUntil(
     async () =>
       (await js<boolean>(
@@ -383,20 +402,10 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
   )
   check('perm-prompt-deny', denyShown)
   await js("document.querySelector('[data-key=perm-deny]')?.click()")
-  // 5b) 队列还有第三个成员：内置 files 插件（全新 CODE_UD 下 fs 权限未决策，
-  //     排在用户目录插件之后入队）。显式拒绝，队列清空——此前弹窗全局截获
-  //     Escape，步骤 11 关菜单的那次 Esc 曾把它顺带拒掉；弹窗不再截键后必须
-  //     在此显式决策，否则它会一直压在队首，后续 deny 会点错对象
-  const filesPromptShown = await waitUntil(
-    async () =>
-      (await js<boolean>(
-        "(document.querySelector('.perm-card strong')?.textContent ?? '').includes('文件面板')"
-      )) === true,
-    5000,
-    200
+  check(
+    'no-background-file-prompt',
+    await waitUntil(() => js<boolean>("!document.querySelector('.perm-card')"), 5000, 100)
   )
-  check('perm-prompt-files-denied', filesPromptShown)
-  await js("document.querySelector('[data-key=perm-deny]')?.click()")
   const codenetFrame = await waitUntil(async () => frameFor('e2e-codenet') !== undefined, 5000, 200)
   const codenet2Frame = await waitUntil(async () => frameFor('e2e-codenet2') !== undefined, 5000, 200)
   check('perm-frames-mounted', codenetFrame && codenet2Frame)
@@ -544,7 +553,7 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
       .map((i) => i.querySelector('code')?.textContent ?? '')
   }))`)) as Array<{ id: string; type: string; unchecked: boolean; granted: string[] }>
   const listed =
-    cards.length === 6 &&
+    cards.length === infos.length &&
     cards.find((c) => c.id === 'e2e-codegood')?.type === '代码级' &&
     cards.find((c) => c.id === 'e2e-plain')?.type === '声明式' &&
     // 内置官方插件也在卡片列表（代码级徽章）
@@ -552,6 +561,12 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
     (cards.find((c) => c.id === 'e2e-codenet')?.granted ?? []).includes(`http://127.0.0.1:${okPort}`) &&
     (cards.find((c) => c.id === 'e2e-codenet2')?.granted ?? []).length === 0
   check('mgmt-listed', listed, JSON.stringify(cards))
+  check(
+    'broken-plugin-contained',
+    await js<boolean>(
+      "document.querySelector('.plugin-card[data-plugin=e2e-codebad]')?.dataset.state==='failed' && !document.querySelector('[title=\"plugin:e2e-codebad\"]')"
+    )
+  )
   await snap('04-plugin-mgmt')
 
   // IPC 回执可能先于 React 刷新。确认实际开关完成切换后再进行下一次操作。

@@ -19,6 +19,20 @@ Run `xvfb-run -a bash ci/stress.sh` after building to exercise 20, 50 and 100 ta
 In each run the renderer checks the pane and sequence number of every load row.
 Each entry in `E2E_STRESS.streams` must report 100,000 rows and zero errors.
 
+## Plugin checks
+
+Run `TM_BENCH_PLUGINS=1 npm run test:unit` to measure registry refresh and listing with 24 developer folders and 24 managed packages separately. Each script is about 64 KB. Check `PLUGIN_REFRESH_MS` for 30 measurements after one warmup. Frame startup and rendering are excluded.
+
+`npm run test:plugins` scaffolds a panel, checks all built-ins, compares the sample package to its source and exercises a syntax failure. After building, run
+`xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-ecosystem --e2e-quit`.
+It uses temporary data to test narrow preview layouts, package removal, denial and reactivation, input and a 30,000-line burst. Look for `E2E_ECOSYSTEM_RESULT ok`. Distribution packages exclude test entry points.
+
+### Plugin load and soak tests
+
+Run `TM_STRESS_PLUGINS=1 xvfb-run -a bash ci/stress.sh` to repeat the 20, 50 and 100 tab tests with 50 packages installed. The test checks all 10 active frames and their status messages before and after the output burst. The `plugins` field in `E2E_STRESS` records the counts.
+
+`npm run test:unit` covers 100 install, permission, update, disable, rollback and removal cycles. After a regular `npm run build`, use `bash ci/plugin-soak.sh 60` for a quick run or `bash ci/plugin-soak.sh 28800` for eight hours. The script isolates 50 packages with 10 active scripts and 40 on-demand panels. It checks heartbeats and terminal echo. Look for both `PASSED` in `status` and `report.json` under `dist/plugin-soak-*/`. PSS requires access to Linux smaps_rollup. Startup time includes test harness waits.
+
 ## Package and upgrade checks
 
 After `npm run dist`, run `bash ci/verify-packages.sh` to extract and launch all three

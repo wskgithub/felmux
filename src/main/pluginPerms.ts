@@ -1,7 +1,7 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
-import { join } from 'path'
-import type { PluginFsScope } from '../shared/types'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { join, dirname } from 'path'
+import type { PluginChoice, PluginFsScope } from '../shared/types'
 
 // 代码级插件的权限决策存储（Tier 2）：userData/plugin-permissions.json。
 // 形态 {version:1, grants:{'<插件id>':{declared:[...], declaredFs:[...], connect:[...],
@@ -43,6 +43,8 @@ export function validConnectOrigin(s: unknown): s is string {
 
 // 一次已落盘的决策
 export interface PermDecision {
+  omit?: string[]
+  session?: boolean
   requestId: string
   /** 决策时的 connect 声明快照（校验后的 origin 列表） */
   declared: string[]
@@ -82,6 +84,7 @@ function cleanDecision(raw: unknown): PermDecision | null {
   const declaredFs = cleanFsScopes(r.declaredFs)
   const fs = cleanFsScopes(r.fs).filter((s) => declaredFs.includes(s))
   const d: PermDecision = {
+    omit: Array.isArray(r.omit) ? r.omit.filter((x) => typeof x === 'string') : [],
     requestId: typeof r.requestId === 'string' ? r.requestId : '',
     declared,
     declaredFs,
@@ -98,8 +101,8 @@ export class PluginPermStore {
   private raw = ''
   private grants = new Map<string, PermDecision>()
 
-  load(): void {
-    this.file = join(app.getPath('userData'), 'plugin-permissions.json')
+  load(root = app.getPath('userData')): void {
+    this.file = join(root, 'plugin-permissions.json')
     this.raw = existsSync(this.file) ? readFileSync(this.file, 'utf-8') : ''
     this.grants.clear()
     if (this.raw) {
@@ -126,13 +129,25 @@ export class PluginPermStore {
 
   /** 落一次决策：allow=false 表示拒绝（connect/fs 全空）；允许 = 两维声明
    *  全集一次授予（弹窗二选一，无逐项勾选，与 connect 语义一致） */
-  decide(id: string, requestId: string, declared: string[], declaredFs: PluginFsScope[], allow: boolean): void {
+  decide(
+    id: string,
+    requestId: string,
+    declared: string[],
+    declaredFs: PluginFsScope[],
+    allow: boolean,
+    choice?: PluginChoice
+  ): void {
+    const omit = choice?.omit ?? []
     const decision: PermDecision = {
+      omit,
+      session: choice?.session,
       requestId,
       declared: [...declared],
       declaredFs: cleanFsScopes(declaredFs),
-      connect: allow ? [...new Set(declared)].slice(0, MAX_PLUGIN_CONNECT) : [],
-      fs: allow ? cleanFsScopes(declaredFs) : [],
+      connect: allow
+        ? [...new Set(declared)].filter((x) => !omit.includes(x)).slice(0, MAX_PLUGIN_CONNECT)
+        : [],
+      fs: allow ? cleanFsScopes(declaredFs).filter((x) => !omit.includes(x)) : [],
       decidedAt: new Date().toISOString()
     }
     if (!allow) decision.denied = true
@@ -149,20 +164,28 @@ export class PluginPermStore {
 
   /** 清除决策（管理 UI 的「重新询问」）：回到未决策态，下次扫描重新弹批准框 */
   clear(id: string): void {
-    if (!this.grants.has(id)) return
+    const previous = this.grants.get(id)
+    if (!previous) return
     this.grants.delete(id)
-    this.save()
+    try {
+      this.save()
+    } catch (e) {
+      this.grants.set(id, previous)
+      throw e
+    }
   }
 
   private serialize(): GrantsFile {
-    return { version: 1, grants: Object.fromEntries(this.grants) }
+    return { version: 1, grants: Object.fromEntries([...this.grants].filter(([, v]) => !v.session)) }
   }
 
   private save(): void {
     const next = JSON.stringify(this.serialize(), null, 2)
     if (next === this.raw) return
-    mkdirSync(app.getPath('userData'), { recursive: true })
-    writeFileSync(this.file, next)
+    mkdirSync(dirname(this.file), { recursive: true })
+    const temp = this.file + '.' + process.pid + '.tmp'
+    writeFileSync(temp, next, { mode: 0o600 })
+    renameSync(temp, this.file)
     this.raw = next
   }
 }

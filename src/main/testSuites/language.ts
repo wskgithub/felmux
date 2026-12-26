@@ -24,6 +24,11 @@ export async function runLanguage(win: BrowserWindow, ctx: SuiteContext) {
   const frame = () => win.webContents.mainFrame.frames.find((f) => f.url.startsWith('tmplug://files/'))
   const files = async (expr: string) => !!(await frame()?.executeJavaScript(expr, true))
   await check(
+    'lazy-first-run',
+    "window.__e2eIds().length===1 && !document.querySelector('.perm-card,.plugin-panel-frame')"
+  )
+  await js('window.__e2ePanelToggle()')
+  await check(
     'first-run',
     `document.documentElement.lang === 'en' &&
     document.querySelector('.perm-card')?.textContent.includes('Read files') && window.__e2eIds().length === 1`

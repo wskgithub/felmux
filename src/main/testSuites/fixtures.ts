@@ -253,9 +253,22 @@ export function prepareFixtures(root: string, suite: string) {
     mkdirSync(bad, { recursive: true })
     writeFileSync(
       join(bad, 'manifest.json'),
-      JSON.stringify({ id: 'e2e-codebad', name: 'E2E 坏脚本', entry: 'main.mjs' })
+      JSON.stringify({
+        apiVersion: 2,
+        version: '1.0.0',
+        id: 'e2e-codebad',
+        name: 'E2E 坏脚本',
+        entry: 'main.mjs'
+      })
     )
-    writeFileSync(join(bad, 'main.mjs'), 'const const = broken\n')
+    writeFileSync(join(bad, 'main.mjs'), 'throw new Error("Activation failed in fixture")')
+    const invalid = join(base, 'e2e-syntax')
+    mkdirSync(invalid, { recursive: true })
+    writeFileSync(
+      join(invalid, 'manifest.json'),
+      JSON.stringify({ apiVersion: 2, id: 'e2e-syntax', name: 'invalid', version: '1.0.0', entry: 'main.js' })
+    )
+    writeFileSync(join(invalid, 'main.js'), 'const const = broken')
     const plain = join(base, 'e2e-plain')
     mkdirSync(plain, { recursive: true })
     writeFileSync(
@@ -271,6 +284,7 @@ export function prepareFixtures(root: string, suite: string) {
     writeFileSync(
       join(codenet, 'manifest.json'),
       JSON.stringify({
+        apiVersion: 2,
         id: 'e2e-codenet',
         name: 'E2E 网络允许',
         version: '1.0.0',
@@ -284,6 +298,7 @@ export function prepareFixtures(root: string, suite: string) {
     writeFileSync(
       join(codenet2, 'manifest.json'),
       JSON.stringify({
+        apiVersion: 2,
         id: 'e2e-codenet2',
         name: 'E2E 网络拒绝',
         version: '1.0.0',
@@ -297,7 +312,7 @@ export function prepareFixtures(root: string, suite: string) {
 
   const data = app.getPath('userData')
   mkdirSync(data, { recursive: true })
-  if (suite !== 'files' && suite !== 'code-plugins' && suite !== 'language') {
+  if (suite !== 'ecosystem' && suite !== 'files' && suite !== 'code-plugins' && suite !== 'language') {
     writeFileSync(join(data, 'plugin-state.json'), JSON.stringify({ version: 1, disabled: ['files'] }))
   }
   return {

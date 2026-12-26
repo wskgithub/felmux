@@ -6,6 +6,10 @@ For a bug, include reproducible steps, Linux distribution, display server, tmux
 version and package version or Git commit. Redact shell output, hostnames and
 personal details. Report security concerns [privately](SECURITY.md).
 
+## Share a plugin
+
+Follow the [author guide](docs/plugin-sdk.md) to create, validate and package a plugin. Use the [sharing template](.github/ISSUE_TEMPLATE/share_plugin.md) to describe the source, license, permissions and steps to try it. Test installation, upgrades, permission denial and removal in a clean profile before distributing your work.
+
 ## Development setup
 
 Use Linux x86-64, Node.js 22.13+ with npm, and a desktop or Xvfb. Fork the repository

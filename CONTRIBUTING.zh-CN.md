@@ -2,6 +2,10 @@
 
 [English](CONTRIBUTING.md) · 欢迎通过 Issue 和 Pull Request 参与开发。
 
+## 分享插件
+
+先按[开发指南](docs/plugin-sdk.zh-CN.md)创建、校验和打包插件。独立维护的插件可以使用[分享模板](.github/ISSUE_TEMPLATE/share_plugin.md)介绍源码、许可、权限和试用方式。请在发布前用干净的用户目录验证安装、升级、拒绝授权和卸载。
+
 ## 开发环境
 
 | 依赖 | 说明 |

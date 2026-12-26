@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**English** · [简体中文](README.zh-CN.md)　|　[Download v1.0.0](https://github.com/wskgithub/term-manager/releases/tag/v1.0.0) · [User guide](docs/guide.md) · [What’s new](CHANGELOG.md)
+**English** · [简体中文](README.zh-CN.md)　|　[Latest release](https://github.com/wskgithub/term-manager/releases/latest) · [User guide](docs/guide.md) · [What’s new](CHANGELOG.md)
 
 **Close the window. Keep the build running.**
 
@@ -22,7 +22,27 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
+## 1.1.0 RC4 preview · Plugin Center
+
+Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on demand.
+
+| Panel | Try it |
+| --- | --- |
+| Files | Follow your working directory, preview a file and insert a quoted path |
+| Command snippets | Save and search one-line commands, then insert one without sending Enter |
+| Log Lens | Watch new output from one tab, filter by text or errors and stop capture by leaving the panel |
+| JSON Lab | Validate, format and compact JSON locally while preserving large integers and duplicate keys |
+| Git workbench | Inspect the current repository, the last 12 commits and changes against HEAD |
+| System monitor | Watch CPU, memory, root volume and load while the panel is open |
+| Task alerts | Set a duration threshold and keep the last 30 exit statuses with OSC 133 shell integration |
+| Text codec | Convert UTF-8 Base64 and URL encoding offline |
+
+Browse the offline examples in **Settings → Plugins → Discover**. Review individual permissions, inspect startup times and subscriptions, or roll back a package update.
+[Build and share your own panel](docs/plugin-sdk.md).
+
 ## Install v1.0.0 on Linux x86-64
+
+[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). These downloads are for the stable release. Build this branch to try RC4.
 
 Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.

@@ -1,0 +1,371 @@
+import { app, type BrowserWindow } from 'electron'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { SuiteContext } from './context'
+import { argvFlag, delay, waitUntil } from './helpers'
+
+export async function runEcosystem(win: BrowserWindow, ctx: SuiteContext) {
+  const js = <T = boolean>(s: string): Promise<T> => win.webContents.executeJavaScript(s, true)
+  const click = (s: string) => js('document.querySelector(' + JSON.stringify(s) + ').click()')
+  const frame = (id: string) =>
+    win.webContents.mainFrame.frames.find((f) => f.url.startsWith('tmplug://' + id + '/'))
+  const inside = async (id: string, s: string) => !!(await frame(id)?.executeJavaScript(s, true))
+  const check = async (name: string, test: string | (() => Promise<boolean>)) => {
+    if (!(await waitUntil(typeof test === 'string' ? () => js(test) : test, 4500, 70)))
+      throw Error('ecosystem: ' + name)
+    console.log('E2E_ECOSYSTEM', name, 'ok')
+  }
+  const snap = async (name: string) => {
+    const dir = argvFlag('--e2e-out')
+    if (!dir) return
+    mkdirSync(dir, { recursive: true })
+    await delay(300)
+    writeFileSync(join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG())
+  }
+  const settings = async () => {
+    await js('window.__e2eSettings(true)')
+    await check('settings', "!!document.querySelector('[data-key=nav-plugins]')")
+    await click('[data-key=nav-plugins]')
+    await check('center', "!!document.querySelector('.plugin-filter')")
+  }
+  const select = async (id: string) => {
+    await click('.plugin-card[data-plugin=' + id + '] [data-key=plugin-show]')
+    await check('open-' + id, "!!document.querySelector('.plugin-panel.open')")
+  }
+  await check('terminal', 'window.__e2eIds().length===1')
+  await settings()
+  await check('lazy', "!document.querySelector('.plugin-panel-frame,.perm-overlay')")
+  await js(`const q=document.querySelector('.plugin-filter')
+Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'json-lab');q.dispatchEvent(new Event('input',{bubbles:true}))`)
+  await check(
+    'search',
+    "document.querySelectorAll('.plugin-card').length===1&&!!document.querySelector('[data-plugin-enable=json-lab]')"
+  )
+  await js(
+    `{const el=document.querySelector('.plugin-filter');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'');el.dispatchEvent(new Event('input',{bubbles:true}))}`
+  )
+  await check('builtins', "document.querySelectorAll('.plugin-card').length===8")
+  await snap('center')
+  await click('[data-key=plugin-discover]')
+  await check('discover', "document.querySelectorAll('.sample-tile').length===2")
+  await snap('discover')
+  await click('[data-key=sample-text-stats]')
+  await check(
+    'second-preview',
+    "document.querySelector('[data-key=plugin-preview]')?.textContent.includes('text-stats')"
+  )
+  await click('[data-key=plugin-installed]')
+  win.setContentSize(720, 480)
+  await check('narrow', 'window.innerWidth<=720')
+  await click('[data-key=plugin-example]')
+  await check(
+    'preview',
+    "document.querySelector('[data-key=plugin-preview]')?.textContent.includes('focus-timer')"
+  )
+  await check(
+    'preview-visible',
+    `(()=>{const p=document.querySelector('[data-key=plugin-preview]');return p.scrollHeight<=p.clientHeight+1&&p.scrollWidth<=p.clientWidth+1&&p.querySelector('[data-key=plugin-install]').getBoundingClientRect().bottom<=p.getBoundingClientRect().bottom})()`
+  )
+  await check(
+    'preview-action-in-view',
+    `(()=>{const b=document.querySelector('[data-key=plugin-install]').getBoundingClientRect();return document.elementFromPoint(b.x+5,b.y+5)?.dataset.key==='plugin-install'})()`
+  )
+  await snap('preview')
+  win.setContentSize(1280, 820)
+  await check('not-installed', async () => !ctx.plugins.getDir('focus-timer'))
+  await click('[data-key=plugin-install]')
+  await check('installed', "!!document.querySelector('[data-plugin-enable=focus-timer]')")
+  await select('focus-timer')
+  await check('timer', () => inside('focus-timer', "!!document.querySelector('#start')"))
+  await inside('focus-timer', "document.querySelector('#start').click()")
+  await check('status', "!!document.querySelector('.statusbar-item')")
+  await settings()
+  const faulty = ctx.plugins.packages.preview(
+    JSON.stringify({
+      format: 1,
+      files: {
+        'manifest.json': JSON.stringify({
+          apiVersion: 2,
+          id: 'focus-timer',
+          version: '1.0.1',
+          name: 'Test',
+          entry: 'main.js',
+          panel: { title: 'Test' }
+        }),
+        'main.js': "throw new Error('Simulated activation error')"
+      }
+    })
+  )
+  await js('window.api.installPlugin(' + JSON.stringify(faulty.digest) + ')')
+  await click('[data-key=plugin-rescan]')
+  await check(
+    'failed-upgrade',
+    "!!document.querySelector('[data-plugin=focus-timer][data-state=failed] [data-key=plugin-rollback]:enabled')"
+  )
+  await click('[data-key=plugin-rollback]')
+  await check(
+    'review-rollback',
+    "document.querySelector('[data-key=plugin-preview]')?.textContent.includes('1.0.1 → 1.0.0')"
+  )
+  await snap('restore')
+  await click('[data-key=plugin-install]')
+  await check('previous-active', () => inside('focus-timer', "!!document.querySelector('#start')"))
+  await check(
+    'previous-version',
+    "document.querySelector('[data-plugin=focus-timer] .plugin-version')?.textContent==='v1.0.0'"
+  )
+  await click('.plugin-card[data-plugin=focus-timer] [data-key=plugin-remove]')
+  await click('[data-key=plugin-remove-confirm]')
+  await check(
+    'unload',
+    async () =>
+      !frame('focus-timer') &&
+      !ctx.plugins.getDir('focus-timer') &&
+      (await js("!document.querySelector('.statusbar-item')"))
+  )
+  await check('restore-list', "!!document.querySelector('[data-plugin-enable=json-lab]')")
+  await select('json-lab')
+  await check('json-load', () => inside('json-lab', "!!document.querySelector('#format')"))
+  await inside(
+    'json-lab',
+    `document.querySelector('textarea').value='{"id":1,"ok":true}';document.querySelector('#format').click()`
+  )
+  await check('sdk-storage', () =>
+    inside(
+      'json-lab',
+      `(()=>{
+   const tm=termManager.init('json-lab')
+   tm.storage.set('choice',{kind:'test'})
+   const stored=tm.storage.get('choice')
+   tm.storage.remove('choice')
+   return stored.kind==='test' && tm.storage.get('choice')===undefined
+  })()`
+    )
+  )
+  await check('sdk-deny', () =>
+    inside('json-lab', `termManager.init('json-lab').workspace.active().then(()=>false,()=>true)`)
+  )
+  await check('sdk-settings', () =>
+    inside(
+      'json-lab',
+      `(async()=>{
+    const tm=termManager.init('json-lab')
+    tm.settings.set('mode','compact')
+    const notified=await tm.notifications.show('Ready')
+    return tm.settings.get('mode')==='compact' && tm.storage.get('mode')===undefined && notified
+  })()`
+    )
+  )
+  await check('sdk-notice', "document.querySelector('.plugin-notice')?.textContent==='json-lab · Ready'")
+  await check('format', () =>
+    inside('json-lab', `document.querySelector('textarea').value.includes('  "ok": true')`)
+  )
+  await inside(
+    'json-lab',
+    `document.querySelector('textarea').value='{oops';document.querySelector('#format').click()`
+  )
+  await check('invalid-json', () =>
+    inside(
+      'json-lab',
+      "document.querySelector('textarea').value==='{oops'&&document.querySelector('output').textContent.length>0"
+    )
+  )
+  await check('no-terminal-access', () =>
+    inside('json-lab', "termManager.init('json-lab').tabs.list().then(()=>false,()=>true)")
+  )
+  await inside(
+    'json-lab',
+    `document.querySelector('textarea').value='{"n":12345678901234567890,"n":0}';document.querySelector('#compact').click()`
+  )
+  await check('large-numbers', () =>
+    inside('json-lab', `document.querySelector('textarea').value==='{"n":12345678901234567890,"n":0}'`)
+  )
+  await settings()
+  await snap('installed')
+  await select('snippets')
+  await check('input-approval', "!!document.querySelector('.perm-card')")
+  await click('[data-key=perm-deny]')
+  await check(
+    'denied-no-script',
+    async () => !frame('snippets') && (await js("!!document.querySelector('.plugin-problem')"))
+  )
+  await settings()
+  await click('.plugin-card[data-plugin=snippets] [data-key=plugin-reset-perm]')
+  await check('ask-again', "!!document.querySelector('.perm-card')")
+  await click('[data-scope=input]')
+  await click('[data-key=session-only]')
+  await click('[data-key=perm-allow]')
+  await check('partial-grant', () =>
+    js(
+      "window.api.listPlugins().then(ps=>{const p=ps.find(x=>x.id==='snippets');return p.permDecision.session && p.permDecision.omit.includes('input')})"
+    )
+  )
+  await check('partial-load', () => inside('snippets', "!!document.querySelector('#save')"))
+  await click('.plugin-card[data-plugin=snippets] [data-key=plugin-reset-perm]')
+  await check('second-ask', "!!document.querySelector('.perm-card')")
+  await click('[data-key=perm-allow]')
+  await check('snippet-load', () => inside('snippets', "!!document.querySelector('#save')"))
+  await select('snippets')
+  await check('sdk-workspace', () =>
+    inside('snippets', `termManager.init('snippets').workspace.active().then(w=>!!w?.id&&!!w?.cwd)`)
+  )
+  await inside(
+    'snippets',
+    `document.querySelector('#name').value='Demo';document.querySelector('#code').value='echo SAFE-""SNIPPET';document.querySelector('#save').click()`
+  )
+  await check('snippet-saved', () =>
+    inside('snippets', "document.querySelector('section strong')?.textContent==='Demo'")
+  )
+  await inside('snippets', "document.querySelector('section button').click()")
+  await check('snippet-insert', "window.__e2ePaneHas(0,'SAFE-')&&!window.__e2ePaneHas(0,'SAFE-SNIPPET')")
+  const pane = await js<string>('window.__e2eIds()[0]')
+  ctx.backend.write(pane, '\r')
+  await check('snippet-run', "window.__e2ePaneHas(0,'SAFE-SNIPPET')")
+  await settings()
+  await select('log-lens')
+  await check('observe-approval', "!!document.querySelector('.perm-card')")
+  await click('[data-key=perm-allow]')
+  await check('log-load', () => inside('log-lens', "!!document.querySelector('#watch')"))
+  await inside('log-lens', "document.querySelector('#watch').click()")
+  await check('watching', () =>
+    inside('log-lens', "document.querySelector('#watch').getAttribute('aria-pressed')==='true'")
+  )
+  ctx.backend.write(pane, 'echo LOG-""MARKER\r')
+  await check('log-live', () =>
+    inside('log-lens', "document.querySelector('pre').textContent.includes('LOG-MARKER')")
+  )
+  await snap('log-lens')
+  await inside(
+    'log-lens',
+    `(async()=>{
+   const tm=termManager.init('log-lens')
+   const id=await tm.tabs.active()
+   window.seen=[0,0]
+   window.release=window.seen.map((_,i)=>tm.terminals.subscribe(id,data=>{
+     if(data.includes('DUAL-CHECK'))window.seen[i]++
+   }))
+   return true
+  })()`
+  )
+  await delay(100)
+  ctx.backend.write(pane, 'echo DUAL-""CHECK\r')
+  await check('two-listeners', () => inside('log-lens', "window.seen.join(',')==='1,1'"))
+  await inside('log-lens', 'window.release.forEach(f=>f())')
+  const start = Date.now()
+  ctx.backend.write(pane, 'seq 1 30000; echo PERF-""DONE\r')
+  await check('burst-tail', () =>
+    inside(
+      'log-lens',
+      "document.querySelector('pre').textContent.includes('PERF-DONE')&&document.querySelector('pre').textContent.split('\\n').length<=500"
+    )
+  )
+  console.log('E2E_PLUGIN_BURST', Date.now() - start)
+  await check('terminal-survives', "window.__e2ePaneHas(0,'PERF-DONE')")
+  await settings()
+  await check('auto-pause', () =>
+    inside('log-lens', "document.querySelector('#watch').getAttribute('aria-pressed')==='false'")
+  )
+  await click('[data-plugin-enable=log-lens]')
+  await check('disable-frame', async () => !frame('log-lens'))
+  await check(
+    'disable-settled',
+    "!!document.querySelector('[data-plugin-enable=log-lens]:enabled:not(:checked)')"
+  )
+  await click('[data-plugin-enable=log-lens]')
+  await check(
+    'reenable-lazy',
+    "document.querySelector('[data-plugin=log-lens].plugin-card')?.dataset.state==='idle'"
+  )
+  await select('snippets')
+  await check('saved-across-hide', () =>
+    inside('snippets', "document.querySelector('section strong')?.textContent==='Demo'")
+  )
+  await inside(
+    'snippets',
+    `document.querySelector('#name').value='bad';document.querySelector('#code').value='ls\\npwd';document.querySelector('#save').click()`
+  )
+  await check('reject-multiline', () =>
+    inside(
+      'snippets',
+      "!!document.querySelector('output').textContent&&document.querySelectorAll('section strong').length===1"
+    )
+  )
+  await settings()
+  for (let pass = 0; pass < 4; pass++) {
+    await click('[data-plugin-enable=snippets]')
+    await check(
+      'disable-clean-' + pass,
+      async () =>
+        !frame('snippets') &&
+        (await js("!!document.querySelector('[data-plugin-enable=snippets]:enabled:not(:checked)')"))
+    )
+    await click('[data-plugin-enable=snippets]')
+    await check('rearm-' + pass, "!!document.querySelector('[data-plugin-enable=snippets]:enabled:checked')")
+    await select('snippets')
+    await check(
+      'single-frame-' + pass,
+      async () =>
+        (await inside('snippets', "document.querySelector('section strong')?.textContent==='Demo'")) &&
+        (await js(`document.querySelectorAll('iframe[title="plugin:snippets"]').length===1`))
+    )
+    await settings()
+  }
+  await select('codec')
+  await check('codec', () => inside('codec', "!!document.querySelector('#encode')"))
+  await inside(
+    'codec',
+    `document.querySelector('textarea').value='你好';document.querySelector('#encode').click()`
+  )
+  await check('unicode-roundtrip', () =>
+    inside('codec', `document.querySelector('pre').textContent==='5L2g5aW9'`)
+  )
+  await settings()
+  await click('[data-plugin=codec] [data-key=suspend]')
+  await check('suspended', async () => !frame('codec'))
+  for (const id of ['system-monitor', 'git-workbench', 'task-notes']) {
+    if (id === 'git-workbench') {
+      ctx.backend.write(
+        pane,
+        'cd "$HOME" && mkdir project && cd project && git init -q -b plugin-test && echo GIT-""READY\r'
+      )
+      await check('git-repo', "window.__e2ePaneHas(0,'GIT-READY')")
+    }
+    await select(id)
+    await check('grant-' + id, "!!document.querySelector('.perm-card')")
+    await click('[data-key=session-only]')
+    await click('[data-key=perm-allow]')
+    await check('run-' + id, () =>
+      inside(
+        id,
+        id === 'system-monitor'
+          ? "!!document.querySelector('progress')"
+          : id === 'git-workbench'
+            ? "document.body.textContent.includes('plugin-test')"
+            : "!!document.querySelector('#threshold')"
+      )
+    )
+    if (id === 'task-notes') {
+      await inside(id, "document.querySelector('#threshold').value='0'")
+      ctx.backend.write(pane, "printf '\\033]133;C\\007Test_%s\\n\\033]133;D;7\\007' RESULT\r")
+      await check('task-alert', () =>
+        inside(id, "document.querySelector('#list')?.textContent.includes('退出码 7')")
+      )
+    }
+    await snap(id)
+    await settings()
+    await check(
+      'session-' + id,
+      "document.querySelector('[data-plugin=" + id + "] .plugin-perm').textContent.includes('仅本次运行有效')"
+    )
+    if (id === 'system-monitor')
+      await check('stop-hidden', () => inside(id, "document.body.dataset.polling==='false'"))
+  }
+  await click('[data-key=plugin-runtime]')
+  await check('diagnostics', "document.querySelectorAll('[data-state=running]').length>=3")
+  await snap('diagnostics')
+  console.log('E2E_ECOSYSTEM_RESULT ok')
+  if (ctx.argvHas('--e2e-quit')) {
+    await ctx.backend.dispose()
+    app.exit(0)
+  }
+}

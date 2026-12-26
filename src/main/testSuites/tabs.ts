@@ -1,3 +1,4 @@
+import { verifyLoad } from './pluginLoad'
 import { runSoak } from '../soakTest'
 import { app, BrowserWindow } from 'electron'
 import { randomUUID } from 'crypto'
@@ -56,6 +57,8 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
   const stress = argvHas('--stress-output')
   const diagnostics = async () =>
     JSON.parse(await win.webContents.executeJavaScript('window.api.diagnostics()'))
+  const pluginStress = stress && process.env.TM_STRESS_PLUGINS === '1'
+  if (pluginStress) await verifyLoad(win, ctx)
   const before = stress ? await diagnostics() : null
   const began = Date.now()
   if (stress) {
@@ -132,6 +135,7 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
       'E2E_STRESS',
       JSON.stringify({
         tabs: n + 1,
+        plugins: pluginStress ? await verifyLoad(win, ctx) : undefined,
         lines,
         streams,
         echo,

@@ -9,7 +9,7 @@ import type {
   OpenDirRequest,
   PaneGeom,
   PaneSummary,
-  PluginInfo,
+  PluginInfo,PluginChoice,
   Profile,
   BackgroundTerm,
   RestoredSession,
@@ -35,12 +35,19 @@ const api = {
     ipcRenderer.invoke('settings:set', patch),
   listFonts: (): Promise<string[]> => ipcRenderer.invoke('settings:fonts'),
   listThemes: (): Promise<ThemeDef[]> => ipcRenderer.invoke('themes:list'),
+  pluginInsight:(id:string,request:string,pane:string,kind:'git'|'system')=>ipcRenderer.invoke('plugins:insight',id,request,pane,kind),
+  pluginIssues:()=>ipcRenderer.invoke('plugins:issues'),
+  pluginCatalog:()=>ipcRenderer.invoke('plugins:catalog'),
+  previewPlugin:(example?:boolean|string)=>ipcRenderer.invoke('plugins:preview',example),
+  reviewPrevious:(id:string,digest:string)=>ipcRenderer.invoke('plugins:previous',id,digest),
+  installPlugin:(digest:string)=>ipcRenderer.invoke('plugins:install',digest),
+  removePlugin:(id:string,digest:string)=>ipcRenderer.invoke('plugins:remove',id,digest),
   listPlugins: (): Promise<PluginInfo[]> => ipcRenderer.invoke('plugins:list'),
   // Tier 2 权限批准：allow=false 拒绝（connect/fs 两维全空）；允许 = 主进程侧
   // 当前声明全集一次授予（声明以注册表为准，渲染层不回传列表）。落盘后由
   // 渲染层重挂插件 iframe（新合成页的 CSP 才含授权）
-  grantPluginPermission: (id: string, requestId: string, allow: boolean): Promise<boolean> =>
-    ipcRenderer.invoke('plugins:grant-perm', id, requestId, allow),
+  grantPluginPermission: (id: string, requestId: string, allow: boolean,choice?:PluginChoice): Promise<boolean> =>
+    ipcRenderer.invoke('plugins:grant-perm', id, requestId, allow,choice),
   // 插件 fs 通道：渲染层只透传「插件 id + 操作名 + 参数」，权限 gate 与防御
   // 全在主进程 pluginFs（见其文件头）。返回 {ok,value}|{ok,error}，永不 reject
   pluginFsCall: (

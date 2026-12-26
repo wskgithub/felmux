@@ -1,5 +1,23 @@
 # Roadmap / 路线图
 
+## 1.1.0-rc.4 · Plugin Center / 插件中心
+
+| Milestone | Scope / 范围 |
+| --- | --- |
+| RC1 | Module checks, previous package restore, permissions and safe mode / 模块校验、回退、权限与安全模式 |
+| RC2 | TypeScript tooling and plugin APIs / TypeScript 工具与插件接口 |
+| RC3 | Eight panels, offline catalog, runtime diagnostics / 八个面板、离线目录与运行诊断 |
+| RC4 | Upgrade recovery, multi-plugin tests and soak harness / 升级恢复、多插件测试与长时间运行验证 |
+
+The offline catalog tracks bundled examples. Publisher signatures, remote update delivery and directory-scoped file permissions remain future work.
+
+离线索引跟踪随应用分发的示例。发布者签名、远程更新分发、按目录限制文件授权仍待后续开发。
+
+
+- Offline distribution and review, on-demand official panels, terminal capabilities and lifecycle diagnostics.
+- 支持离线分发和安装预览、按需加载的官方面板、终端权限与运行状态诊断。
+- [Author guide](docs/plugin-sdk.md) · [作者指南](docs/plugin-sdk.zh-CN.md)
+
 ## 1.0.0
 
 [Release notes and packages](https://github.com/wskgithub/term-manager/releases/tag/v1.0.0) · [使用指南](docs/guide.zh-CN.md) · [User guide](docs/guide.md)

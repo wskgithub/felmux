@@ -1,4 +1,4 @@
-import { tr } from '../../shared/i18n'
+import { language, tr } from '../../shared/i18n'
 // 插件面板壳（panel 型代码插件的可见宿主）：App 常驻渲染本组件——只要还有
 // 面板帧就不卸载（卸载会连带销毁 iframe realm，插件状态全丢），开合只切换
 // width 与可见性。React 只负责 header（面板切换器/关闭钮）与左缘拖宽把手；
@@ -11,6 +11,8 @@ import { useCallback, useRef, useState, type RefObject } from 'react'
 import type { TmPanelEntry } from '../../shared/types'
 
 interface Props {
+  runtime: import('./pluginHost').HostSnapshot['runtime']
+  onManage: () => void
   open: boolean
   panels: TmPanelEntry[]
   activePanelId: string | null
@@ -30,20 +32,28 @@ function loadWidth(): number {
   return Number.isFinite(n) ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(n))) : DEFAULT_WIDTH
 }
 
-export function PluginPanel({ open, panels, activePanelId, bodyRef, onSelect, onClose }: Props) {
+export function PluginPanel({
+  open,
+  panels,
+  activePanelId,
+  bodyRef,
+  onSelect,
+  onClose,
+  runtime,
+  onManage
+}: Props) {
+  const current = activePanelId ? runtime[activePanelId] : undefined
+  const title = (p: TmPanelEntry) => (language() === 'en' ? p.locale?.title : undefined) ?? p.title
   const [width, setWidth] = useState(loadWidth)
   const widthRef = useRef(width)
   widthRef.current = width
   const dragging = useRef(false)
 
-  const beginResize = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      // pointer capture：后续 move/up 全归把手元素，免挂 window 级监听
-      e.currentTarget.setPointerCapture(e.pointerId)
-      dragging.current = true
-    },
-    []
-  )
+  const beginResize = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    // pointer capture：后续 move/up 全归把手元素，免挂 window 级监听
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragging.current = true
+  }, [])
   const moveResize = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return
     // 面板贴窗口右缘：宽度 = 视口右界 - 指针 x（把手在面板左缘）
@@ -78,30 +88,51 @@ export function PluginPanel({ open, panels, activePanelId, bodyRef, onSelect, on
       />
       <header className="plugin-panel-header">
         <div className="plugin-panel-tabs">
-          {panels.map((p) => (
-            <button
-              key={p.pluginId}
-              type="button"
-              className={`plugin-panel-tab${p.pluginId === activePanelId ? ' active' : ''}`}
-              data-plugin={p.pluginId}
-              onClick={() => onSelect(p.pluginId)}
-              title={p.builtin && p.pluginId === 'files' ? tr('文件面板') : p.name}
+          {panels.length > 3 ? (
+            <select
+              className="plugin-picker"
+              aria-label={tr('切换插件')}
+              value={activePanelId ?? ''}
+              onChange={(e) => onSelect(e.target.value)}
             >
-              {p.icon && <img src={`tmplug://${p.pluginId}/${p.icon}`} alt="" draggable={false} />}
-              <span>{p.builtin && p.pluginId === 'files' ? tr('文件') : p.title}</span>
-            </button>
-          ))}
+              {panels.map((p) => (
+                <option key={p.pluginId} value={p.pluginId}>
+                  {title(p)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            panels.map((p) => (
+              <button
+                key={p.pluginId}
+                type="button"
+                className={`plugin-panel-tab${p.pluginId === activePanelId ? ' active' : ''}`}
+                data-plugin={p.pluginId}
+                onClick={() => onSelect(p.pluginId)}
+                title={p.builtin && p.pluginId === 'files' ? tr('文件面板') : p.name}
+              >
+                {p.icon && <img src={`tmplug://${p.pluginId}/${p.icon}`} alt="" draggable={false} />}
+                <span>{title(p)}</span>
+              </button>
+            ))
+          )}
         </div>
-        <button
-          type="button"
-          className="plugin-panel-close"
-          title={tr('关闭面板')}
-          onClick={onClose}
-        >
+        <button className="plugin-panel-close" type="button" title={tr('管理插件')} onClick={onManage}>
+          ⚙
+        </button>
+        <button type="button" className="plugin-panel-close" title={tr('关闭面板')} onClick={onClose}>
           ×
         </button>
       </header>
       {/* 帧容器：pluginHost 命令式管理子节点，React 不碰 */}
+      {(current?.state === 'failed' || current?.state === 'denied') && (
+        <div className="plugin-problem" role="status">
+          <p>{current.error ?? tr('插件未获得运行所需的权限。')}</p>
+          <button className="plugin-btn" onClick={onManage}>
+            {tr('管理插件')}
+          </button>
+        </div>
+      )}
       <div className="plugin-panel-body" ref={bodyRef} />
     </section>
   )

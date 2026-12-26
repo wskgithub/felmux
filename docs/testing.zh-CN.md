@@ -12,9 +12,24 @@
 比较版本时请使用相同设备和 Node.js 版本。该基准不计 tmux、PTY 和界面绘制耗时。实际回显延迟请看压力测试的 `E2E_STRESS`。
 `ci/regressions.sh` 还通过原始 PTY 逐字节核对大段粘贴、只读切换和修饰键释放顺序，检查工作区跳过失效目录后重试时的标签分组。
 
+## 插件回归
+
+运行 `TM_BENCH_PLUGINS=1 npm run test:unit` 可分别测量 24 个开发目录和 24 个托管包的重复扫描。每个脚本约 64 KB，预热一次后记录 30 轮，查看 `PLUGIN_REFRESH_MS`。该指标仅包含注册表刷新与列表生成。
+
+`npm run test:plugins` 创建和打包临时插件，验证内置插件及示例，检查脚本语法错误和示例包与源码的一致性。
+构建后运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-ecosystem --e2e-quit`。
+套件会用临时用户目录验证安装预览、窄屏按钮、卸载清理、拒绝权限、重复启停、真实命令输入以及 30,000 行输出。
+验证成功会打印 `E2E_ECOSYSTEM_RESULT ok`。发行包不包含这些测试入口。
+
+### 多插件与长时间运行
+
+运行 `TM_STRESS_PLUGINS=1 xvfb-run -a bash ci/stress.sh`，在安装 50 个测试包的环境下重复 20、50 和 100 个标签的压力测试。在后台大量输出前后分别检查 10 个活动帧和各自的状态栏心跳。结果见 `E2E_STRESS` 中的 `plugins` 字段。
+
+`npm run test:unit` 实测 100 次安装、授权、升级、禁用、回退与移除。使用默认的 `npm run build` 后运行 `bash ci/plugin-soak.sh 60` 快速验证或 `bash ci/plugin-soak.sh 28800` 连续验证八小时。脚本为 50 个本地测试包建立独立配置，启动 10 个脚本并保留 40 个按需面板。定期核对心跳和真实终端回显。结果在 `dist/plugin-soak-*/`。仅 `status` 为 `PASSED` 且存在 `report.json` 时算完成。PSS 需要可读的 Linux smaps_rollup。启动时间包含测试框架等待时间。
+
 ## 安装包与升级检查
 
-执行 `npm run dist` 后运行 `bash ci/verify-packages.sh`。脚本逐个解包启动三种格式，检查图标和文件插件译文，生成 `dist/SHA256SUMS`。
+执行 `npm run dist` 后运行 `bash ci/verify-packages.sh`。脚本逐个解包启动三种格式，检查图标与八个内置插件的全部资源，生成 `dist/SHA256SUMS`。
 跨版本验证使用旧包启动任务，检查新包能否接回原有 tmux 服务器和窗格进程。命令见下方测试清单。
 
 ## E2E 测试
@@ -30,7 +45,7 @@
 该套件验证语言即时切换、偏好保存、终端输入标签、运行中的 Shell 和后台任务、文件插件及 720 × 480 窗口中的七个设置页。
 
 冒烟和 E2E 运行器会自动隔离 `HOME`、应用配置和
-`TMUX_TMPDIR`。文件、多语言和代码插件套件会启用文件面板的授权弹窗。跨启动测试
+`TMUX_TMPDIR`。文件和多语言套件主动打开文件面板后才出现授权弹窗。跨启动测试
 为每组阶段创建独立的 `mktemp -d` 目录，同一组通过 `--e2e-user-data` 共享
 其中的 `.tm-test` 子目录。发布构建不包含这些测试入口。
 

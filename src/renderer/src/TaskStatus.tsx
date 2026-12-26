@@ -1,3 +1,4 @@
+import { emitTmEvent } from './pluginHost'
 import { tr } from '../../shared/i18n'
 import { useCallback, useSyncExternalStore } from 'react'
 import { trackOutput } from './transcript'
@@ -110,6 +111,8 @@ export function observeProcesses() {
     const pane = panes.get(id)
     if (!pane) return
     pane.status = status
+    if (completed && status.code!==undefined && status.seconds!==undefined)
+      emitTmEvent('task-completed',{id:pane.tab,code:status.code,seconds:status.seconds})
     if (completed && pane.hidden() && status.code !== undefined && status.seconds !== undefined && status.seconds >= 10) {
       api.taskComplete(status.code, status.seconds)
     }

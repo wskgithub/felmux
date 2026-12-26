@@ -1,0 +1,17 @@
+{
+  "apiVersion": 2,
+  "id": "focus-timer",
+  "name": "专注计时器",
+  "description": "设置一段专注时间，在终端底部查看倒计时。",
+  "locale": {
+    "name": "Focus timer",
+    "description": "Run a focus session with a countdown in the terminal status bar.",
+    "title": "Focus"
+  },
+  "author": "Term Manager Examples",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "panel": {
+    "title": "专注"
+  }
+}

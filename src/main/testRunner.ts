@@ -25,6 +25,8 @@ import { runSplitsSequence, runZoomSequence } from './testSuites/splits'
 import { runLinksSequence } from './testSuites/links'
 import { runSidebarSequence, runPaletteSequence } from './testSuites/navigation'
 import { runProfileRefreshSequence, runThemesSequence, runAgentsSequence } from './testSuites/profiles'
+import { seedLoad, runPluginLoad } from './testSuites/pluginLoad'
+import { runEcosystem } from './testSuites/ecosystem'
 import { runPluginsSequence, runCodePluginsSequence } from './testSuites/plugins'
 import { runFilesSequence } from './testSuites/files'
 import { runLanguage } from './testSuites/language'
@@ -73,6 +75,8 @@ export function prepareTests(ctx: TestContext) {
     themes: runThemesSequence,
     brand: runBrand,
     language: runLanguage,
+    ecosystem: runEcosystem,
+    'plugin-load': runPluginLoad,
     plugins: runPluginsSequence,
     'code-plugins': runCodePluginsSequence,
     agents: runAgentsSequence,
@@ -186,6 +190,9 @@ export function prepareTests(ctx: TestContext) {
   }
 
   const fixtures = prepareFixtures(root, suite)
+  if (suite === 'plugin-load' || (suite === 'tabs' && process.env.TM_STRESS_PLUGINS === '1')) {
+    seedLoad(userData)
+  }
   const context = { ...ctx, fixtures, root, waitUntil, typeChars, pressKey, delay, argvHas }
   return {
     systemLanguage: suite === 'language' ? ('en' as const) : ('zh-CN' as const),

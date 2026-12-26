@@ -101,47 +101,48 @@ export interface PluginCommandDef {
 
 // plugins:list 下发的插件信息：profiles 的 id 已重写为「插件id:局部id」防与
 // 用户 profiles.json 撞车；themes 的 id 已命名空间化为「插件id/stem」
-export interface PluginInfo {
+export interface PluginChoice { omit:string[]; session:boolean }
+export type TerminalScope = 'git'|'system'|'selection'|'tasks'|'tabs' | 'output' | 'input' | 'create'
+
+export interface PluginSummary {
   id: string
   name: string
+  author?: string
+  description?: string
   version?: string
+  apiVersion?: 1 | 2
+  activation?: 'startup' | 'panel'
+  suspendAfter?:number
+  locale?: { name?: string; title?: string; description?: string }
+  permissions?: PluginPermissions
+  panel?: PluginPanelDef
+  entry?: string
+}
+
+export interface PackagePreview extends PluginSummary {
+  digest: string
+  previous?: string
+  previousAuthor?:string
+  previousPermissions?:PluginPermissions
+}
+export interface PluginIssue { source: string; reason: 'invalid' | 'duplicate' | 'limit' | 'unsupported' }
+
+export interface PluginInfo extends PluginSummary {
+  // Only reviewed, single-file packages can be removed by the manager.
+  canRollback?:boolean
+  packageDigest?:string
   profiles: Profile[]
   commands: PluginCommandDef[]
   themes: ThemeDef[]
-  // 代码级插件入口（L3）：相对插件目录的 .js/.mjs 路径。Tier 2 下渲染层为它
-  // 创建 tmplug:// 沙箱 iframe（隔离宿主），entry 经查询参数传给合成宿主页。
-  // 缺省 = 纯声明式插件（L2）
-  entry?: string
-  // 代码插件的来源、入口和权限声明快照，供授权确认和帧重建共用。
-  requestId?: string
-  // 面板声明（manifest panel 字段，已校验）：带 entry 的插件可把自己的沙箱帧
-  // 挂进应用右侧的可开合面板（缺省挂 0 尺寸隐藏容器——面板是帧的唯一可见
-  // 形态，帧本体仍常驻 DOM，开合走 CSS 防 realm 重载）
-  panel?: PluginPanelDef
-  // 来自安装包内置目录（resources/plugins，仓库 plugins-builtin/ 同源）：
-  // 仅展示语义（设置页「官方」徽章），能力面与用户插件完全一致；用户在
-  // userData/plugins 放同 id 插件可整体覆盖内置副本
-  builtin?: boolean
-  // manifest 声明的权限（已校验）：主进程据此合成逐插件 CSP，渲染层据此弹批准框
-  permissions?: PluginPermissions
-  // 权限决策状态（仅带 entry 且声明了 connect 或 fs 的插件附带）：decided=false 时
-  // 渲染层先弹批准框，决策落盘后才挂 iframe（合成的 CSP 取已授权 ∩ 已声明）
-  permDecision?: PluginPermDecision
-  // 管理 UI 的禁用态（主进程 plugin-state.json 持久化）：禁用 = 声明式贡献清空
-  // （profiles/commands/themes 置 []）+ 代码帧拆除（渲染层 loadCodePlugins 处理）；
-  // entry/permissions/permDecision 保留，设置页的插件卡片仍要展示它们
-  disabled?: boolean
+  // Opaque identity of the source and executable resources, also binds permission decisions.
+  requestId?:string
+  builtin?:boolean
+  permDecision?:PluginPermDecision
+  disabled?:boolean
 }
 
-// ── 代码级插件（L3 Tier 2：沙箱 iframe 隔离宿主）──
-// 每个代码插件跑在独立的 sandbox iframe 里（tmplug://<id>/ 每插件独立 origin），
-// 浏览器沙箱保证它碰不到宿主页面的 DOM 与 window.api——唯一通道是桥上显式
-// 暴露的 termManager API（postMessage RPC）。逐插件 CSP 默认零网络；插件用
-// manifest 声明的权限换放行（用户批准后合成页的 connect-src 才含该 origin）。
-// 脚本样板（在插件 entry 模块里）：const tm = termManager.init('my-plugin')
-
-// manifest 可声明的权限词汇：封闭集合——网络连接与本地文件系统
 export interface PluginPermissions {
+  terminal?:TerminalScope[]
   /** fetch/XHR/WebSocket 可达的 origin 白名单（https 任意主机；http 仅 localhost） */
   connect?: string[]
   /** 本地文件系统访问档位：read（列目录/读内容）与 write（写/建/改名/入回收站） */
@@ -169,6 +170,8 @@ export interface PluginPanelDef {
 // 一套语义：允许 = 声明全集一次授予（弹窗二选一，无逐项勾选），fsGranted
 // 是 fs 侧的实授权（fs gate 的口径）
 export interface PluginPermDecision {
+  omit?:string[]
+  session?:boolean
   hosts: string[]
   granted: string[]
   fs: PluginFsScope[]
@@ -179,6 +182,8 @@ export interface PluginPermDecision {
 
 // 插件可订阅的应用事件（负载按事件名不同）
 export type TmPluginEventName =
+  | 'task-completed'
+  | 'panel-visibility'
   | 'tab-created'
   | 'tab-closed'
   | 'tab-activated'
@@ -188,6 +193,8 @@ export type TmPluginEventName =
   | 'scheme-changed'
 
 export interface TmPluginEvents {
+  'task-completed': {id:string;code:number;seconds:number}
+  'panel-visibility': {visible:boolean}
   'tab-created': { id: string; profileId?: string }
   'tab-closed': { id: string }
   'tab-activated': { id: string }
@@ -290,6 +297,7 @@ export type FsCallShape<T = unknown> = { ok: true; value: T } | { ok: false; err
 
 /** HostSnapshot.panels 条目：面板 header 切换器的展示数据 */
 export interface TmPanelEntry {
+  locale?:PluginSummary['locale']
   builtin?: boolean
   pluginId: string
   /** 插件名（fallback 展示） */
@@ -304,8 +312,18 @@ export interface TmPanelEntry {
 // 卸载（插件目录被删）时一并摘除。Tier 2 隔离宿主下 API 经 postMessage RPC
 // 落地，带返回值的方法（registerCommand/registerTheme/tabs.list/tabs.active）
 // 为 Promise 形态；事件/数据订阅的取消函数在插件帧内本地生效
+export interface GitSnapshot {status:string;history:string;diff:string}
+export interface SystemSnapshot {cores:number;idle:number;ticks:number;free:number;total:number;diskFree:number;diskTotal:number;load:number[];uptime:number}
 export interface TmScopedApi {
-  version: '1'
+  insights:{git():Promise<GitSnapshot>;system():Promise<SystemSnapshot>}
+  workspace:{active():Promise<{id:string;cwd?:string}|undefined>}
+  editor:{selection():Promise<string>}
+  storage:TmStorage
+  settings:TmStorage
+  notifications:{show(text:string):Promise<boolean>}
+  i18n:{text(zh:string,en:string):Promise<string>}
+  commands:{execute(id:string):Promise<boolean>}
+  version: '1' | '2'
   info: { id: string; name: string; version?: string }
   registerCommand(def: TmRuntimeCommandDef): Promise<boolean>
   unregisterCommand(id: string): void
@@ -331,7 +349,7 @@ export interface TmScopedApi {
   }
   terminals: {
     /** 订阅某标签的实时输出流（不含历史回放）；返回取消函数 */
-    subscribe(id: string, cb: (data: string) => void): () => void
+    subscribe(id: string, cb: (data: string, dropped:number) => void): () => void
     /** 向指定标签注入输入（直达 tmux，不经广播扇出） */
     write(id: string, data: string): void
     /** 标签活动 pane 的当前工作目录（tmux pane_current_path）；标签不存在
@@ -367,6 +385,7 @@ export interface TmScopedApi {
     find(root: string, pattern: string): Promise<FsFindResult>
   }
   panel: {
+    useTheme():void
     /** 请求宿主收起面板并归还终端焦点（帧内 Esc 语义；非面板插件调用为空操作） */
     close(): void
   }
@@ -377,8 +396,13 @@ export interface TmScopedApi {
 }
 
 // 插件脚本可见的全局对象（module 脚本直接读全局名 termManager）
+export interface TmStorage {
+  get<T=unknown>(key:string):T|undefined
+  set(key:string,value:unknown):void
+  remove(key:string):void
+}
 export interface TermManagerGlobal {
-  version: '1'
+  version: '1'|'2'
   init(pluginId: string): TmScopedApi
 }
 
@@ -680,8 +704,15 @@ export interface Api {
   listFonts(): Promise<string[]>
   listThemes(): Promise<ThemeDef[]>
   listPlugins(): Promise<PluginInfo[]>
+  pluginInsight(id:string,request:string,pane:string,kind:'git'|'system'):Promise<GitSnapshot|SystemSnapshot>
+  pluginIssues():Promise<PluginIssue[]>
+  pluginCatalog():Promise<{samples:(PackagePreview & {license:string})[],safe:boolean}>
+  previewPlugin(example?:boolean|string):Promise<PackagePreview|null>
+  reviewPrevious(id:string,digest:string):Promise<PackagePreview>
+  installPlugin(digest:string):Promise<void>
+  removePlugin(id:string,digest:string):Promise<void>
   // Tier 2 权限批准落盘（allow=false 表示拒绝；允许 = 主进程侧声明全集）
-  grantPluginPermission(id: string, requestId: string, allow: boolean): Promise<boolean>
+  grantPluginPermission(id: string, requestId: string, allow: boolean, choice?:PluginChoice): Promise<boolean>
   // 插件 fs 通道（透传给主进程 pluginFs gate）：{ok,value}|{ok,error} 永不 reject
   pluginFsCall(
     pluginId: string,
