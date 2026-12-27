@@ -1,4 +1,4 @@
-# Contributing to Term Manager
+# Contributing to Felmux
 
 [简体中文](CONTRIBUTING.zh-CN.md)
 

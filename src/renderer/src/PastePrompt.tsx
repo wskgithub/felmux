@@ -28,11 +28,11 @@ export function PastePrompt({ paste, names, finish }: {
   const trailing = /[\r\n]$/.test(text)
   let lines = trailing ? 0 : 1
   for (const _ of text.matchAll(/\r\n?|\n/g)) lines++
-  return <div className="perm-overlay" role="dialog" aria-modal="true" data-dialog="paste"
+  return <div className="perm-overlay" role="dialog" aria-modal="true" data-dialog="paste" aria-labelledby="paste-heading"
     onMouseDown={(e) => { if (e.target === e.currentTarget) finish([]) }}
-    onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') finish([]) }}>
+    onKeyDown={(e) => { e.stopPropagation(); if (!e.nativeEvent.isComposing && !e.repeat && e.key === 'Escape') finish([]) }}>
     <div className="perm-card session-card">
-      <div className="perm-title">{tr('确认粘贴 · ')}{lines}{tr(' 行 · ')}{targets.length}{tr(' 个终端')}</div>
+      <div className="perm-title" id="paste-heading">{tr('确认粘贴 · ')}{lines}{tr(' 行 · ')}{targets.length}{tr(' 个终端')}</div>
       <div className="perm-text paste-names">{names.map((name, i) =>
         <div key={targets[i]}>{targets[i] === source && <strong>{tr('当前　')}</strong>}<bdi>{name}</bdi></div>
       )}</div>

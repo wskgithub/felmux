@@ -52,6 +52,8 @@ jobs:
       - run: TERM_MANAGER_CORE=rust xvfb-run -a npm run smoke
       - name: Test Wayland startup, clipboard and links
         run: xvfb-run -a bash ci/wayland.sh
+      - name: Test Felmux settings on a 720x480 Wayland output
+        run: xvfb-run -a bash ci/wayland.sh settings
       - name: Test Vim, htop and nested tmux
         run: timeout 90 xvfb-run -a bash ci/real-cli.sh
       - name: Exercise terminal, plugins and session recovery

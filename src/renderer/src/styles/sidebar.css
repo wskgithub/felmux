@@ -13,7 +13,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px;
+  padding: 7px 8px;
   flex: none;
   border-bottom: 1px solid var(--hairline);
   /* ＋按钮在标签栏有 margin-left:4px（与标签拉开距离），头部行首不需要 */
@@ -97,7 +97,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 28px;
+  flex: none;
+  height: 32px;
   padding: 0 8px;
   border-radius: 6px;
   cursor: pointer;
@@ -111,7 +112,8 @@
 }
 
 .side-tab.active {
-  background: var(--surface);
+  box-shadow: inset 3px 0 var(--key);
+  background: var(--wash);
   color: var(--text-bright);
 }
 
@@ -137,6 +139,7 @@
   opacity: 0;
 }
 
+.side-tab .close:focus-visible,
 .side-tab:hover .close,
 .side-tab.active .close {
   opacity: 0.5;
@@ -159,6 +162,7 @@
 
 /* 组节点：组色左边 + 组色浅底包住成员（--g-color 由组容器 inline 注入） */
 .side-group {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -236,4 +240,10 @@
 .side-tab.drop-on,
 .side-group-head.drop-on {
   box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.side-head .tab-search {
+  margin: 0 3px 0 0;
+  background: var(--wash);
+  color: var(--key);
 }

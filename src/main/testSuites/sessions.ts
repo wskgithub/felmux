@@ -501,6 +501,39 @@ export async function runParkSequence(win: BrowserWindow, ctx: SuiteContext, mod
       rows.length === 1 && rows[0]!.command === 'sleep' && rows[0]!.cwd.startsWith('/'),
       JSON.stringify(rows)
     )
+    const uiReady = (expr: string) => waitUntil(() => js<boolean>(expr), 3000, 40)
+    const cleared = "document.activeElement.matches('.bg-filter') && !document.activeElement.value"
+    check('bg-initial-focus', await uiReady(cleared))
+    await win.webContents.insertText('no-such-terminal')
+    check(
+      'bg-filter-empty',
+      await uiReady(
+        "!document.querySelector('.bg-row') && document.querySelector('[data-choice=restore-all]').disabled"
+      )
+    )
+    await pressKey(win, 'Escape')
+    check('bg-reset', await uiReady(cleared))
+    await win.webContents.insertText('SLEEP')
+    check(
+      'bg-filter-command',
+      await uiReady(
+        "document.querySelector('.bg-filter').value==='SLEEP' && document.querySelector('.bg-command')?.textContent==='sleep'"
+      )
+    )
+    await js("document.querySelector('[data-choice=end]').click()")
+    check(
+      'bg-confirm-safe-focus',
+      await uiReady("document.activeElement.matches('[data-choice=cancel-end]')")
+    )
+    await pressKey(win, 'Escape')
+    check(
+      'bg-cancel',
+      await uiReady(
+        "document.activeElement.matches('[data-choice=end]') && document.querySelector('.bg-filter').value==='SLEEP'"
+      )
+    )
+    await pressKey(win, 'Escape')
+    check('bg-clear', await uiReady(cleared))
     await js('window.__e2eBgClick(0, "restore")')
     check('restored', await waitUntil(async () => (await count()) === 1 && (await dialog()) === '', 8000))
     const backId = (await tabIds())[0]
@@ -555,6 +588,30 @@ export async function runParkSequence(win: BrowserWindow, ctx: SuiteContext, mod
         return st.panes.length === 2
       }, 8000)
     )
+
+    // Confirm against a separate disposable shell. The restored split must survive.
+    await js('window.__e2eStart(1)')
+    check('end-seed', await waitUntil(async () => (await count()) === 2, 8000))
+    const disposable = (await tabIds())[1]!
+    backend.write(disposable, 'sleep 300\r')
+    check('end-busy', await waitUntil(() => backend.tabBusy(disposable), 8000, 200))
+    await js('window.__e2eCloseTab(1)')
+    await waitUntil(async () => (await dialog()) === 'tab', 5000)
+    await js('window.__e2eDialogClick("park")')
+    await waitUntil(async () => (await count()) === 1 && (await dialog()) === '', 8000)
+    await js('window.__e2eOpenBackground()')
+    check(
+      'end-only-disposable',
+      (await waitBg(1)) &&
+        (await js<boolean>(
+          `document.querySelector('.bg-row')?.dataset.bgId === ${JSON.stringify(disposable)}`
+        ))
+    )
+    await js("document.querySelector('[data-choice=end]').click()")
+    await js("document.querySelector('[data-choice=confirm-end]').click()")
+    check('end-confirmed', (await waitBg(0)) && (await tabIds())[0] === backId)
+    await pressKey(win, 'Escape')
+    check('end-close', await waitUntil(async () => (await dialog()) === '', 5000))
 
     // 两个相邻的空闲标签会同时被关，预先选中前一个以覆盖活动标签迁移。
     await js('window.__e2eStart(2)')

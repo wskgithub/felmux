@@ -33,7 +33,7 @@ function NightShift() {
     ? tr('让夜班猫回去睡觉')
     : stars
       ? tr('再点 {0} 次，叫醒夜班猫', (5 - stars))
-      : tr('Term Manager · 点亮星星')
+      : tr('Felmux · 点亮星星')
 
   return (
     <div className="night-banner">
@@ -53,8 +53,9 @@ function NightShift() {
           <img alt="" src={mark} draggable={false} />
         </button>
         <div>
-          <h1>Term Manager</h1>
+          <h1>Felmux</h1>
           <div className="brand-subtitle">{tr('Linux 终端工作区')}</div>
+          <div className="brand-motto">{tr('你收工，夜班猫接班。')}</div>
         </div>
       </div>
       <div className="night-message" role="status">
@@ -113,10 +114,10 @@ function NightShift() {
   )
 }
 
-export function About() {
+export function About({ children }: { children: React.ReactNode }) {
   return (
     <div className="settings-panel">
-      <section className="about" aria-label={tr('关于 Term Manager')}>
+      <section className="about" aria-label={tr('关于 Felmux')}>
         <NightShift />
         <div className="about-info">
           <h2>{tr('当前版本 ')}<span>v{__APP_VERSION__}</span>
@@ -155,6 +156,7 @@ export function About() {
             </button>
           ))}
         </div>
+        {children}
         <footer>
           © 2026 wskgithub{' '}
           <span>{tr('构建 ')}{__BUILD_INFO__.revision} · {buildTime()}

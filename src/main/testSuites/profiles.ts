@@ -228,11 +228,11 @@ export async function runThemesSequence(win: BrowserWindow, ctx: SuiteContext): 
     JSON.stringify(ids)
   )
 
-  // 3) 设置页双选择器：按 type 过滤分组；主题 select 仍是面板第一个（__e2eTheme 契约）
+  // 3) 设置页双选择器：按 type 过滤分组，主题控件按设置键定位
   await js('window.__e2eSettings(true)')
   await delay(300)
-  const firstSelOptions = await json<string[]>(
-    `[...document.querySelector('.settings-panel .settings-select').options].map(o=>o.value)`
+  const themeModes = await json<string[]>(
+    `[...document.querySelectorAll('[data-setting="theme"] button')].map(o=>o.dataset.mode)`
   )
   const darkOptions = await json<string[]>(
     `[...document.querySelectorAll('.settings-panel select[data-setting="darkTheme"] option')].map(o=>o.value)`
@@ -242,14 +242,14 @@ export async function runThemesSequence(win: BrowserWindow, ctx: SuiteContext): 
   )
   check(
     'scheme-selects',
-    JSON.stringify(firstSelOptions) === JSON.stringify(['dark', 'light', 'system']) &&
+    JSON.stringify(themeModes) === JSON.stringify(['dark', 'light', 'system']) &&
       darkOptions.includes('mocha') &&
       darkOptions.includes('e2e-dusk') &&
       !darkOptions.includes('e2e-paper') &&
       lightOptions.includes('latte') &&
       lightOptions.includes('e2e-paper') &&
       !lightOptions.includes('e2e-dusk'),
-    JSON.stringify({ firstSelOptions, darkOptions, lightOptions })
+    JSON.stringify({ themeModes, darkOptions, lightOptions })
   )
 
   // 4) 应用自定义深色：声明的变量走内联覆盖，未声明的 surface 仍空（级联继承

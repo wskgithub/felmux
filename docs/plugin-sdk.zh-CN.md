@@ -1,4 +1,4 @@
-# 为 Term Manager 1.2 编写插件
+# 使用 API 2 为 Felmux 编写插件
 
 [English](plugin-sdk.md) · [完整接口参考](plugins.zh-CN.md) · [计时器源码](../examples/focus-timer/main.js)
 

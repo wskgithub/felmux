@@ -1,4 +1,4 @@
-# Term Manager Plugin Development Guide
+# Felmux Plugin Development Guide
 
 **Start with [API 2 and portable packages](plugin-sdk.md)** for new plugins. This reference covers legacy folder manifests and the shared bridge. In 1.1, legacy scripts require confirmation of full terminal access. API 2 requests declared capabilities.
 

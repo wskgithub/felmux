@@ -1,4 +1,4 @@
-<h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Term Manager</h1>
+<h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Felmux</h1>
 
 [![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
@@ -8,11 +8,11 @@
 
 **关掉窗口，编译继续。**
 
-Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，右上角跑测试，右下角看日志。
+Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上角跑测试，右下角看日志。
 本地 Shell、SSH 连接和 AI 编程工具都可以放在同一个窗口里。临时离开时，把正在运行的标签移到后台，
 回到同一台机器上重新打开应用，就能接回 tmux 中仍在运行的进程。
 
-![Term Manager 三窗格实拍，左侧 Vim 编辑代码，右上运行 Python 测试，右下查看示例项目的提交统计](docs/screenshots/workspace.zh-CN.png)
+![Felmux 三窗格实拍，左侧 Vim 编辑代码，右上运行 Python 测试，右下查看示例项目的提交统计](docs/screenshots/workspace.zh-CN.png)
 
 ## 一个项目，一个工作区
 
@@ -21,9 +21,21 @@ Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，
 - **双手留在键盘上。** 放大窗格、拆成独立标签，或把快捷键交给终端程序处理。记不住快捷键时，按 `Ctrl+Shift+P` 搜索操作。
 - **从当前目录继续。** 浏览和预览文件、粘贴带引号的路径，或就地启动已安装的 AI 命令行工具。SSH 连接沿用系统 OpenSSH 配置。
 
+## 1.4.0 · Term Manager 更名为 Felmux
+
+当前分支是 **1.4.0**。按 `Ctrl+Shift+P`，输入 `?休眠` 或 `?idle`，回车直达空闲标签休眠。定位不会改动设置，按 `Tab` 才进入控件。按 `Ctrl+Shift+A` 可按组名或目录找回标签，即使组已折叠也能找到。
+
+在设置里试试夜航和晨光两套配色，也可以打开[新版插件中心](docs/screenshots/felmux-plugins.zh-CN.png)，分别查看已启用和已停用的插件。
+
+![Felmux 的夜航配色与实时终端预览](docs/screenshots/felmux-nightfall.zh-CN.png)
+
+本分支构建的 deb 和 rpm 增加了 `felmux` 命令。旧命令 `term-manager`、配置目录、插件和 tmux 会话标识保持不变。另见[源码运行](docs/development.zh-CN.md)和[设置指南](docs/guide.zh-CN.md#设置)。
+
+拖动分隔线，松手前就能看到窗格能容纳多少行、多少列。按 Esc 取消调整。输入命令或目录名找回后台任务，接着使用原来的终端。插件请求权限时，按 F6 进入弹窗逐项检查。
+
 ## 1.3.0 · 多个终端一起忙，前台照常输入
 
-当前分支是 **1.3.0-rc.5**。在「设置 → 终端」里选择「仅在内存紧张时」，让闲置标签释放显示缓冲，保留正在运行的进程。默认关闭。
+在「设置 → 终端」里选择「仅在内存紧张时」，让闲置标签释放显示缓冲，保留正在运行的进程。默认关闭。
 
 后台跑测试、刷日志时，前台按键使用更短的合并窗口。大批量 tmux 输出由随包提供的 Rust 模块处理，隐藏标签减少界面更新，切回时沿用现有终端。无需安装 Rust，也无需迁移会话和插件。
 
@@ -59,21 +71,21 @@ Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，
 在 **设置 → 插件 → 发现** 离线试装专注计时器或文本统计。按需勾选权限，用运行诊断查看耗时和订阅。更新出问题时可以预览并恢复上一版。
 想分享自己的工具？从[插件开发快速入门](docs/plugin-sdk.zh-CN.md)开始。
 
-## 在 Linux x86-64 上安装 v1.3.0
+## 在 Linux x86-64 上安装 v1.4.0
 
-[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。下列链接在 v1.3.0 发布后生效。发布前可以从当前分支构建。
+[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。下列链接在 v1.4.0 发布后生效。发布前可以从当前分支构建。
 
-在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/SHA256SUMS)，运行
+在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/SHA256SUMS)，运行
 `sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。
 
 | 下载 | 安装或运行 |
 | --- | --- |
-| [Debian / Ubuntu（deb）](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager_1.3.0_amd64.deb) | `sudo apt install ./term-manager_1.3.0_amd64.deb` |
-| [Fedora（rpm）](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager-1.3.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.3.0.x86_64.rpm` |
-| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager-1.3.0.AppImage) | 先安装 `tmux`，再运行 `chmod +x term-manager-1.3.0.AppImage && ./term-manager-1.3.0.AppImage` |
+| [Debian / Ubuntu（deb）](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux_1.4.0_amd64.deb) | `sudo apt install ./felmux_1.4.0_amd64.deb` |
+| [Fedora（rpm）](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux-1.4.0.x86_64.rpm) | `sudo dnf install ./felmux-1.4.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/Felmux-1.4.0.AppImage) | 先安装 `tmux`，再运行 `chmod +x Felmux-1.4.0.AppImage && ./Felmux-1.4.0.AppImage` |
 
-安装 deb 或 rpm 后，从应用菜单打开 **Term Manager**，也可以运行 `term-manager`。
-系统没有 FUSE 时可尝试 `./term-manager-1.3.0.AppImage --appimage-extract-and-run`。
+安装 v1.4.0 的 deb 或 rpm 后，从应用菜单打开 **Felmux**，也可以运行 `felmux`。
+系统没有 FUSE 时可尝试 `./Felmux-1.4.0.AppImage --appimage-extract-and-run`。
 如果系统限制 Chromium 沙箱启动，建议使用 deb 或 rpm。
 
 按 `Ctrl+,` 打开**设置 → 外观 → 界面语言**，可选择简体中文、English 或跟随系统。
@@ -117,5 +129,5 @@ npm run dev
 - [主题与插件](docs/customization.zh-CN.md) · [插件 API 与示例](docs/plugins.zh-CN.md)
 - [更新日志](CHANGELOG.md) · [路线图](ROADMAP.md) · [安全报告](SECURITY.md)
 
-如果 Term Manager 帮你省下了时间，欢迎点个 Star，或[分享使用场景、反馈问题](https://github.com/wskgithub/term-manager/issues/new/choose)。
+如果 Felmux 帮你省下了时间，欢迎点个 Star，或[分享使用场景、反馈问题](https://github.com/wskgithub/term-manager/issues/new/choose)。
 应用和内置插件采用 [MIT 许可](LICENSE)，社区插件保留各自的许可证。

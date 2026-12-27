@@ -257,3 +257,12 @@
   60% { transform: translateY(-18%) scale(1.2); }
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
+
+.brand-motto {margin-top:6px;color:#95efd7;font-size:clamp(11px,1.65cqw,15px)}
+.about .brand-lockup {top:19%}
+.about .settings-group {margin-top:18px}
+.about .perm-btn {padding:7px 14px; background:var(--surface);border:1px solid var(--hairline)}
+@container (max-width:520px) {
+  .brand-motto {max-width:23ch}
+  .about .brand-lockup {top:11%}
+}

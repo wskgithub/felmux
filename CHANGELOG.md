@@ -1,9 +1,38 @@
 # Changelog / 更新日志
 
-All notable changes to Term Manager are documented in this file.
+All notable changes to Felmux (formerly Term Manager) are documented in this file.
 本项目的所有重要变更都记录在此文件中。
 
 ## Unreleased / 未发布
+
+## 1.4.0 — 2026-12-27
+
+- Term Manager 更名为 **Felmux**。deb 和 rpm 增加 `felmux` 命令，保留 `term-manager`、应用标识、配置路径、插件和 tmux 会话。升级无需迁移数据。
+- 新版设置提供夜航与晨光配色、文字和终端预览、保存反馈、失败重试及撤销。在命令面板输入 `?休眠` 直达对应选项。标签和侧栏共用搜索，插件中心支持筛选。
+- 拖动分隔线预览目标行列数，按 Esc 取消。可用键盘调整尺寸。后台终端支持搜索，结束进程前需再次确认。
+- 安装前逐项显示插件权限。按 F6 进入权限请求，用 Tab 检查授权范围。改进了浅色警告、长路径、输入法和弹窗的焦点处理。
+- **Felmux** is the new name for Term Manager. The deb and rpm add the `felmux` launcher. Existing commands, app identifiers, settings, plugins and tmux sessions remain compatible.
+- Preview Nightfall, Daybreak and font changes in Settings. Retry or revert a failed save. Type `?idle` in the command palette to find suspension settings. Search tabs from either layout and filter installed plugins.
+- Preview pane dimensions while dragging a divider, press Esc to cancel or resize with the keyboard. Search background terminals and confirm before ending a process.
+- Inspect each plugin permission before installing. Press F6 to enter a permission request and Tab to review the scopes. Improved focus, IME handling, long paths and light theme warnings.
+
+## 1.4.0-alpha.2 — 2026-12-27
+
+- 命令面板输入 `?` 或 `？` 即可按中英文名称、别名或配置键定位设置。定位不会改变选项。标明默认终端、Shell 标记和 GPU 渲染的生效时间。
+- 标签栏与侧栏新增标签搜索入口。支持查找已折叠的组和最近关闭的目录，重名标签显示序号和可用的目录名。
+- 插件中心可筛选已启用和已停用的插件。长菜单可滚动，支持 Home 和 End。修复输入法选词时回车误提交改名的问题。
+- Type `?` in the command palette to locate a setting by name, alias or key in English or Chinese. Navigation leaves values untouched. Look for timing labels on the default shell, shell markers and GPU rendering.
+- Search from either tab layout, including collapsed groups and recently closed directories. Duplicate titles show a number and the folder when available.
+- Filter installed plugins by enabled state. Scroll long context menus and use Home or End. Composing text no longer submits a rename.
+
+## 1.4.0-alpha.1 — 2026-12-27
+
+- Term Manager 更名为 Felmux。deb 和 rpm 增加 `felmux` 命令，保留 `term-manager`、原配置目录和 tmux 会话。
+- 设置页增加双语搜索、终端预览和保存反馈，提供夜航与晨光两套可选配色。
+- 修复小尺寸 Wayland 全屏环境下窗口装饰超出屏幕导致的启动崩溃。
+- Fixed a startup crash on small fullscreen Wayland displays with client-side window decorations.
+- Felmux keeps the existing package identity, settings and sessions. The deb and rpm also install the `felmux` launcher.
+- Search Settings in English or Chinese, preview typography and colors, and try the optional Nightfall and Daybreak themes.
 
 ## 1.3.0-rc.5 — 2026-12-27
 

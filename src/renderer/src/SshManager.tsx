@@ -37,12 +37,13 @@ export function SshManager({ entries, save, connect, missing }: {
         <button className="perm-btn" onClick={() => setRemove('')}>{tr('取消')}</button>
       </> : <>
         <button className="perm-btn primary" data-ssh-connect disabled={missing || busy} onClick={() => connect(c.id)}>{tr('连接')}</button>
-        <button className="perm-btn" data-ssh-edit onClick={() => { setEdit(c); setRemove(''); setError('') }}>{tr('编辑')}</button>
-        <button className="perm-btn" data-ssh-delete onClick={() => setRemove(c.id)}>{tr('删除')}</button>
+        <button className="perm-btn" data-ssh-edit disabled={busy} onClick={() => { setEdit(c); setRemove(''); setError('') }}>{tr('编辑')}</button>
+        <button className="perm-btn" data-ssh-delete disabled={busy} onClick={() => setRemove(c.id)}>{tr('删除')}</button>
       </>}
     </div>)}
     <form onSubmit={(e) => {
       e.preventDefault()
+      if (busy) return
       const problem = connectionError(edit)
       if (problem) return setError(problem)
       if (!exists && entries.length >= 100) return setError(tr('最多保存 100 个连接'))

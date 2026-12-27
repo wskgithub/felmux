@@ -16,11 +16,7 @@ const notes = matches[0].split('\n').slice(1).join('\n').trim()
 assert.ok(notes, 'Missing release notes')
 
 // 正式版下载入口与实际分发文件保持一致。开发版 README 可继续指向上一正式版。
-const packages = [
-  `term-manager_${version}_amd64.deb`,
-  `term-manager-${version}.x86_64.rpm`,
-  `term-manager-${version}.AppImage`
-]
+const packages = [`felmux_${version}_amd64.deb`, `felmux-${version}.x86_64.rpm`, `Felmux-${version}.AppImage`]
 if (!version.includes('-')) {
   const prefix = `https://github.com/wskgithub/term-manager/releases/download/v${version}/`
   for (const file of ['README.md', 'README.zh-CN.md']) {

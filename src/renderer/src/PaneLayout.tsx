@@ -102,15 +102,6 @@ export const PaneLayout = memo(function PaneLayout({
   // 上次上报给 tmux 的 window 总尺寸：目标不变不重报（floor 的天然滞回之外，
   // 再挡住 cell 估算微抖）
   const reportedRef = useRef<{ cols: number; rows: number } | null>(null)
-  // 把手拖拽态：起点像素 + 目标 pane 起始 cell 尺寸，松手换算成 delta cells
-  const dragRef = useRef<{
-    grip: Grip
-    startX: number
-    startY: number
-    baseCols: number
-    baseRows: number
-  } | null>(null)
-  const [dragLine, setDragLine] = useState<{ vertical: boolean; pos: number } | null>(null)
   const panesRef = useRef(panes)
   panesRef.current = panes
 
@@ -260,62 +251,6 @@ export const PaneLayout = memo(function PaneLayout({
       v ? p.rows : Math.floor((p.rows + q.rows) / 2))
   }
 
-  // 把手拖拽：pointer capture + window 级 move/up（合成事件与真实输入管线都
-  // 可驱动）；拖拽中只显示指示线，松手一次性按 delta cells 落点（resize-pane
-  // → %layout-change 权威刷新，不做乐观布局）
-  const startDrag = (grip: Grip) => (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    e.stopPropagation()
-    const pane = panesRef.current.find((p) => p.id === grip.paneId)
-    if (!pane) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    dragRef.current = {
-      grip,
-      startX: e.clientX,
-      startY: e.clientY,
-      baseCols: pane.cols,
-      baseRows: pane.rows
-    }
-    const host = hostRef.current
-    const toLocal = (vertical: boolean, v: number) =>
-      vertical ? v - (host?.getBoundingClientRect().left ?? 0) : v - (host?.getBoundingClientRect().top ?? 0)
-    setDragLine({ vertical: grip.vertical, pos: toLocal(grip.vertical, grip.vertical ? e.clientX : e.clientY) })
-    const onMove = (ev: PointerEvent) => {
-      const d = dragRef.current
-      if (!d) return
-      setDragLine({ vertical: d.grip.vertical, pos: toLocal(d.grip.vertical, d.grip.vertical ? ev.clientX : ev.clientY) })
-    }
-    const stop = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', stop)
-      window.removeEventListener('pointercancel', stop)
-      const d = dragRef.current
-      dragRef.current = null
-      setDragLine(null)
-      if (!d || ev.type === 'pointercancel') return
-      if (!cell || !Math.round(d.grip.vertical ? (ev.clientX - d.startX) / cell.w : (ev.clientY - d.startY) / cell.h)) return
-      const cur = panesRef.current.find((p) => p.id === d.grip.paneId)
-      // cell 取拖拽启动时的渲染值（拖拽期间字体不会变）
-      if (d.grip.vertical) {
-        // 把手右移（dx>0）= 缝隙右移 = 目标 pane 收缩；另一维保持当前值不动
-        api.resizePane(
-          d.grip.paneId,
-          d.baseCols - (cell ? Math.round((ev.clientX - d.startX) / cell.w) : 0),
-          cur?.rows ?? d.baseRows
-        )
-      } else {
-        api.resizePane(
-          d.grip.paneId,
-          cur?.cols ?? d.baseCols,
-          d.baseRows - (cell ? Math.round((ev.clientY - d.startY) / cell.h) : 0)
-        )
-      }
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
-  }
-
   return (
     <div
       className="tab-view"
@@ -432,24 +367,123 @@ export const PaneLayout = memo(function PaneLayout({
               </div>
             )
           })}
-      {layout.grips.map((g) => (
-        <div
-          key={g.key}
-          className={`pane-grip${g.vertical ? ' v' : ' h'}`}
-          style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
-          data-grip={g.vertical ? 'v' : 'h'}
-          data-target={g.paneId}
-          title={tr('双击均分相邻窗格')}
-          onDoubleClick={() => equalize(g)}
-          onPointerDown={startDrag(g)}
-        />
+      {moving && <div className="pane-move-hint" role="status">
+        {target ? tr('松开交换窗格 · Esc 取消') : tr('拖到另一个窗格交换位置，拖到标签栏拆出，Esc 取消')}
+      </div>}
+      {visible && cell && layout.grips.map((g) => (
+        <GripHandle key={g.key} grip={g} cell={cell} pane={panes.find(p => p.id === g.paneId)!}
+          equalize={() => equalize(g)} returnFocus={() =>
+            hostRef.current?.querySelector<HTMLElement>('.pane-box.active .xterm-helper-textarea')?.focus()} />
       ))}
-      {dragLine && (
-        <div
-          className={`pane-dragline${dragLine.vertical ? ' v' : ' h'}`}
-          style={dragLine.vertical ? { left: dragLine.pos } : { top: dragLine.pos }}
-        />
-      )}
     </div>
   )
 })
+
+// Keep transient pointer updates local. Only commit on release, using the same
+// geometry that generated the preview. A layout change invalidates the drag.
+function GripHandle({ grip, pane, cell, equalize, returnFocus }: {
+  grip: Grip
+  pane: PaneGeom
+  cell: { w: number; h: number }
+  equalize: () => void
+  returnFocus: () => void
+}) {
+  const { vertical, x, y, w, h } = grip
+  const { cols, rows, id } = pane
+  const start = useRef<{ pointer: number; at: number } | null>(null)
+  const [delta, setDelta] = useState<number | null>(null)
+  const dragging = delta !== null
+  const unit = vertical ? cell.w : cell.h
+  const extent = vertical ? cols : rows
+  const limit = vertical ? pane.x : pane.y
+  const clamp = (d: number) => Math.min(extent - 1, Math.max(2 - limit, d))
+  const position = (e: React.PointerEvent | PointerEvent) => vertical ? e.clientX : e.clientY
+  const commit = (d: number) => {
+    if (d) api.resizePane(id, vertical ? cols - d : cols, vertical ? rows : rows - d)
+  }
+  const unlisten = useRef<() => void>()
+  const cancel = () => {
+    unlisten.current?.()
+    unlisten.current = undefined
+    start.current = null
+    setDelta(null)
+  }
+  useEffect(() => {
+    cancel()
+    return () => unlisten.current?.()
+  }, [x, y, w, h, cols, rows, unit])
+  useEffect(() => {
+    if (!dragging) return
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      cancel()
+    }
+    window.addEventListener('keydown', escape, true)
+    window.addEventListener('blur', cancel)
+    document.addEventListener('visibilitychange', cancel)
+    return () => {
+      window.removeEventListener('keydown', escape, true)
+      window.removeEventListener('blur', cancel)
+      document.removeEventListener('visibilitychange', cancel)
+    }
+  }, [dragging])
+  const axis = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
+  const offset = (delta ?? 0) * unit
+  return <>
+    <div className={vertical ? 'pane-grip v' : 'pane-grip h'}
+      style={{ left: x, top: y, width: w, height: h }}
+      role="separator" tabIndex={0} aria-orientation={vertical ? 'vertical' : 'horizontal'}
+      aria-label={vertical ? tr('调整右侧窗格宽度') : tr('调整下方窗格高度')}
+      aria-valuemin={1} aria-valuemax={extent + limit - 2} aria-valuenow={extent - (delta ?? 0)}
+      data-grip={vertical ? 'v' : 'h'} data-target={id}
+      title={tr('方向键调整，Shift 加速，双击或 Enter 均分，Esc 取消')}
+      onKeyDown={e => {
+        if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing || dragging) return
+        if (e.key === 'Escape') returnFocus()
+        else if (e.key === 'Enter') equalize()
+        else if (axis.includes(e.key)) commit(clamp((axis.indexOf(e.key) ? 1 : -1) * (e.shiftKey ? 5 : 1)))
+        else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+      onDoubleClick={equalize}
+      onPointerDown={e => {
+        if (e.button !== 0 || !e.isPrimary || start.current) return
+        e.preventDefault()
+        e.stopPropagation()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        start.current = { pointer: e.pointerId, at: position(e) }
+        setDelta(0)
+        // Electron injected input can cross a seam without delivering the
+        // captured events to this element. Match the initiating pointer only.
+        const move = (event: PointerEvent) => {
+          if (start.current?.pointer === event.pointerId)
+            setDelta(clamp(Math.round((position(event) - start.current.at) / unit)))
+        }
+        const finish = (event: PointerEvent) => {
+          if (start.current?.pointer !== event.pointerId) return
+          const d = clamp(Math.round((position(event) - start.current.at) / unit))
+          cancel()
+          if (event.type === 'pointerup') commit(d)
+        }
+        window.addEventListener('pointermove', move, true)
+        window.addEventListener('pointerup', finish, true)
+        window.addEventListener('pointercancel', finish, true)
+        unlisten.current = () => {
+          window.removeEventListener('pointermove', move, true)
+          window.removeEventListener('pointerup', finish, true)
+          window.removeEventListener('pointercancel', finish, true)
+        }
+      }}
+    />
+    {dragging && <div className={vertical ? 'pane-dragline v' : 'pane-dragline h'}
+      style={vertical ? { left: x + w / 2 + offset, top: y, height: h } : { left: x, top: y + h / 2 + offset, width: w }}>
+      <span style={vertical ? { left: 0, top: '50%', transform: extent - delta > 9 ? 'translate(8px,-50%)' : 'translate(calc(-100% - 8px),-50%)' }
+        : { left: '50%', top: 0, transform: extent - delta > 2 ? 'translate(-50%,8px)' : 'translate(-50%,calc(-100% - 8px))' }}>
+        {vertical ? cols - delta : cols} × {vertical ? rows : rows - delta}
+      </span>
+    </div>}
+  </>
+}

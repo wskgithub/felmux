@@ -34,11 +34,12 @@ import {
   type ThemeDef,
   type UnparkedTab,
 } from './api'
+import { settingsWriter, type SaveState } from '../../shared/settingsWriter'
 import { TabBar } from './TabBar'
 import { Sidebar, type SideDropTarget } from './Sidebar'
 import { PaneLayout } from './PaneLayout'
 import { TermSearch } from './TermSearch'
-import { CommandPalette } from './CommandPalette'
+import type { SettingHit } from '../../shared/settingIndex'
 import { buildCommands, type PaletteCommand } from './palette'
 import type { StartupState } from '../../shared/types'
 import { ContextMenu, CopyIcon, PasteIcon, SplitHIcon, SplitVIcon, MaximizeIcon, XIcon, BotIcon, GearIcon, type MenuEntry } from './ContextMenu'
@@ -108,6 +109,7 @@ function takeTabOut(ts: TermInfo[], id: string): { list: TermInfo[]; tab: TermIn
   return { list, tab, insertAt }
 }
 
+const CommandPalette = lazy(() => import('./CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
 const SettingsPage = lazy(async () => {
   const [{ SettingsPage }] = await Promise.all([import('./SettingsPage'), prepareGraphemes()])
   return { default: SettingsPage }
@@ -152,7 +154,14 @@ export default function App({ language, initial }: { language: Language; initial
   const [pluginInfos, setPluginInfos] = useState<PluginInfo[]>(initial.plugins)
   // themes 目录的配色方案（不含内建/插件包），themes:list 每次调用都重扫。
   const [themeList, setThemeList] = useState<ThemeDef[]>(initial.themes)
-  const [settings, setSettings] = useState<AppSettings>(initial.settings)
+  const [{settings, draft, saveState}, setPreferences] = useState({
+    settings: initial.settings, draft: initial.settings, saveState: 'idle' as SaveState
+  })
+  const [writer] = useState(() => settingsWriter(
+    initial.settings,
+    (patch) => api.setSettings(patch),
+    (settings, saveState, draft) => setPreferences({ settings, saveState, draft })
+  ))
   // 关标签 / 关程序 / 启动恢复，三张确认框互斥
   const [choice, setChoice] = useState<
     { type: 'tab'; id: string; pane?: string } | { type: 'quit' } | { type: 'boot' } | null
@@ -222,8 +231,13 @@ export default function App({ language, initial }: { language: Language; initial
       })
       .finally(() => {
         // 过期请求也重扫，始终以最新清单重建弹窗和帧。
-        refreshProfiles()
-        focusActiveTerm()
+        void refreshProfiles()
+        // A permission review can begin in Settings. Focusing the hidden
+        // terminal here would send subsequent keystrokes to its live shell.
+        if (settingsOpenRef.current) {
+          if (!document.activeElement?.closest('.settings'))
+            document.querySelector<HTMLElement>('.settings')?.focus({ preventScroll: true })
+        } else if (!activeDialog()) focusActiveTerm()
       })
   }
   // 标签分组：UI 态由渲染层维护，经 session:sync 上报主进程随会话持久化（跨重启恢复）
@@ -244,13 +258,15 @@ export default function App({ language, initial }: { language: Language; initial
     void api.listAgents().then(setAgents)
   }, [])
   // 「管理 AI Agent…」入口带出的设置页定位区块（打开时消费；关闭即清回默认）
-  const [settingsSection, setSettingsSection] = useState<'agents' | 'ssh' | 'plugins' | null>(null)
+  const [settingHit, setSettingHit] = useState<SettingHit | null>(null)
+  const [settingsSection, setSettingsSection] = useState<'agents' | 'ssh' | 'plugins' | 'search' | null>(null)
   // 新建终端失败提示（tmux 死了/profile 失效等），下次成功即清除
   const [pluginNotice,setPluginNotice]=useState('')
   const noticeTimer=useRef<number>()
   const [createError, setCreateError] = useState(initial.firstTabError ?? '')
   // 命令面板开关（Ctrl+Shift+P；纯运行时态，不持久化）
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const paletteOrigin = useRef<HTMLElement | null>(null)
   // 终端查找框开关（Ctrl+Shift+F；纯运行时态）+ 上次查询词记忆（重开预填）。
   // 查询词由 TermSearch 渲染期实时回写 lastQuery——外部收起（设置页/面板打开）
   // 不走 onClose 也能留住当前词
@@ -438,19 +454,14 @@ export default function App({ language, initial }: { language: Language; initial
     return () => clearTimeout(timer)
   }, [tabs, groups, activeId])
 
-  // 乐观更新即时生效，回包以主进程 sanitize 结果为准
   const applySettings = useCallback((patch: Partial<AppSettings>) => {
-    if (!patch.language) setSettings((s) => ({ ...s, ...patch }))
-    void api.setSettings(patch).then((next) => {
-      setSettings(next)
-      // 自定义/隐藏 agent 变更后重探列表（子菜单即时反映）
+    void writer.save(patch).then(() => {
       if ('customAgents' in patch || 'hiddenAgents' in patch) refreshAgents()
-    }).catch(() => {
-      setCreateError(tr('无法保存设置，请检查配置目录权限和磁盘空间。'))
+      if (patch.theme) emitTmEvent('theme-changed', { theme: patch.theme })
+    }, () => {
+      if (!settingsOpenRef.current) setCreateError(tr('无法保存设置，请检查配置目录权限和磁盘空间。'))
     })
-    // 代码级插件事件：通告本次变更请求（同步语义，非回包确认）
-    if (patch.theme) emitTmEvent('theme-changed', { theme: patch.theme })
-  }, [refreshAgents])
+  }, [refreshAgents, writer])
 
   const activateTab = useCallback((id: string) => {
     if (id === activeRef.current) terms.current.get(activePaneOf(id))?.focus()
@@ -885,6 +896,9 @@ export default function App({ language, initial }: { language: Language; initial
     if (settingsOpen) {
       void api.listThemes().then(setThemeList)
       refreshProfiles()
+    } else {
+      setSettingsSection(null)
+      setSettingHit(null)
     }
   }, [settingsOpen])
 
@@ -1405,7 +1419,11 @@ export default function App({ language, initial }: { language: Language; initial
   // 拿着焦点时终端收不到键盘，与菜单关闭归还焦点同一语义
   const closePalette = () => {
     setPaletteOpen(false)
-    focusActiveTerm()
+    const origin = paletteOrigin.current
+    paletteOrigin.current = null
+    if (!settingsOpen) focusActiveTerm()
+    else if (origin?.isConnected && origin.closest('.settings')) origin.focus({ preventScroll: true })
+    else document.querySelector<HTMLElement>('.settings')?.focus()
   }
 
   // 查找框关闭（Esc/×）：匹配装饰随 TermSearch 卸载清理，这里只收状态与
@@ -1433,7 +1451,7 @@ export default function App({ language, initial }: { language: Language; initial
     passthrough: direct,
     settingsOpen,
     terminal: () => terms.current.get(resolveActiveTermId()),
-    escape: () => { setSettingsOpen(false); focusActiveTerm() },
+    escape: () => { setSettingsOpen(false); setSettingsSection(null); focusActiveTerm() },
     run(action) {
       const id = resolveActiveTermId()
       const term = terms.current.get(id)
@@ -1476,8 +1494,18 @@ export default function App({ language, initial }: { language: Language; initial
         case 'quit': api.quitAll(); break
         case 'sidebar': toggleSidebar(); break
         case 'plugins': togglePluginPanel(); break
-        case 'palette': setPaletteOpen((o) => !o); break
-        case 'settings': setSettingsOpen((o) => !o); break
+        case 'palette':
+          if (paletteOpen) closePalette()
+          else {
+            paletteOrigin.current = document.activeElement as HTMLElement | null
+            setPaletteOpen(true)
+          }
+          break
+        case 'settings':
+          setSettingsSection(null)
+          setSettingsOpen((o) => !o)
+          if (settingsOpenRef.current) focusActiveTerm()
+          break
         case 'search':
           if (searchOpenRef.current) document.querySelector<HTMLInputElement>('.term-search-input')?.select()
           else setSearchOpen(true)
@@ -1559,6 +1587,8 @@ export default function App({ language, initial }: { language: Language; initial
       {/* 分组侧栏与标签栏互斥呈现（同一份数据的两个视图），避免双份信息占空间 */}
       {settings.sidebarVisible && (
         <Sidebar
+          directories={tabDirectories}
+          sleeping={dormant}
           tabs={tabs}
           activeId={activeId}
           profiles={allProfiles}
@@ -1681,7 +1711,7 @@ export default function App({ language, initial }: { language: Language; initial
             </div>
           )}
           {broadcastTargets > 1 && (
-            <div className="broadcast-badge" title={tr('关闭广播：组头广播开关或组右键菜单')}>{tr('⩕ 广播输入中 · 本组 ')}{broadcastTargets}{tr(' 个终端同步接收')}<button onClick={() => {
+            <div className="broadcast-badge" role="status" title={tr('关闭广播：组头广播开关或组右键菜单')}>{tr('⩕ 广播输入中 · 本组 ')}{broadcastTargets}{tr(' 个终端同步接收')}<button onClick={() => {
                 toggleGroupBroadcast(activeGid!)
                 pauseBroadcast(activeGid!)
                 focusActiveTerm()
@@ -1689,7 +1719,7 @@ export default function App({ language, initial }: { language: Language; initial
             </div>
           )}
           {activeGid && activeGid === pausedGroup && !broadcastGroups.has(activeGid) && (
-            <div className="broadcast-badge">{tr('广播已暂停')}<button onClick={() => { toggleGroupBroadcast(activeGid); focusActiveTerm() }}>{tr('恢复广播')}</button>
+            <div className="broadcast-badge" role="status">{tr('广播已暂停')}<button onClick={() => { toggleGroupBroadcast(activeGid); focusActiveTerm() }}>{tr('恢复广播')}</button>
               <button onClick={() => { pauseBroadcast(''); focusActiveTerm() }}>{tr('关闭')}</button>
             </div>
           )}
@@ -1704,18 +1734,29 @@ export default function App({ language, initial }: { language: Language; initial
             />
           )}
           {pluginNotice && !createError && <div role="status" className="plugin-notice">{pluginNotice}</div>}
-          {createError && connection === 'ready' && <div className="create-error" role="alert">{createError}</div>}
+          {createError && connection === 'ready' && <div className="create-error" role="alert">
+            <span>{createError}</span>
+            <button aria-label={tr('关闭')} onClick={() => { setCreateError(''); if (!settingsOpen) focusActiveTerm() }}>×</button>
+          </div>}
           {settingsOpen && (
-            <Suspense fallback={null}>
+            <Suspense fallback={<PendingDialog close={() => { setSettingsOpen(false); focusActiveTerm() }} />}>
             <SettingsPage
-              settings={settings}
+              settings={draft}
               profiles={allProfiles}
               themes={themeDefs}
               pluginInfos={pluginInfos}
-              initialSection={settingsSection ?? undefined}
+              initialHit={settingHit}
+              initialSection={settingsSection === 'search' ? undefined : settingsSection ?? undefined}
+              focusSearch={settingsSection === 'search'}
+              scheme={draft === settings ? scheme : pickScheme(themeDefs, resolveDark(draft.theme), draft)}
+              saveState={saveState}
+              onRetry={() => {
+                const patch = writer.failedPatch()
+                if (patch) applySettings(patch)
+              }}
+              onDismiss={writer.dismiss}
               saveConnections={async (connections) => {
-                const next = await api.setSettings({ connections })
-                setSettings(next)
+                await writer.save({ connections })
                 refreshProfiles()
               }}
               connect={(id) => { setSettingsSection(null); void newTab(id) }}
@@ -1756,7 +1797,7 @@ export default function App({ language, initial }: { language: Language; initial
       />
       {/* 限定按键捕获时的查询范围，避免每次按键都遍历所有 xterm 单元格。 */}
       <div id="app-dialogs" style={{ display: 'contents' }}>
-      {/* Tier 2 权限批准弹窗：最顶层（面板/菜单/设置页之上），Esc/Enter 快捷决策。
+      {/* Tier 2 权限批准弹窗：不抢终端焦点，可通过 F6 进入。
           key 按声明快照强制重建——弹窗内的防双击 ref 不跨插件复用 */}
       {permPrompts.length > 0 && permPrompts[0] && (
         <PluginPermissionModal key={permPrompts[0].requestId} prompt={permPrompts[0]} onDecide={decidePerm} />
@@ -1793,8 +1834,12 @@ export default function App({ language, initial }: { language: Language; initial
           requestAnimationFrame(() => terms.current.get(id)?.focus())
         }} />}
       <Suspense fallback={<PendingDialog close={() => { setClosedLayout(undefined); setTool(null); focusActiveTerm() }} />}>
-      {tool === 'tabs' && <TabPicker tabs={[...tabs].sort((a, b) => recentIds.current.indexOf(a.id) - recentIds.current.indexOf(b.id))}
-        closed={closedTabs} layout={(item) => { setClosedLayout(item); setTool('workspaces') }} close={() => { setTool(null); focusActiveTerm() }}
+      {tool === 'tabs' && <TabPicker tabs={tabs} directories={tabDirectories} recent={recentIds.current} groups={groups} activeId={activeId}
+        closed={closedTabs} layout={(item) => { setClosedLayout(item); setTool('workspaces') }} close={() => {
+          setTool(null)
+          if (settingsOpen) document.querySelector<HTMLElement>('.settings')?.focus()
+          else focusActiveTerm()
+        }}
         open={(id) => { setTool(null); activateTab(id) }} reopen={reopen} />}
       {tool === 'history' && <CommandHistory id={resolveActiveTermId()} days={settings.historyDays} enabled={settings.commandHistory}
         change={(commandHistory) => applySettings({ commandHistory })}
@@ -1963,6 +2008,7 @@ export default function App({ language, initial }: { language: Language; initial
             },
             {
               key: 'term-close-pane',
+              danger: true,
               label: tr('关闭窗格'),
               shortcut: combo(shortcuts, 'close'),
               icon: XIcon,
@@ -1981,6 +2027,7 @@ export default function App({ language, initial }: { language: Language; initial
         />
       )}
       {paletteOpen && (
+        <Suspense fallback={<PendingDialog close={closePalette} />}>
         <CommandPalette
           commands={[...buildCommands({
             tabs,
@@ -2010,6 +2057,13 @@ export default function App({ language, initial }: { language: Language; initial
             }
           }),
             ...readingActions(focusedId),
+            {
+              key: 'find-setting', label: tr('设置搜索'), keywords: 'find setting preferences 搜索设置',
+              action: () => {
+                if (settingsOpen) document.querySelector<HTMLInputElement>('.settings-find input')?.focus()
+                else { setSettingsSection('search'); setSettingsOpen(true) }
+              }
+            },
             {key:'plugin-center',label:tr('打开插件中心'),keywords:'plugins extensions 插件',action:()=>{setSettingsSection('plugins');setSettingsOpen(true)}},
             { key: 'ssh-manager', label: tr('SSH 连接管理'), keywords: tr('ssh remote 远程'), action: () => { setSettingsSection('ssh'); setSettingsOpen(true) } },
             { key: 'resources', label: tr('资源监视器'), keywords: 'resources cpu memory', action: () => setTool('resources') },
@@ -2029,12 +2083,18 @@ export default function App({ language, initial }: { language: Language; initial
             { key: 'workspaces', label: tr('保存工作区与恢复中心'), keywords: 'workspace recovery', hint: combo(shortcuts, 'workspaces'), action: () => setTool('workspaces') },
             ...pluginCommands, ...hostSnap.commands]}
           activeTitle={tabs.find((t) => t.id === activeId)?.title ?? ''}
+          onSetting={(hit) => {
+            setSettingsSection(null)
+            setSettingHit({ ...hit })
+            setSettingsOpen(true)
+          }}
           onClose={closePalette}
           onRename={(title) => {
             const id = activeRef.current
             if (id && title.trim()) renameTab(id, title)
           }}
         />
+        </Suspense>
       )}
     </div>
     </ShortcutContext.Provider>

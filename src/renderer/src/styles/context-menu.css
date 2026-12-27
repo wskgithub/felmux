@@ -2,7 +2,13 @@
 .ctx-menu {
   position: fixed;
   z-index: 100;
-  min-width: 208px;
+  box-sizing: border-box;
+  min-width: min(208px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: 5px;
   background: var(--menu-bg);
   border: 1px solid var(--hairline);
@@ -26,7 +32,7 @@
 }
 
 .ctx-item.active {
-  background: var(--hover-wash);
+  background: var(--wash);
   color: var(--text-bright);
 }
 
@@ -45,28 +51,35 @@
 
 .ctx-item.active .ctx-icon {
   opacity: 1;
-  color: var(--accent);
+  color: var(--key);
+}
+
+.ctx-item[data-danger] .ctx-label,
+.ctx-item[data-danger] .ctx-icon {
+  color: var(--ember);
 }
 
 .ctx-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
   flex: 1;
 }
 
 /* 快捷键提示：小号弱化，让菜单自带可发现性 */
 .ctx-kbd {
   font-size: 11px;
-  color: var(--kbd);
+  color: var(--muted);
   letter-spacing: 0.3px;
 }
 
 .ctx-item.active .ctx-kbd {
-  color: var(--kbd-strong);
+  color: var(--key);
 }
 
 /* 右键菜单分隔线（与 .menu-sep 同语言：负 margin 抵消面板 padding 让线贯穿整行） */
 .ctx-sep {
   height: 1px;
-  margin: 4px -5px;
+  margin: 5px 8px;
   background: var(--hairline);
 }
 
@@ -78,7 +91,7 @@
 
 .ctx-item.active .ctx-sub-arrow {
   opacity: 0.9;
-  color: var(--accent);
+  color: var(--key);
 }
 
 .ctx-sub-chevron {
@@ -102,13 +115,13 @@
   background: var(--surface);
   font-size: 10.5px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--key);
 }
 
 .tab input {
   background: var(--bg-inset);
   color: var(--text-bright);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--key);
   border-radius: 4px;
   font-size: 12px;
   padding: 1px 4px;

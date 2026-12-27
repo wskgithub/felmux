@@ -192,7 +192,7 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
   await js('window.__e2eSettings && window.__e2eSettings(true)')
   await delay(300)
   const fontOk = await js<boolean>(
-    `(() => { const inp = document.querySelector('.stepper input'); if (!inp) return false; ` +
+    `(() => { const inp = document.querySelector('[data-setting=fontSize]'); if (!inp) return false; inp.focus(); ` +
       `const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set; ` +
       `setter?.call(inp, '16'); inp.dispatchEvent(new Event('input', { bubbles: true })); ` +
       `inp.blur(); return true })()`
@@ -203,7 +203,11 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
   const themeNow = await js<string>('document.documentElement.dataset.theme')
   check(
     'restyle-keeps-webgl',
-    fontOk && themeOk && themeNow === 'light' && (await allCanvas()),
+    fontOk &&
+      themeOk &&
+      themeNow === 'light' &&
+      (await js<boolean>('window.api.getSettings().then(s => s.fontSize === 16)')) &&
+      (await allCanvas()),
     `fontOk=${fontOk} themeOk=${themeOk} dataset=${themeNow}`
   )
   await snap('02-webgl-restyled')

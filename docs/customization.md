@@ -4,7 +4,7 @@
 
 ## Custom themes
 
-Beyond the built-in Catppuccin Mocha/Latte pair, color schemes are plain data files: drop
+The 1.4 preview includes Nightfall and Daybreak alongside Catppuccin Mocha and Latte. To add another scheme, drop
 a JSON into `~/.config/term-manager/themes/` and it appears in the settings page (the
 directory is created on first launch). The mode setting (dark/light/follow-system) stays
 as-is; **Dark scheme / Light scheme** selects independently pick what each side uses —

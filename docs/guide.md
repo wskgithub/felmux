@@ -36,7 +36,7 @@
   new group / move into an existing group / remove from group, close
 
 New tabs and splits default to `COLORTERM=truecolor`. If tmux uses the eight-color
-`screen` default, Term Manager sets `screen-256color` for its own session. Check
+`screen` default, Felmux sets `screen-256color` for its own session. Check
 the color count with `tput colors`. Explicit profile values for `TERM` and
 `COLORTERM` take precedence. Running processes keep their existing environment.
 
@@ -61,9 +61,14 @@ Legacy v1 configs (no `version` field) are detected and regenerated with default
 
 ## Settings
 
-Open Settings from the `+` menu or press `Ctrl+,`. Use **Shortcuts** to record,
+Open Settings from the `+` menu or press `Ctrl+,`. The sidebar contains Appearance,
+Terminal, Shortcuts, AI Agent, SSH connections, Plugins and About. Use **Shortcuts** to record,
 disable or reset application bindings. Conflicts are shown before saving. The
 shortcuts in this guide are the defaults. Disabled bindings pass through to xterm.
+
+**In 1.4**, press `/` outside a text field or choose **Search settings** from `Ctrl+Shift+P`. Try `idle`, `休眠` or `OSC 52`. Select a result with the arrow keys, press Enter to locate the row, then Tab to edit. If a prerequisite is off, search takes you to its switch without enabling it. Escape clears the query first, then returns to the terminal.
+
+Choose Nightfall and Daybreak independently. Preview font changes on a read-only sample without starting a shell. Expand **Font sample** to check combining characters and Nerd Font icons. If a write fails, Settings restores the saved values. Check disk space and folder permissions, then retry or discard the changes. SSH connections have a separate Save action in the editor.
 
 - **Appearance → Language** changes the interface immediately. Choose English,
   简体中文 or System (default). System uses the first nonempty value of
@@ -97,9 +102,9 @@ shortcuts in this guide are the defaults. Disabled bindings pass through to xter
   list, plus custom agent entries (see [AI Agent launching](#ai-agent-launching-auto-discovery)
   below).
 
-Settings → About Term Manager shows the version, build information and links to the repository, issue tracker and license. Try lighting up the stars on the rooftop.
+Settings → About Felmux shows the version, build information and links to the repository, issue tracker and license. Try lighting up the stars on the rooftop.
 
-Settings persist in `settings.json`. Terminal → Version and diagnostics shows the
+Settings persist in `settings.json`. About Felmux → Version and diagnostics shows the
 version, revision and build time. Its JSON export includes display scaling,
 runtime versions and pane counts. It excludes terminal contents, paths and command lines.
 
@@ -169,7 +174,7 @@ control characters and commands over 4096 characters. Custom prompts, resizes an
 redraws can affect capture. Shell history files and shell retention policies are
 independent of this setting.
 
-Use `Ctrl+Shift+A` to search open tabs or reopen a closed directory in a new shell.
+Use `Ctrl+Shift+A` or the magnifier in either tab layout to search by title, group, directory or process. Matches include collapsed groups. Cancel to leave them collapsed. Recently closed tabs appear separately. Click an entry to start a new shell in its directory.
 Enable `Ctrl+1` through `Ctrl+9` in Settings → Shortcuts to select by position. The default passes these keys to the shell. `Ctrl+Alt+Y` returns to the last tab.
 Drag a pane handle to the tab bar to detach it, or drag an unpinned, single-pane
 tab onto another terminal to join it. These operations keep the tmux process alive.
@@ -311,6 +316,9 @@ All split panes in a tab move together.
   directories, restore or end individual terminals, or restore them all. Restored
   tabs retain their splits, groups, pins and custom names. Screen contents replay
   and the terminals remain interactive.
+  Filter the list by title, command or path. Clear the filter to enable **Restore all**.
+  Ending a terminal requires confirmation. Esc cancels that decision first, then
+  clears a search, then closes the list.
 
 The app replaces `sessions.json` atomically and stores up to 200 UTF-16 code
 units per title. If it cannot save background jobs on exit, it keeps the window
@@ -362,6 +370,8 @@ level — same order as the tab bar, just vertical.
 
 ## Command palette
 
+In 1.4, type `?` or `？` to [browse settings](screenshots/felmux-palette.png). Try `?idle`, `?字体` or `?gpuRendering`, select a result with the arrow keys, then press Enter to locate it. Escape closes the palette and returns focus to the previous settings control or terminal.
+
 `Ctrl+Shift+P` opens a VS Code-style top-center palette (works whether focus is in a
 terminal or not). Fuzzy search (subsequence matching with hit highlighting; Chinese
 commands also match their English keywords), ↑↓ to select, Enter to run, Esc to close
@@ -412,10 +422,15 @@ and the text lands in your local clipboard, no X forwarding needed. It works wit
 tmux configuration: the tmux control-mode `%output` stream is a pre-parser tap of the
 pane's raw bytes, so the escape sequence reaches this app's xterm parser no matter what
 the remote or the tmux server does with it. Each write accepts up to 1 MiB of decoded
-text. Term Manager ignores clipboard read queries (`?`). A settings toggle (Terminal page, on by default) disables the
+text. Felmux ignores clipboard read queries (`?`). A settings toggle (Terminal page, on by default) disables the
 whole pathway.
 
 ## Plugin Center
+
+A permission request leaves the terminal keyboard focus alone. Press F6 to focus **Deny**. Tab and Shift+Tab stay in the request. Use Space to change selected scopes and Esc to deny. Review the plugin identity, permissions and signing key before allowing access.
+
+
+In 1.4, type `?plugins` in the palette to go directly to Plugin Center. Filter installed plugins by source or enabled state. Escape clears the search text first. If nothing matches, select **Reset filters** to see the full list.
 
 Press `Ctrl+Shift+P` and search for “Open Plugin Center” or a panel name. In **Settings → Plugins**, inspect sources, runtime states, permissions and scan diagnostics. Toggle the side panel with `Ctrl+Shift+G` and select a plugin at the top. Settings temporarily hides the panel.
 
@@ -472,6 +487,9 @@ without executing, and a broadcast group receives it like any other input. Only 
 drops are claimed — the tab/sidebar drag-and-drop reorder is unaffected.
 
 ## Split panes
+
+Drag a divider to preview the size of the pane on the right or below. Release to apply, or press Esc to cancel. Nested layouts still obey tmux size limits. With the divider focused, use the arrow keys for one cell, Shift with an arrow for five, Enter to balance adjacent panes and Esc to focus the terminal.
+
 
 `Ctrl+Shift+D` splits the active pane side by side, `Ctrl+Shift+E` stacks it (iTerm
 convention; both nest freely). The new pane runs the same profile as its tab and
@@ -536,7 +554,7 @@ same lifecycle as any other tab.
 ## Nautilus context-menu integration
 
 The file manager's right-click menu (on a directory or in the empty area of a directory)
-offers "Open in Term Manager" as a parent item with a submenu (shaped like the built-in
+offers "Open in Felmux" as a parent item with a submenu (shaped like the built-in
 "New Document" entry): the first child "Open terminal tab" opens a tab in that directory,
 and below it the discovered AI Agent CLIs launch in that directory directly. When the app
 is already running the existing window is reused and focused (single instance); the
@@ -570,7 +588,7 @@ this path).
 
 ![Command palette (Ctrl+Shift+P fuzzy search)](screenshots/palette.png)
 
-![Group sidebar tree view](screenshots/sidebar-tree.png) ![Settings page (light theme)](screenshots/settings-light.png)
+![Group sidebar tree view](screenshots/sidebar-tree.png) ![Settings in Felmux](screenshots/felmux-settings.png)
 
-The workspace screenshot shows a sample project in Term Manager.
+The workspace screenshot shows a sample project in Felmux.
 Some feature screenshots show earlier builds and may differ in appearance.

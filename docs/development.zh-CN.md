@@ -78,21 +78,22 @@ npm run dist:dir   # 只产出 dist/linux-unpacked/（不打包，快速检查�
 ## Linux 打包（deb / AppImage / rpm）
 
 ```bash
-npm run dist        # dist/term-manager_<version>_amd64.deb、term-manager-<version>.AppImage、
-                    # term-manager-<version>.x86_64.rpm
+npm run dist        # dist/felmux_<version>_amd64.deb、Felmux-<version>.AppImage、
+                    # felmux-<version>.x86_64.rpm
 ```
 
 ### deb（Ubuntu / Debian）
 
 ```bash
-sudo apt install ./dist/term-manager_*.deb   # 安装（自动装 /opt + /usr/bin 链接 + 桌面入口）
+sudo apt install ./dist/felmux_*.deb   # 安装（自动装 /opt + /usr/bin 链接 + 桌面入口）
 sudo dpkg -r term-manager              # 卸载
 ```
 
 - 配置在 `package.json` 的 `build` 字段（electron-builder 26）。
 - 布局：应用装到 `/opt/term-manager/`；postinst 建 `/usr/bin/term-manager`（update-alternatives）、
   处理 chrome-sandbox 权限（无 user namespace 时置 SUID）、注册桌面数据库，Ubuntu 24+ 会装 apparmor profile。
-- 桌面入口 `/usr/share/applications/term-manager.desktop`（Name=Term Manager，
+- deb 和 rpm 同时提供 `/usr/bin/felmux`。新旧命令都启动同一程序，沿用 `~/.config/term-manager/`。
+- 桌面入口 `/usr/share/applications/term-manager.desktop`（Name=Felmux，
   Categories=Utility;TerminalEmulator），hicolor 图标集覆盖 16×16 至 512×512。
   修改[矢量图标](../build/mark.svg)后，使用带 SVG 加载器的 `gdk-pixbuf-thumbnailer` 运行 `npm run icons`，
   一并提交 `build/icon.png` 和 `build/icons/` 下的各尺寸图标。常规构建直接使用已提交的图标。
@@ -105,9 +106,9 @@ sudo dpkg -r term-manager              # 卸载
 ### AppImage（免安装便携版）
 
 ```bash
-chmod +x dist/term-manager-*.AppImage
-./dist/term-manager-*.AppImage            # 需要 FUSE（libfuse2）——没有的话：
-./dist/term-manager-*.AppImage --appimage-extract-and-run
+chmod +x dist/Felmux-*.AppImage
+./dist/Felmux-*.AppImage            # 需要 FUSE（libfuse2）——没有的话：
+./dist/Felmux-*.AppImage --appimage-extract-and-run
 ```
 
 - AppImage 可直接运行，无需安装系统软件包。删除 AppImage 后仍保留用户配置。
@@ -121,7 +122,7 @@ chmod +x dist/term-manager-*.AppImage
 ### rpm（Fedora / RHEL 系）
 
 ```bash
-sudo dnf install dist/term-manager-*.rpm
+sudo dnf install dist/felmux-*.rpm
 sudo dnf remove term-manager
 ```
 

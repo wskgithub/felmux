@@ -2,6 +2,17 @@
 
 [Home](../README.md) · [简体中文](testing.zh-CN.md)
 
+## Felmux workspace checks
+
+Run the following after `npm run build` in a disposable home with a private `TMUX_TMPDIR`. The regression script creates both directories itself.
+
+```sh
+xvfb-run -a bash ci/regressions.sh
+xvfb-run -a bash ci/wayland.sh settings
+```
+
+The brand suite checks text, muted labels, focus accents, warnings and errors against three surfaces across four built-in themes. The minimum ratio is 4.5 to 1. User-supplied palettes and terminal ANSI colors are outside this check. The split, language and session suites exercise real key events, pointer release, cancellation, focus and the shell input counter. Check 150% and 200% scales using `--force-device-scale-factor` with `--e2e-language` and `--e2e-brand`.
+
 ## Transport and performance comparisons
 
 On Linux x86-64, install Python 3, Rust, Cargo, Node.js, tmux, Xvfb, xauth, xdotool and Bash. Run `npm ci` first.
@@ -107,10 +118,10 @@ The old build starts a job. The new build must recover the same tmux server and 
 
 With Weston and xdotool installed, run `xvfb-run -a bash ci/wayland.sh` after building.
 It starts Weston inside Xvfb, removes `DISPLAY` from the app environment and checks
-first launch, clipboard transfers, screenshots and links using native Wayland.
+first launch, clipboard transfers, screenshots and links using native Wayland. Run `xvfb-run -a bash ci/wayland.sh settings` to check a 720 × 480 fullscreen output including client-side window decorations.
 
 After building, run `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`
-to check the About page, keyboard focus, compact layout and reduced motion. Append `--e2e-out=/tmp/term-manager-brand` to save screenshots.
+to check theme and type previews, settings search, IME composition, save recovery, About, compact layouts and reduced motion. An expected `EISDIR` in the log comes from blocking one temporary write in the isolated profile. Append `--e2e-out=/tmp/felmux-brand` for screenshots. Add `--e2e-settings-cycles` to open and close Settings 50 times and check focus, terminal input and retained documents, DOM nodes and event listeners after garbage collection.
 
 Run `npm run build` first. For the bilingual UI, run
 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-language --e2e-quit`.
@@ -208,7 +219,8 @@ npx electron out/main/index.js --e2e-keep=prune --e2e-user-data="$U" --no-sandbo
 # Group sidebar regression: all three toggle paths (tab-bar button / sidebar close /
 # Ctrl+Shift+B through the real input pipeline), tree structure vs the tab array,
 # menu-driven grouping + rename, synthetic-drag into/out-of-group and same-parent
-# reorder, collapse, click-to-activate focus ownership, live terminal re-fit on toggle
+# reorder, collapsed group search and cancellation, Home and End in scrolling menus,
+# click-to-activate focus ownership, live terminal re-fit on toggle
 npx electron out/main/index.js --e2e-sidebar --e2e-quit --no-sandbox
 ```
 
@@ -216,7 +228,9 @@ npx electron out/main/index.js --e2e-sidebar --e2e-quit --no-sandbox
 # Command palette regression: Ctrl+Shift+P through the real input pipeline (including
 # xterm penetration while a terminal has focus), fuzzy filtering, arrow/Enter/mouse
 # execution, two-step rename, context-sensitive commands (close grayed on pinned tabs,
-# broadcast gated by settings, current theme grayed), Esc close and focus return
+# broadcast gated by settings, current theme grayed), Esc close and focus return.
+# Check a single highlight after switching from mouse to keyboard, IME composition,
+# direct settings navigation via ? and ？, and unchanged persisted values.
 npx electron out/main/index.js --e2e-palette --e2e-quit --no-sandbox
 ```
 

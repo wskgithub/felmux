@@ -7,6 +7,7 @@ export interface MenuItem {
   shortcut?: string
   icon?: ReactNode
   disabled?: boolean
+  danger?: boolean
   // 无 children 的普通项：动作执行后关闭菜单
   action?: () => void
   // 有 children 即父项：点击/Enter = 展开（再点收起），不关闭菜单、无 action
@@ -243,6 +244,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y, flipX: false, flipY: false })
   // 键盘高亮项：默认落在首个可用项上
+  const keyboard = useRef(false)
   const [active, setActive] = useState(() => Math.max(0, items.findIndex(selectable)))
   // 子菜单状态：openSub = 展开中的父项 key；subAnchor = 打开瞬间的父项矩形
   //（定位锚）；subActive = 子菜单键盘高亮。hover 父项即开、移到其他顶层项即收，
@@ -262,7 +264,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const r = el.getBoundingClientRect()
+    const r = { width: el.offsetWidth, height: el.offsetHeight }
     const m = 8
     let nx = x
     let ny = y
@@ -285,7 +287,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
   useLayoutEffect(() => {
     const el = subRef.current
     if (!el || !subAnchor) return
-    const r = el.getBoundingClientRect()
+    const r = { width: el.offsetWidth, height: el.offsetHeight }
     const m = 8
     let nx = subAnchor.right + 2
     if (nx + r.width + m > window.innerWidth) nx = Math.max(m, subAnchor.left - r.width - 2)
@@ -303,14 +305,41 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
     setSubActive(Math.max(0, children.findIndex(selectable)))
   }
 
+  useLayoutEffect(() => {
+    if (!keyboard.current) return
+    const menu = openSub ? subRef.current : ref.current
+    menu?.querySelector('.ctx-item.active')?.scrollIntoView({ block: 'nearest' })
+  }, [active, subActive, openSub])
+
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
       const t = e.target as Node
       // 主菜单与子菜单都在「菜单内」，点外部（两者之外）才关闭
       if (!ref.current?.contains(t) && !subRef.current?.contains(t)) onClose()
     }
-    const onWheel = () => onClose()
+    const onWheel = (e: WheelEvent) => {
+      const menu = e.target instanceof Element ? e.target.closest('.ctx-menu') : null
+      if (menu && menu.scrollHeight > menu.clientHeight) {
+        if (menu === ref.current) setOpenSub(null)
+        return
+      }
+      onClose()
+    }
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
+      keyboard.current = true
+      if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault()
+        e.stopPropagation()
+        const list = openSub ? subItems : items
+        const first = e.key === 'Home'
+        const index = (first ? list : [...list].reverse()).findIndex(selectable)
+        if (index >= 0) {
+          const select = openSub ? setSubActive : setActive
+          select(first ? index : list.length - 1 - index)
+        }
+        return
+      }
       if (e.key === 'Escape') {
         e.stopPropagation()
         // 已开子菜单时首个 Escape 只收子菜单（菜单本体保留，再 Esc 才关）
@@ -413,12 +442,13 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
       <div
         ref={ref}
         className="ctx-menu"
+        role="menu"
         style={{ left: pos.x, top: pos.y, transformOrigin: origin }}
         onContextMenu={(e) => e.preventDefault()}
       >
         {items.map((item, i) =>
           'sep' in item ? (
-            <div key={item.key} className="ctx-sep" />
+            <div key={item.key} role="separator" className="ctx-sep" />
           ) : (
             <div
               key={item.key}
@@ -427,14 +457,20 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
                 else itemRefs.current.delete(item.key)
               }}
               data-key={item.key}
+              role="menuitem"
+              data-danger={item.danger || undefined}
+              aria-disabled={!!item.disabled}
               className={
                 'ctx-item' +
                 (i === active || openSub === item.key ? ' active' : '') +
                 (item.disabled ? ' disabled' : '')
               }
+              aria-haspopup={item.children?.length ? 'menu' : undefined}
+              aria-expanded={item.children?.length ? openSub === item.key : undefined}
               onMouseEnter={(e) => {
+                keyboard.current = false
                 setActive(i)
-                if (item.children?.length) openSubmenu(item, e.currentTarget)
+                if (!item.disabled && item.children?.length) openSubmenu(item, e.currentTarget)
                 else setOpenSub(null)
               }}
               onClick={(e) => {
@@ -466,20 +502,24 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
           <div
             ref={subRef}
             className="ctx-menu ctx-submenu"
+            role="menu"
             style={{ left: subPos.x, top: subPos.y }}
             onContextMenu={(e) => e.preventDefault()}
           >
             {subItems.map((item, i) =>
               'sep' in item ? (
-                <div key={item.key} className="ctx-sep" />
+                <div key={item.key} role="separator" className="ctx-sep" />
               ) : (
                 <div
                   key={item.key}
                   data-key={item.key}
+                  role="menuitem"
+                  data-danger={item.danger || undefined}
+                  aria-disabled={!!item.disabled}
                   className={
                     'ctx-item' + (i === subActive ? ' active' : '') + (item.disabled ? ' disabled' : '')
                   }
-                  onMouseEnter={() => setSubActive(i)}
+                  onMouseEnter={() => { keyboard.current = false; setSubActive(i) }}
                   onClick={() => {
                     if (item.disabled) return
                     item.action?.()

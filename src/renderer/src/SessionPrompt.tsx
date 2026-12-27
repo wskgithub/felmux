@@ -39,7 +39,7 @@ export function SessionPrompt(props: Props): JSX.Element {
   useEffect(() => {
     rootRef.current?.focus()
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.repeat) return
       e.preventDefault()
       e.stopPropagation()
       onCancelRef.current()
@@ -57,6 +57,7 @@ export function SessionPrompt(props: Props): JSX.Element {
       role="dialog"
       aria-modal="true"
       tabIndex={-1}
+      aria-labelledby="session-heading"
       data-dialog={dialog}
       onMouseDown={(e) => {
         // 点遮罩 = 取消。点到卡片上不关，避免拖选文字时松手误关
@@ -66,7 +67,7 @@ export function SessionPrompt(props: Props): JSX.Element {
       <div className="perm-card session-card">
         {props.kind === 'tab' && (
           <>
-            <div className="perm-title">{props.pane ? tr('关闭当前分屏') : tr('关闭终端')}</div>
+            <div className="perm-title" id="session-heading">{props.pane ? tr('关闭当前分屏') : tr('关闭终端')}</div>
             <p className="perm-text">
               {tr('「{0}」里有程序正在运行。可以移到后台继续跑，也可以直接结束。', props.title)}</p>
             <div className="perm-actions">
@@ -82,7 +83,7 @@ export function SessionPrompt(props: Props): JSX.Element {
         )}
         {props.kind === 'quit' && (
           <>
-            <div className="perm-title">{tr('有终端正在运行')}</div>
+            <div className="perm-title" id="session-heading">{tr('有终端正在运行')}</div>
             <p className="perm-text">{tr('有终端里的程序还在执行。全部关闭会结束当前窗口里的终端；移到后台则让正在运行的继续在后台跑，下次启动再问要不要恢复。已经在后台的终端两种选择都不会动。')}</p>
             <div className="perm-actions session-actions">
               <button className="perm-btn" data-choice="cancel" onClick={props.onCancel}>{tr('取消')}</button>
@@ -94,7 +95,7 @@ export function SessionPrompt(props: Props): JSX.Element {
         )}
         {props.kind === 'boot' && (
           <>
-            <div className="perm-title">{tr('恢复后台终端')}</div>
+            <div className="perm-title" id="session-heading">{tr('恢复后台终端')}</div>
             <p className="perm-text">{tr('上次退出时，正在运行的终端被移到了后台。要恢复到前台标签页吗？选「暂不恢复」后，它们继续留在后台，可从新建终端菜单里的「后台终端」拉回来。')}</p>
             <div className="perm-actions">
               <button className="perm-btn" data-choice="no" onClick={props.onNo}>{tr('暂不恢复')}</button>

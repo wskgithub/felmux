@@ -18,9 +18,7 @@
   --thumb: rgba(205, 214, 244, 0.16);
   --thumb-hover: rgba(205, 214, 244, 0.32);
   --thumb-active: rgba(205, 214, 244, 0.45);
-  --shadow-lg:
-    0 16px 40px rgba(0, 0, 0, 0.5),
-    0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
 
@@ -29,6 +27,11 @@
    ring=键盘焦点环（随 accent 派生，深浅各自解析）；chevron=下拉自绘箭头，
    颜色取各主题正文的中性灰阶，两个主题各给一档 ── */
 :root {
+  --key: #81ead4;
+  --ember: #ffca83;
+  --danger: #ffacb5;
+  --muted: color-mix(in srgb, var(--text) 93%, var(--bg));
+  --wash: color-mix(in srgb, var(--key) 12%, var(--bg-deep));
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
@@ -37,6 +40,9 @@
 }
 
 :root[data-theme='light'] {
+  --key: #006957;
+  --ember: #874502;
+  --danger: #94203a;
   --bg: #eff1f5;
   --bg-deep: #e6e9ef;
   --bg-inset: #dce0e8;
@@ -54,9 +60,7 @@
   --thumb: rgba(76, 79, 105, 0.22);
   --thumb-hover: rgba(76, 79, 105, 0.4);
   --thumb-active: rgba(76, 79, 105, 0.55);
-  --shadow-lg:
-    0 16px 40px rgba(76, 79, 105, 0.28),
-    0 4px 12px rgba(76, 79, 105, 0.16);
+  --shadow-lg: 0 16px 40px rgba(76, 79, 105, 0.28), 0 4px 12px rgba(76, 79, 105, 0.16);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%235b5f77' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: light;
 }
@@ -75,6 +79,11 @@ body,
   display: flex;
   height: 100%;
   background: var(--bg);
+  color: var(--text);
+}
+
+/* Portals for context menus and dialogs live outside .app. */
+body {
   color: var(--text);
   font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
   font-size: 13px;

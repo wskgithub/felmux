@@ -6,15 +6,15 @@
    改用 left/right:0 + margin-inline:auto 定宽自动居中，transform 让给动画 ── */
 .palette {
   position: fixed;
-  top: 64px;
+  top: min(8vh, 64px);
   left: 0;
   right: 0;
   margin-inline: auto;
-  width: min(560px, calc(100vw - 32px));
+  width: min(600px, calc(100vw - 32px));
   z-index: 110;
-  background: var(--menu-bg);
+  background: color-mix(in srgb, var(--bg-deep) 95%, transparent);
   backdrop-filter: blur(18px);
-  border: 1px solid var(--hairline);
+  border: 1px solid color-mix(in srgb, var(--key) 20%, var(--hairline));
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
@@ -25,26 +25,27 @@
 .palette-mode {
   padding: 8px 14px 0;
   font-size: 11px;
-  color: var(--accent);
+  color: var(--key);
 }
 
 .palette-input {
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   box-sizing: border-box;
-  padding: 11px 14px;
+  padding: 14px 0;
   background: transparent;
   border: none;
   outline: none;
-  border-bottom: 1px solid var(--hairline);
+  caret-color: var(--key);
   color: var(--text-bright);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .palette-input::placeholder {
   color: var(--text);
-  opacity: 0.55;
+  opacity: 0.8;
 }
 
 .palette-list {
@@ -74,7 +75,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: 34px;
   padding: 0 10px;
   border-radius: 6px;
   color: var(--text);
@@ -83,14 +84,11 @@
   white-space: nowrap;
 }
 
-.palette-item:hover {
-  background: var(--hover-wash);
-}
-
+/* Pointer movement and keyboard navigation share one active row. */
 .palette-item.active {
-  background: var(--surface);
+  background: var(--wash);
   color: var(--text-bright);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 2px 0 0 var(--key);
 }
 
 .palette-item.disabled {
@@ -111,15 +109,18 @@
 
 /* 模糊匹配命中字符 */
 .palette-item .hl {
-  color: var(--accent);
+  color: var(--key);
   font-weight: 600;
 }
 
 .palette-item .pal-hint {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 43%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   color: var(--text);
-  opacity: 0.55;
+  opacity: 0.8;
 }
 
 .palette-empty {
@@ -128,4 +129,73 @@
   font-size: 12px;
   color: var(--text);
   opacity: 0.6;
+}
+
+.palette-search,
+.palette-help,
+.palette-help button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.palette-search {
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+.palette-count,
+.palette-help {
+  color: var(--muted);
+  font-size: 12px;
+}
+.palette-prompt,
+.pal-mark {
+  display: flex;
+  flex: none;
+  width: 18px;
+  justify-content: center;
+  align-items: center;
+  color: var(--key);
+  font: bold 16px monospace;
+}
+.palette-prompt {
+  color: var(--ember);
+}
+.palette-item:not(.active) .pal-mark {
+  color: var(--muted);
+}
+.palette-item.danger .pal-mark {
+  color: var(--warn);
+}
+.palette-help {
+  min-height: 39px;
+  border-top: 1px solid var(--hairline);
+  padding: 0 14px;
+  background: var(--bg-inset);
+}
+.palette-help kbd,
+.ctx-kbd,
+.pal-hint {
+  font: 11px system-ui;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline);
+  background: var(--bg-deep);
+}
+.palette-help button {
+  margin-left: auto;
+  cursor: pointer;
+  color: var(--key);
+  font: inherit;
+  border: none;
+  background: none;
+}
+.palette-help button:hover {
+  text-decoration: underline;
+}
+@media (max-width: 440px) {
+  .palette-help {
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
 }

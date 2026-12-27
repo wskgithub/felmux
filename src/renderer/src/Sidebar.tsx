@@ -1,10 +1,11 @@
 import { tr } from '../../shared/i18n'
 import { useShortcutHints } from './useShortcuts'
 import { TaskStatus } from './TaskStatus'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { BroadcastIcon, ChevronIcon, ContextMenu, GearIcon, PinIcon, SidebarIcon } from './ContextMenu'
 import { NewTabMenu } from './NewTabMenu'
 import { buildGroupMenuItems, buildTabMenuItems } from './menus'
+import { TabSearch, tabLabels } from './TabTools'
 import { buildSegs } from './segs'
 import { type Profile, type TabGroup, type TermInfo } from './api'
 
@@ -15,6 +16,8 @@ export type SideDropTarget =
   | { kind: 'group'; groupId: string }
 
 interface Props {
+  sleeping: Set<string>
+  directories: Record<string, string>
   tabs: TermInfo[]
   activeId: string
   profiles: Profile[]
@@ -129,10 +132,17 @@ export function Sidebar(props: Props) {
   }
 
   const segs = buildSegs(tabs, groups)
+  const labels = tabLabels(tabs, props.directories)
 
-  const renderTab = (t: TermInfo, inGroup: boolean) => (
+  const tree = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    tree.current?.querySelector('.side-tab.active')?.scrollIntoView({ block: 'nearest' })
+  }, [activeId, tabs.length, groups])
+
+  const renderTab = (t: TermInfo, i: number, inGroup: boolean) => (
     <div
       key={t.id}
+      aria-current={t.id === activeId ? 'true' : undefined}
       className={
         'side-tab' +
         (inGroup ? ' in-group' : '') +
@@ -161,7 +171,7 @@ export function Sidebar(props: Props) {
         e.preventDefault()
         setTabMenu({ x: e.clientX, y: e.clientY, tabId: t.id })
       }}
-      title={tr('{0}（双击重命名）', t.title)}
+      title={tr('{0}（双击重命名）', labels[i])}
     >
       {t.pinned ? (
         <span className="pin-mark">{PinIcon}</span>
@@ -175,6 +185,7 @@ export function Sidebar(props: Props) {
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => commitRename(t.id)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             // Enter 直接提交，不经 blur→onBlur 链：提交语义不应依赖 input
             // 持有焦点——焦点被外部夺走时 blur() 不派发事件，编辑态会残留
             if (e.key === 'Enter') commitRename(t.id)
@@ -186,14 +197,16 @@ export function Sidebar(props: Props) {
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <span className="title">{t.title}</span>
+        <span className="title">{labels[i]}</span>
       )}
+      {props.sleeping.has(t.id) && <span title={tr('已休眠，点击唤醒')}>☾</span>}
       {!exited.has(t.id) && <TaskStatus tab={t.id} />}
       {/* 固定标签不渲染关闭钮（防误关），关闭走右键菜单的显式动作。
           mousedown 阻止默认（按钮夺焦）：点击后焦点保持在终端 */}
       {!t.pinned && (
         <button
           className="close"
+          aria-label={tr('关闭标签页')}
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.stopPropagation()
@@ -237,6 +250,7 @@ export function Sidebar(props: Props) {
       {/* 头部：＋新建（含 profile 菜单）/ 设置 / 收起侧栏。
           按钮 mousedown 阻止默认（夺焦）：点击后焦点保持在终端 */}
       <div className="side-head">
+        <TabSearch count={tabs.length} />
         <NewTabMenu
           profiles={profiles}
           defaultProfileId={defaultProfileId}
@@ -262,10 +276,10 @@ export function Sidebar(props: Props) {
           <SidebarIcon />
         </button>
       </div>
-      <div className="side-tree">
+      <div className="side-tree" ref={tree}>
         {segs.map((seg) =>
           seg.kind === 'tab' ? (
-            renderTab(seg.tab, false)
+            renderTab(seg.tab, seg.index, false)
           ) : (
             <div
               key={seg.group.id}
@@ -302,6 +316,7 @@ export function Sidebar(props: Props) {
                     onChange={(e) => setGroupDraft(e.target.value)}
                     onBlur={() => commitGroupRename(seg.group.id)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return
                       // 与标签改名同理：Enter 直接提交，不依赖 input 持焦
                       if (e.key === 'Enter') commitGroupRename(seg.group.id)
                       if (e.key === 'Escape') {
@@ -334,7 +349,7 @@ export function Sidebar(props: Props) {
                   </button>
                 )}
               </div>
-              {!seg.group.collapsed && seg.tabs.map(({ tab }) => renderTab(tab, true))}
+              {!seg.group.collapsed && seg.tabs.map(({ tab, index }) => renderTab(tab, index, true))}
             </div>
           )
         )}

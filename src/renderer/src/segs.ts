@@ -8,9 +8,10 @@ export type Seg =
   | { kind: 'group'; group: TabGroup; tabs: { tab: TermInfo; index: number }[] }
 
 export function buildSegs(tabs: TermInfo[], groups: TabGroup[]): Seg[] {
+  const byId = new Map(groups.map((g) => [g.id, g]))
   const segs: Seg[] = []
   tabs.forEach((tab, index) => {
-    const g = tab.groupId ? groups.find((x) => x.id === tab.groupId) : undefined
+    const g = tab.groupId ? byId.get(tab.groupId) : undefined
     if (g) {
       const last = segs[segs.length - 1]
       if (last && last.kind === 'group' && last.group.id === g.id) last.tabs.push({ tab, index })

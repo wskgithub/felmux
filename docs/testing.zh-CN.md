@@ -2,6 +2,17 @@
 
 [首页](../README.zh-CN.md) · [English](testing.md)
 
+## Felmux 工作区验收
+
+执行 `npm run build` 后运行以下命令。脚本使用独立的用户目录和 tmux 套接字目录。
+
+```sh
+xvfb-run -a bash ci/regressions.sh
+xvfb-run -a bash ci/wayland.sh settings
+```
+
+品牌测试覆盖四套内置主题，检查正文、次要文字、选中、警告和错误色在三种背景下的对比度，最低为 4.5 比 1。自定义主题与终端 ANSI 色由用户控制。分屏、语言和会话用例验证真实键盘、拖动松手与取消、焦点和终端输入计数。可为 `--e2e-language` 和 `--e2e-brand` 增加 `--force-device-scale-factor` 参数，复测 150% 和 200% 缩放。
+
 ## 传输与性能对照
 
 在 Linux x86-64 上准备 Python 3、Rust、Cargo、Node.js、tmux、Xvfb、xauth、xdotool 和 Bash，先执行 `npm ci`。
@@ -96,11 +107,11 @@ CI 的打包任务在摘要中记录五次新进程启动的中位数，原始�
 
 ## E2E 测试
 
-安装 Weston 和 xdotool 后，在构建完成的目录执行 `xvfb-run -a bash ci/wayland.sh`。
+安装 Weston 和 xdotool 后，在构建完成的目录执行 `xvfb-run -a bash ci/wayland.sh`。追加 `settings` 参数可检查 720 × 480 全屏输出下的窗口装饰和设置页。
 脚本在 Xvfb 中启动 Weston，清除应用的 `DISPLAY`，通过原生 Wayland 验证首次显示、剪贴板、截图和链接点击。
 
 构建后可单独运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-brand --e2e-quit`，
-检查「关于」页、键盘焦点、窄窗口与减少动态效果设置。追加 `--e2e-out=/tmp/term-manager-brand` 可保存截图。
+检查配色和字号预览、设置搜索、输入法合成、保存失败回退与重试、关于页、窄窗口和减少动态效果。测试在独立配置目录阻止一次临时文件写入，日志里会看到预期的 `EISDIR`。追加 `--e2e-out=/tmp/felmux-brand` 可保存截图。追加 `--e2e-settings-cycles` 可重复打开并关闭设置 50 次，检查终端焦点、输入和垃圾回收后保留的文档、节点及监听器。
 
 先运行 `npm run build`。要单独检查双语界面，运行
 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-language --e2e-quit`。
@@ -207,14 +218,15 @@ npx electron out/main/index.js --e2e-keep=prune --e2e-user-data="$U" --no-sandbo
 ```bash
 # 分组侧栏回归：三条开关通路（标签栏按钮/侧栏✕/真实输入管线的 Ctrl+Shift+B）、
 # 树结构与标签数组一致性、菜单建组+改名、合成拖拽入组/出组/同父重排、折叠、
-# 点选激活焦点归属、侧栏开合的终端实时重排
+# 查找折叠组后取消、长菜单 Home 和 End、点选激活焦点归属、侧栏开合的终端实时重排
 npx electron out/main/index.js --e2e-sidebar --e2e-quit --no-sandbox
 ```
 
 ```bash
 # 命令面板回归：真实输入管线的 Ctrl+Shift+P（含终端聚焦态穿透 xterm）、模糊过滤、
 # ↑↓/Enter/鼠标执行、二段改名、上下文命令随状态出现（固定置灰关闭、广播随设置
-# 门控、主题当前项置灰）、Esc 关闭与焦点归还终端
+# 门控、主题当前项置灰）、Esc 关闭与焦点归还终端。
+# 检查鼠标切换到键盘后只保留一个高亮、输入法合成、? 与 ？ 直达设置、定位前后磁盘配置一致
 npx electron out/main/index.js --e2e-palette --e2e-quit --no-sandbox
 ```
 

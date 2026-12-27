@@ -294,15 +294,11 @@ export function setupE2E(ctx: E2ECtx): void {
     return true
   }
 
-  // 主题切换（配合 __e2eSettings(true) 使用）：改真实设置页下拉并派发 change，
-  // 走 onChange → applySettings → settings:set → nativeTheme 全链路。
-  // 注意取的是面板里第一个 .settings-select（即「主题」行），配色两行的
-  // select 必须排在它之后（SettingsPage 有对应契约注释）
   w.__e2eTheme = (theme: string) => {
-    const sel = document.querySelector<HTMLSelectElement>('.settings-panel .settings-select')
-    if (!sel) return false
-    sel.value = theme
-    sel.dispatchEvent(new Event('change', { bubbles: true }))
+    const btn = [...document.querySelectorAll<HTMLButtonElement>('[data-setting="theme"] button')]
+      .find(el => el.dataset.mode === theme)
+    if (!btn) return false
+    btn.click()
     return true
   }
 
@@ -1051,8 +1047,10 @@ export function setupE2E(ctx: E2ECtx): void {
           const cmdInput = row?.querySelector<HTMLInputElement>('.agent-cmd-input')
           if (!row || !nameInput || !cmdInput) return resolve({ ok: false, id })
           const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+          nameInput.focus()
           setter?.call(nameInput, 'E2E新增')
           nameInput.dispatchEvent(new Event('input', { bubbles: true }))
+          cmdInput.focus()
           setter?.call(cmdInput, 'fake-claude')
           cmdInput.dispatchEvent(new Event('input', { bubbles: true }))
           // Enter 与填值隔一个宏任务（理由同 __e2eTabMenu）：保证提交闭包读到新草稿

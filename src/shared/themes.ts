@@ -87,7 +87,39 @@ export const BUILTIN_LATTE: ThemeDef = {
   }
 }
 
-export const BUILTIN_THEMES: ThemeDef[] = [BUILTIN_MOCHA, BUILTIN_LATTE]
+// Keep both defaults. Three segments cannot shadow a user's <file>.json or a
+// plugin's <plugin>/<theme> id, including on upgrade from an earlier version.
+const nightfall: ThemeDef = {
+  id: 'builtin/felmux/nightfall', name: 'Felmux Nightfall', type: 'dark', builtin: true,
+  ui: {
+    bg: '#131720', 'bg-deep': '#10141d', 'bg-inset': '#0c1018', surface: '#202937',
+    'surface-hover': '#354155', text: '#d4dcea', 'text-bright': '#edf1f9',
+    accent: '#80e5cc', warn: '#ffca83', hairline: '#2b3648', 'hover-wash': '#1b3436',
+    'menu-bg': '#111923'
+  },
+  terminal: {
+    ...BUILTIN_MOCHA.terminal, background: '#10172e', foreground: '#e2e9fb',
+    cursor: '#ffca83', cursorAccent: '#10172e', selectionBackground: '#344a64',
+    green: '#80e5cc', blue: '#aab9ff', yellow: '#ffca83', cyan: '#88d7fb'
+  }
+}
+
+const daybreak: ThemeDef = {
+  id: 'builtin/felmux/daybreak', name: 'Felmux Daybreak', type: 'light', builtin: true,
+  ui: {
+    bg: '#fcfcfe', 'bg-deep': '#f2f5f9', 'bg-inset': '#ffffff', surface: '#e7edf5',
+    'surface-hover': '#bdcada', text: '#34445a', 'text-bright': '#18263c',
+    accent: '#007960', warn: '#995006', hairline: '#d6dfea', 'hover-wash': '#d6f1e9',
+    'menu-bg': '#ffffff'
+  },
+  terminal: {
+    ...BUILTIN_LATTE.terminal, background: '#f5f8fd', foreground: '#25354e',
+    cursor: '#995006', cursorAccent: '#ffffff', selectionBackground: '#c1e5de',
+    green: '#007960', blue: '#4658ab', yellow: '#96530b', cyan: '#116a83'
+  }
+}
+
+export const BUILTIN_THEMES: ThemeDef[] = [BUILTIN_MOCHA, BUILTIN_LATTE, nightfall, daybreak]
 
 // ── 主题数据校验（主进程 themes 目录/插件主题包、渲染层动态注册主题共用单源）──
 // 只接受 #hex（3/4/6/8 位）与 rgba()（分量 0-255、α 0-1）。index.css 的变量

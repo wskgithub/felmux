@@ -1,5 +1,20 @@
 # Roadmap / 路线图
 
+## 1.4.0 · Felmux user experience / Felmux 用户体验专项
+
+**1.4.0 · Release validation / 发布验证** · [Design brief and acceptance criteria / 设计与验收](docs/ux-1.4.md) · [Offline settings prototype / 离线设置原型](docs/prototypes/settings-1.4.html)
+
+Start with Settings. Carry the cat prompt, mint accent and amber cursor into navigation and previews. Keep shell output legible, existing themes intact and the 1.3 performance baseline measurable.
+
+从设置页开始，把猫形提示符、薄荷绿和琥珀色光标融入导航与预览。保持终端正文清晰，保留用户配色，持续对照 1.3 的性能基线。
+
+| Stage / 阶段 | Outcome / 用户能完成的事 |
+| --- | --- |
+| Alpha 1 | Preview themes and typography with a consistent set of controls / 在统一的控件中调整并预览配色与字体 |
+| Alpha 2 | Jump to settings, find grouped tabs and filter plugins by state / 快速定位设置、查找分组标签、按启用状态筛选插件 |
+| Beta | Refine split panes, long paths, background tasks and plugin permissions / 完善分屏、长路径、后台任务与插件授权交互 |
+| RC | Verify accessibility, localization, upgrade paths and performance / 验证无障碍、中英文、旧配置升级和性能 |
+
 ## 1.3.0-rc.5 · Terminal performance / 终端性能
 
 | Candidate | Scope / 范围 |

@@ -3,9 +3,9 @@
 set -euo pipefail
 dir=$(realpath "${1:-dist}")
 version=$(node -p 'require("./package.json").version')
-deb="term-manager_${version}_amd64.deb"
-rpm="term-manager-$version.x86_64.rpm"
-image="term-manager-$version.AppImage"
+deb="felmux_${version}_amd64.deb"
+rpm="felmux-$version.x86_64.rpm"
+image="Felmux-$version.AppImage"
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 mkdir -p "$root"/{deb,rpm,image}
@@ -21,14 +21,21 @@ for format in deb rpm image; do
   if [[ "$format" == image ]]; then
     app="$root/image/squashfs-root"
     prefix="$app"
+    desktop="$app/term-manager.desktop"
     cmp build/icon.png "$app/term-manager.png"
   else
     prefix="$root/$format"
     app="$prefix/opt/term-manager"
+    desktop="$prefix/usr/share/applications/term-manager.desktop"
+    test -x "$prefix/usr/bin/felmux"
+    cmp build/felmux "$prefix/usr/bin/felmux"
     ext="$root/$format/usr/share/nautilus-python/extensions"
     cmp "$ext/term_manager_nautilus.py" build/nautilus-python/term_manager_nautilus.py
     cmp "$ext/term-manager-agents.json" src/shared/agents.json
   fi
+  grep -qx 'Name=Felmux' "$desktop"
+  grep -qx 'StartupWMClass=term-manager' "$desktop"
+  test -x "$app/term-manager"
   for size in 16 24 32 48 64 128 256 512; do
     dims="${size}x${size}"
     cmp "build/icons/$dims.png" "$prefix/usr/share/icons/hicolor/$dims/apps/term-manager.png"

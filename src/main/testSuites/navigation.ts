@@ -186,6 +186,52 @@ export async function runSidebarSequence(win: BrowserWindow, ctx: SuiteContext):
       collapsedGroup.members.length === 0,
     JSON.stringify(s9.rows)
   )
+  await js("document.querySelector('.side-head .tab-search')?.click()")
+  const picker = "document.querySelector('[data-dialog=tabs] input')"
+  check('search-button', await waitUntil(() => js<boolean>(picker + ' === document.activeElement'), 3000))
+  await js(`{const el=${picker}; if(el) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(collapsedGroup?.name)})
+    el.dispatchEvent(new Event('input', {bubbles:true}))
+  }}`)
+  await delay(200)
+  check(
+    'find-collapsed-group',
+    (await js<number>("document.querySelectorAll('#tab-results small').length")) === collapsedGroup?.count
+  )
+  await snap('04-sidebar-search')
+  await pressKey(win, 'Escape')
+  await delay(150)
+  check('escape-clears-first', await js<boolean>(picker + "?.value === ''"))
+  await pressKey(win, 'Escape')
+  await delay(150)
+  check(
+    'search-keeps-collapse',
+    await js<boolean>(
+      "!!document.querySelector('.side-group.collapsed') && !document.querySelector('[data-dialog=tabs]')"
+    )
+  )
+
+  // Force a long menu in a short viewport. Check the actual visible item, not just the active index.
+  await js(`{const el=document.querySelector('.side-group-head')
+    el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:innerWidth-2,clientY:innerHeight-2}))
+  }`)
+  await delay(200)
+  await js("document.querySelector('.ctx-menu').style.maxHeight='156px'")
+  await pressKey(win, 'End')
+  await delay(130)
+  check(
+    'menu-end-visible',
+    await js<boolean>(`(()=>{
+    const menu=document.querySelector('.ctx-menu')
+    const active=menu?.querySelector('.ctx-item.active')
+    return active?.dataset.key==='dissolve' && menu.scrollTop>0 && active.getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom
+  })()`)
+  )
+  await pressKey(win, 'Home')
+  await delay(130)
+  check('menu-home', await js<boolean>("!!document.querySelector('.ctx-item.active[data-key=rename]')"))
+  await pressKey(win, 'Escape')
+  await delay(100)
   check('expand-toggle', (await group('toggle')) === true)
 
   // 8) 点树节点激活：焦点必须落进对应终端（侧栏行不可聚焦，点击后由 App
@@ -587,12 +633,12 @@ export async function runPaletteSequence(win: BrowserWindow, ctx: SuiteContext):
   // 13) 设置命令：Enter 打开设置页；关闭（Esc 与 × 两条路）都必须归还焦点到
   //     活跃终端——焦点曾落在设置控件上时随卸载掉到 body，终端键盘输入会静默
   //     失效（合成 el.click() 不移焦点测不出，须先真实 .focus() 进设置页）
-  const sSet = await (await open(), input('设置'))
+  const sSet = await (await open(), input('打开设置'))
   check('settings-entry', sSet.items[0]?.key === 'settings')
   await key('Enter')
   await delay(300)
   check('settings-exec', (await js<boolean>('!!document.querySelector(".settings")')) === true)
-  await js('document.querySelector(\'[data-setting="gpuRendering"]\')?.focus()')
+  await js('document.querySelector(\'[data-setting="fontSize"]\').focus()')
   await delay(150)
   await pressKey(win, 'Escape')
   await delay(300)
@@ -604,10 +650,11 @@ export async function runPaletteSequence(win: BrowserWindow, ctx: SuiteContext):
       escState.focused >= 0,
     JSON.stringify(escState)
   )
-  // × 路径：重新打开设置、真实聚焦进控件后点关闭按钮
-  await js('window.__e2eSettings && window.__e2eSettings(true)')
+  const findSetting = await (await open(), input('设置搜索'))
+  check('find-setting-entry', findSetting.items[0]?.key === 'find-setting')
+  await key('Enter')
   await delay(400)
-  await js('document.querySelector(\'[data-setting="gpuRendering"]\')?.focus()')
+  check('find-setting-focus', await js<boolean>("document.activeElement.matches('.settings-find input')"))
   await delay(150)
   await js('document.querySelector(".settings-close")?.click()')
   await delay(300)
@@ -619,6 +666,76 @@ export async function runPaletteSequence(win: BrowserWindow, ctx: SuiteContext):
       xState.ae.includes('xterm-helper-textarea'),
     JSON.stringify(xState)
   )
+
+  const beforeJump = await js<string>('window.api.getSettings().then(JSON.stringify)')
+  await open()
+  // A stationary pointer must not highlight a second row after keyboard navigation.
+  const point = await js<{ x: number; y: number }>(`(() => {
+    const rect = document.querySelectorAll('.palette-item')[2].getBoundingClientRect()
+    return {x: Math.round(rect.left+25), y: Math.round(rect.top+10)}
+  })()`)
+  win.webContents.sendInputEvent({ type: 'mouseMove', ...point })
+  await delay(120)
+  check('pointer-selects', (await state()).selected === 2)
+  await key('ArrowUp')
+  check(
+    'one-selection',
+    await js<boolean>(`(()=>{
+    const list = [...document.querySelectorAll('.palette-item')]
+    return list[1].getAttribute('aria-selected') === 'true' && list.filter(
+      el=>getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'
+    ).length === 1
+  })()`)
+  )
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 })
+  const browse = await input('?')
+  check('browse-settings', browse.count > 30 && browse.items.every((i) => i.key.startsWith('setting:')))
+  await key('ArrowUp')
+  check(
+    'palette-scroll',
+    await js<boolean>(`(()=>{
+    const field=document.querySelector('.palette-input')
+    const row=document.getElementById(field.getAttribute('aria-activedescendant'))
+    return row?.classList.contains('active') && row.parentElement.scrollTop > 0 &&
+      row.getBoundingClientRect().bottom <= row.parentElement.getBoundingClientRect().bottom
+  })()`)
+  )
+  const idle = await input('？休眠')
+  check('localized-direct-hit', idle.items[0]?.key === 'setting:idleMinutes')
+  await js(`for (const key of ['Enter','Escape']) document.querySelector('.palette-input')?.dispatchEvent(
+    new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,isComposing:true}))`)
+  await delay(100)
+  check('palette-ime', (await state()).open && !(await js<boolean>("!!document.querySelector('.settings')")))
+  await pressKey(win, 'Enter')
+  check(
+    'direct-focus',
+    await waitUntil(
+      () => js<boolean>("!!document.activeElement.querySelector('[data-setting=idleMinutes]')"),
+      3000
+    )
+  )
+  await open()
+  await key('Escape')
+  check(
+    'palette-esc-keeps-settings',
+    await js<boolean>("!!document.activeElement.querySelector('[data-setting=idleMinutes]')")
+  )
+  await open()
+  await input('?font')
+  await snap('05-palette-settings')
+  await input('?fontSize')
+  await key('Enter')
+  check(
+    'jump-while-open',
+    await waitUntil(
+      () => js<boolean>("!!document.activeElement.querySelector('[data-setting=fontSize]')"),
+      2500
+    )
+  )
+  await pressKey(win, 'Escape')
+  await delay(200)
+  check('jump-no-change', beforeJump === (await js<string>('window.api.getSettings().then(JSON.stringify)')))
+  check('jump-return-focus', await js<boolean>("document.activeElement.matches('.xterm-helper-textarea')"))
 
   // 14) 空结果态：乱串过滤无命中显示空态，Enter 不误执行也不崩，Esc 正常关闭
   const sEmpty = await (await open(), input('zzqx不存在的命令'))

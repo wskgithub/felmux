@@ -61,8 +61,9 @@
   color: var(--bg);
 }
 
+.perm-btn.danger { color: var(--danger) }
 .perm-btn.danger:hover {
-  color: var(--warn);
+  color: var(--danger);
   border-color: color-mix(in srgb, var(--warn) 50%, transparent);
 }
 
@@ -96,7 +97,7 @@
   list-style: none;
   margin: 0 0 14px;
   padding: 0;
-  max-height: 320px;
+  max-height: min(48vh, 360px);
   overflow: auto;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
@@ -128,7 +129,7 @@
 .bg-cwd {
   margin-top: 2px;
   font-size: 12px;
-  color: var(--text-muted, var(--text));
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -266,4 +267,64 @@
   color: var(--text);
   opacity: 0.7;
   word-break: break-all;
+}
+
+.bg-filter {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 12px;
+  background: var(--bg-inset);
+  color: var(--text);
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+.bg-filter::placeholder, .bg-head small { color: var(--muted) }
+.bg-head small { font-size: 12px; margin-left: 6px; font-variant-numeric: tabular-nums }
+.bg-command { color: var(--text); font-family: monospace }
+.bg-cwd { text-align: left }
+.bg-card { width: min(660px, calc(100vw - 40px)) }
+.bg-row { flex-wrap: wrap }
+.bg-meta { flex-basis: min(200px, 100%) }
+.bg-actions { margin-left: auto }
+.bg-actions .perm-btn { min-width: 74px }
+.bg-row:focus-within { background: var(--wash) }
+.bg-row[data-confirm] { background: var(--bg); box-shadow: inset 3px 0 var(--danger) }
+.bg-card [role=alert] { color: var(--danger) }
+
+#app-dialogs:has(.perm-overlay[data-dialog], .utility-overlay) #permission-request { display: none }
+#permission-request .perm-title kbd {
+  float: right;
+  color: var(--muted);
+  font-size: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+#permission-request .perm-hosts {
+  list-style: none;
+  margin: 8px 0;
+  max-height: none;
+  padding: 4px 10px;
+  background: var(--bg);
+}
+.perm-hosts label, .permission-duration {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  cursor: pointer;
+  accent-color: var(--key);
+}
+.perm-hosts li + li { border-top: 1px solid var(--hairline) }
+.perm-hosts [data-risk], .perm-hosts [data-risk] code, .plugin-preview [data-key=unsigned],
+.plugin-preview .plugin-warning { color: var(--ember) }
+.permission-count { color: var(--key); margin: 10px 0 0; font-variant-numeric: tabular-nums }
+.permission-duration { margin-bottom: 10px }
+.preview-scopes { background: var(--bg); border-radius: 8px; padding: 10px 14px; overflow-wrap: anywhere }
+.preview-scopes ul { margin: 4px 0 0; padding-inline-start: 16px }
+.plugin-preview .plugin-meta { user-select: text; overflow-wrap: anywhere }
+@media (prefers-reduced-motion: reduce) {
+  .perm-card, .pane-grip::after, .pane-swap { animation: none; transition: none }
 }

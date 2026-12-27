@@ -182,6 +182,48 @@ export async function runSplitsSequence(win: BrowserWindow, ctx: SuiteContext): 
   const grip = s4.grips.find((g) => g.dir === 'h')
   const beforeRows = s4.panes.map((p) => p.rows)
   if (grip) {
+    const rowCount = async () => (await split()).panes.find((p) => p.id === target.id)?.rows
+    const initialRows = await rowCount()
+    const inputBefore = ctx.inputCount()
+    await js("document.querySelector('[data-grip=h]').focus()")
+    await pressKey(win, 'ArrowDown')
+    check('keyboard-resize', await waitUntil(async () => (await rowCount()) === initialRows! - 1, 3000))
+    await pressKey(win, 'ArrowUp')
+    check('keyboard-restore', await waitUntil(async () => (await rowCount()) === initialRows, 3000))
+    await pressKey(win, 'Escape')
+    check(
+      'keyboard-focus',
+      await js<boolean>("document.activeElement.closest('.pane-box')?.classList.contains('active')")
+    )
+    await win.webContents.sendInputEvent({
+      type: 'mouseDown',
+      x: grip.x,
+      y: grip.y,
+      button: 'left',
+      clickCount: 1
+    })
+    await win.webContents.sendInputEvent({ type: 'mouseMove', x: grip.x, y: grip.y + 50, button: 'left' })
+    check(
+      'drag-preview',
+      await waitUntil(
+        () => js<boolean>("!!document.querySelector('.pane-dragline')?.textContent.includes('×')"),
+        2000
+      )
+    )
+    await pressKey(win, 'Escape')
+    await win.webContents.sendInputEvent({
+      type: 'mouseUp',
+      x: grip.x,
+      y: grip.y + 50,
+      button: 'left',
+      clickCount: 1
+    })
+    await delay(220)
+    check(
+      'cancel-keeps-size',
+      (await rowCount()) === initialRows && (await js<boolean>("!document.querySelector('.pane-dragline')"))
+    )
+    check('resize-no-input', ctx.inputCount() === inputBefore)
     await win.webContents.sendInputEvent({
       type: 'mouseDown',
       x: grip.x,

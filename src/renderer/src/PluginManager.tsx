@@ -30,6 +30,11 @@ const reasons: Record<PluginIssue['reason'], Message> = {
   duplicate: '已存在同名插件',
   limit: '已达数量上限'
 }
+// Keep the installed manifest and its permission digest intact across the rebrand.
+function displayAuthor(p: PluginInfo) {
+  return p.builtin && p.author === 'Term Manager' ? 'Felmux' : p.author
+}
+
 function claims(p: PluginSummary) {
   const r = p.permissions
   return [
@@ -169,20 +174,25 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
   const searchHint = permissions ? tr('按插件或权限搜索') : tr('按名称、作者或 ID 搜索')
   const choices = permissions
     ? ['all', 'granted', 'session', 'denied', 'pending']
-    : ['all', 'builtin', 'community']
+    : section === 'installed'
+      ? ['all', 'builtin', 'community', 'enabled', 'disabled']
+      : ['all', 'builtin', 'community']
   const labels = permissions
     ? [tr('全部'), tr('已授权'), tr('仅本次'), tr('已拒绝'), tr('未授权')]
-    : [tr('全部'), tr('官方内置'), tr('社区')]
+    : [tr('全部'), tr('官方内置'), tr('社区'), tr('已启用'), tr('已停用')]
   const matches = infos.filter(
     (p) =>
       (section !== 'runtime' ||
         (!!p.entry && !!runtime[p.id] && !['idle', 'disabled'].includes(runtime[p.id].state))) &&
       (permissions
         ? matchesPermissionFilter(p, filter)
-        : filter === 'all' || (filter === 'builtin') === !!p.builtin) &&
+        : filter === 'enabled' || filter === 'disabled'
+          ? (filter === 'disabled') === !!p.disabled
+          : filter === 'all' || (filter === 'builtin') === !!p.builtin) &&
       [
         p.id,
         p.author,
+        displayAuthor(p),
         p.name,
         p.locale?.name,
         p.description,
@@ -207,6 +217,57 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
         p.packageDigest !== pkg.digest &&
         compareVersions(p.version, pkg.version) < 0
     )
+  )
+  const catalogView = section === 'discover' || section === 'updates'
+  const listed = section === 'discover' ? entries : updates
+  const packages = catalogView
+    ? listed.filter((p) =>
+        [p.id, p.name, p.description, p.author, pluginLabel(p).name, pluginLabel(p).description]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.trim().toLowerCase())
+      )
+    : []
+  const count = catalogView ? packages.length : matches.length
+  const field = useRef<HTMLInputElement>(null)
+  const placeholder = catalogView ? tr('搜索名称、作者或描述') : searchHint
+  const search = (
+    <div className="plugin-query">
+      <input
+        ref={field}
+        type="search"
+        className="plugin-filter"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault()
+            setQuery('')
+          }
+        }}
+        placeholder={placeholder}
+        aria-label={placeholder}
+      />
+      <span role="status">{tr('{0} 个结果', count)}</span>
+    </div>
+  )
+  const empty = !count && (
+    <div className="plugin-empty">
+      {tr('未找到匹配的插件')}
+      {(filter !== 'all' || query) && (
+        <button
+          className="plugin-btn"
+          data-key="reset-filter"
+          onClick={() => {
+            setFilter('all')
+            setQuery('')
+            field.current?.focus()
+          }}
+        >
+          {tr('重置筛选')}
+        </button>
+      )}
+    </div>
   )
   return (
     <section className="plugin-center">
@@ -329,61 +390,47 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
               )}
             </>
           )}
-          <div className="plugin-toolbar">
-            <input
-              className="plugin-filter"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={tr('搜索名称、作者或描述')}
-              aria-label={tr('搜索名称、作者或描述')}
-            />
-          </div>
+          <div className="plugin-toolbar">{search}</div>
+          {listed.length > 0 && empty}
           <div className="sample-grid">
-            {(section === 'discover' ? entries : updates)
-              .filter((p) =>
-                [p.id, p.name, p.description, p.author, pluginLabel(p).name, pluginLabel(p).description]
-                  .join(' ')
-                  .toLowerCase()
-                  .includes(query.trim().toLowerCase())
+            {packages.map((p) => {
+              const view = pluginLabel(p),
+                installed = infos.find((info) => info.id === p.id)
+              return (
+                <article className="sample-tile" key={(p.online ? 'remote-' : 'sample-') + p.id}>
+                  <strong>{view.name}</strong>
+                  {p.online && <span className="plugin-badge">{tr('社区')}</span>}
+                  <div className="plugin-meta">
+                    {p.author} · {p.license} · v{p.version}
+                  </div>
+                  <p>{view.description}</p>
+                  <button
+                    data-key={(p.online ? 'remote-' : 'sample-') + p.id}
+                    className="plugin-btn primary"
+                    disabled={
+                      busy ||
+                      catalog.safe ||
+                      installed?.packageDigest === p.digest ||
+                      (!!installed && (!installed.packageDigest || installed.signer !== p.signer))
+                    }
+                    onClick={() =>
+                      p.online
+                        ? void run(async () => {
+                            setPreview(null)
+                            setPreview(await api.marketPreview(p.id, p.digest))
+                          })
+                        : void pick(p.id)
+                    }
+                  >
+                    {installed?.packageDigest === p.digest
+                      ? tr('已安装')
+                      : p.online
+                        ? tr('下载并预览')
+                        : tr('查看安装预览')}
+                  </button>
+                </article>
               )
-              .map((p) => {
-                const view = pluginLabel(p),
-                  installed = infos.find((info) => info.id === p.id)
-                return (
-                  <article className="sample-tile" key={(p.online ? 'remote-' : 'sample-') + p.id}>
-                    <strong>{view.name}</strong>
-                    {p.online && <span className="plugin-badge">{tr('社区')}</span>}
-                    <div className="plugin-meta">
-                      {p.author} · {p.license} · v{p.version}
-                    </div>
-                    <p>{view.description}</p>
-                    <button
-                      data-key={(p.online ? 'remote-' : 'sample-') + p.id}
-                      className="plugin-btn primary"
-                      disabled={
-                        busy ||
-                        catalog.safe ||
-                        installed?.packageDigest === p.digest ||
-                        (!!installed && (!installed.packageDigest || installed.signer !== p.signer))
-                      }
-                      onClick={() =>
-                        p.online
-                          ? void run(async () => {
-                              setPreview(null)
-                              setPreview(await api.marketPreview(p.id, p.digest))
-                            })
-                          : void pick(p.id)
-                      }
-                    >
-                      {installed?.packageDigest === p.digest
-                        ? tr('已安装')
-                        : p.online
-                          ? tr('下载并预览')
-                          : tr('查看安装预览')}
-                    </button>
-                  </article>
-                )
-              })}
+            })}
           </div>
           {section === 'updates' && !updates.length && <p>{tr('索引中没有可用更新。')}</p>}
           <div className="plugin-actions">
@@ -432,7 +479,10 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
             {[preview.id, preview.author, 'API ' + preview.apiVersion].filter(Boolean).join(' · ')} ·{' '}
             {preview.activation === 'panel' ? tr('按需加载') : tr('启动时加载')}
           </p>
-          <p>{claims(preview).join(' · ') || tr('无需额外权限')}</p>
+          {claims(preview).length ? <div className="preview-scopes">
+            <strong>{tr('请求的权限')}</strong>
+            <ul>{claims(preview).map((claim, i) => <li key={i}><bdi>{claim}</bdi></li>)}</ul>
+          </div> : <p>{tr('无需额外权限')}</p>}
           {preview.previous && (
             <div className="plugin-warning">
               <PermissionChanges pkg={preview} />
@@ -487,14 +537,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
             </p>
           )}
           <div className="plugin-toolbar">
-            <input
-              type="search"
-              className="plugin-filter"
-              placeholder={searchHint}
-              aria-label={searchHint}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+            {search}
             {choices.map((key, i) => (
               <button
                 key={key}
@@ -519,7 +562,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
               ))}
             </details>
           )}
-          {!matches.length && <div className="settings-note">{tr('未找到匹配的插件')}</div>}
+          {empty}
           {matches.map((p) => {
             const view = pluginLabel(p)
             const live = runtime[p.id]
@@ -569,7 +612,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
                 {!permissions && view.description && <p className="plugin-summary">{view.description}</p>}
                 <div className="plugin-meta">
                   {[
-                    p.author,
+                    displayAuthor(p),
                     p.id,
                     p.entry
                       ? 'API ' + p.apiVersion

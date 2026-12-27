@@ -37,6 +37,22 @@ export function activeDialog() {
   return document.getElementById('app-dialogs')?.querySelector('.perm-overlay[data-dialog], .utility-overlay')
 }
 
+// Only inspect controls when cycling between them. Terminal Tab still goes
+// through xterm until the user explicitly enters a permission request.
+function wrapTab(e: KeyboardEvent, root: Element) {
+  if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return
+  const controls = Array.from(root.querySelectorAll<HTMLElement>(
+    'button,input,select,textarea,a[href],[tabindex]'
+  )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length)
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (!first || !last) return
+  if (controls.includes(document.activeElement as HTMLElement) && document.activeElement !== (e.shiftKey ? first : last)) return
+  e.preventDefault()
+  e.stopPropagation()
+  ;(e.shiftKey ? last : first).focus()
+}
+
 export function useShortcuts(options: Handlers) {
   const ref = useRef(options)
   ref.current = options
@@ -56,6 +72,8 @@ export function useShortcuts(options: Handlers) {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
       const overlay = activeDialog()
       if (overlay) {
+        wrapTab(e, overlay)
+        if (e.defaultPrevented) return
         if (e.target instanceof Element && e.target.closest('.xterm')) {
           e.preventDefault()
           e.stopPropagation()
@@ -64,7 +82,20 @@ export function useShortcuts(options: Handlers) {
         return
       }
       if (document.getElementById('recording-shortcut')) return
+      const request = document.getElementById('permission-request')
+      if (request && request.contains(e.target as Node)) {
+        wrapTab(e, request)
+        return
+      }
+      if (request && e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault()
+        e.stopPropagation()
+        request.querySelector<HTMLElement>('[data-key=perm-deny]')?.focus()
+        return
+      }
       if (e.key === 'Escape' && ref.current.settingsOpen) {
+        if (document.querySelector('.palette, .ctx-menu, .settings[data-searching]')) return
+        if (e.target instanceof HTMLInputElement && e.target.closest('.plugin-query') && e.target.value) return
         ref.current.escape()
         return
       }

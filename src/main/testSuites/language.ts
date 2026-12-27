@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { SettingsStore } from '../settings'
 import { language } from '../../shared/i18n'
 import type { SuiteContext } from './context'
-import { argvFlag, delay, waitUntil } from './helpers'
+import { argvFlag, delay, waitUntil, pressKey } from './helpers'
 
 export async function runLanguage(win: BrowserWindow, ctx: SuiteContext) {
   const js = <T>(expr: string): Promise<T> => win.webContents.executeJavaScript(expr, true)
@@ -34,6 +34,16 @@ export async function runLanguage(win: BrowserWindow, ctx: SuiteContext) {
     document.querySelector('.perm-card')?.textContent.includes('Read files') && window.__e2eIds().length === 1`
   )
   await snap('permission-en')
+  const typed = ctx.inputCount()
+  await pressKey(win, 'F6')
+  await check('keyboard-review', "document.activeElement.matches('[data-key=perm-deny]')")
+  await pressKey(win, 'Tab')
+  await check('keyboard-next', "document.activeElement.matches('[data-key=perm-allow]')")
+  await pressKey(win, 'Tab')
+  await check('keyboard-wrap', "document.activeElement.matches('[data-scope]')")
+  await pressKey(win, 'Tab', ['shift'])
+  await check('keyboard-back', "document.activeElement.matches('[data-key=perm-allow]')")
+  await check('review-no-input', async () => ctx.inputCount() === typed)
   await click('[data-key=perm-allow]')
   await check('files-en', () =>
     files(
@@ -98,6 +108,12 @@ export async function runLanguage(win: BrowserWindow, ctx: SuiteContext) {
   for (const section of ['appearance', 'terminal', 'shortcuts', 'ssh', 'plugins', 'agents', 'about']) {
     await click('[data-key=nav-' + section + ']')
     await delay(100)
+    if (section === 'terminal') {
+      await check(
+        'sleep-off-label',
+        "document.querySelector('[data-setting=idleMinutes] option[value=\"0\"]')?.textContent === 'Never'"
+      )
+    }
     await snap('narrow-' + section)
     await check(
       'width-' + section,

@@ -1,6 +1,6 @@
 import { tr, type Message } from '../../shared/i18n'
 // Only a focused button can accept permissions. Terminal input never confirms a grant.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { PluginPermPrompt } from './pluginHost'
 
 interface Props {
@@ -30,6 +30,7 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
   // 决策只允许一次：按钮点击后组件随即卸载，双击/回车连击由此兜底
   const [omit, setOmit] = useState<string[]>([])
   const [session, setSession] = useState(false)
+  const total = prompt.terminal.length + prompt.fs.length + prompt.hosts.length
   const choice = (value: string, title: string) =>
     prompt.legacy ? (
       title
@@ -45,7 +46,6 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
       </label>
     )
   const decided = useRef(false)
-  const rootRef = useRef<HTMLDivElement>(null)
   const decide = useCallback(
     (allow: boolean) => {
       if (decided.current) return
@@ -55,35 +55,27 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
     [onDecide, omit, session]
   )
 
-  // 弹窗不夺焦点也不截获全局按键：权限弹窗可能在用户输入终端的中途弹出，
-  // 若全局截获 Enter/Esc（或挂载即自持焦点），用户敲给 shell 的回车会被偷去
-  // 当成「允许」静默授予文件系统权限（Esc 同理误拒）、敲键中途被夺焦点则
-  // 后续输入无声丢失。键盘决策只在焦点已位于弹窗内时受理——点击按钮后焦点
-  // 自然在弹窗内，Escape 此时视为拒绝（保守退出），Enter 交给浏览器原生的
-  // 按钮激活（焦点在「允许」上按 Enter 才授权）；焦点在终端时按键原样直达
-  // 终端
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      const root = rootRef.current
-      if (!root || !root.contains(document.activeElement)) return
-      e.stopPropagation()
-      decide(false)
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [decide])
-
+  // F6 or a click enters the request. Never steal typing from a running shell.
   return (
     <div
-      ref={rootRef}
+      id="permission-request"
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (e.key === 'Escape' || (e.repeat && ['Enter', ' '].includes(e.key))) {
+          e.stopPropagation()
+          e.preventDefault()
+          if (e.key === 'Escape' && !e.repeat) decide(false)
+        }
+      }}
       className="perm-overlay"
       role="dialog"
-      aria-modal="true"
+      aria-keyshortcuts="F6"
       aria-label={tr('插件权限请求')}
     >
       <div className="perm-card">
-        <div className="perm-title">{tr('插件权限请求')}</div>
+        <div className="perm-title">
+          {tr('插件权限请求')} <kbd>F6</kbd>
+        </div>
         <p className="perm-text">
           {prompt.builtin ? tr('内置') : tr('用户安装的')}
           {tr('插件「')}
@@ -97,16 +89,20 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
           <p className="perm-text">{tr('旧版代码插件需要完整终端权限。请仅允许可信来源。')}</p>
         )}
         {!!prompt.terminal.length && (
-          <ul className="perm-hosts">
+          <ul className="perm-hosts" aria-label={tr('终端')}>
             {prompt.terminal.map((s) => (
-              <li key={s}>{choice(s, tr(terminalText[s]))}</li>
+              <li key={s} data-risk={['input', 'output', 'create'].includes(s) || undefined}>
+                {choice(s, tr(terminalText[s]))}
+              </li>
             ))}
           </ul>
         )}
         {prompt.fs.length > 0 && (
           <ul className="perm-hosts">
             {prompt.fs.map((s) => (
-              <li key={s}>{choice(s, FS_SCOPE_TEXT[s] ? tr(FS_SCOPE_TEXT[s]) : s)}</li>
+              <li key={s} data-risk={['read', 'write'].includes(s) || undefined}>
+                {choice(s, FS_SCOPE_TEXT[s] ? tr(FS_SCOPE_TEXT[s]) : s)}
+              </li>
             ))}
           </ul>
         )}
@@ -115,14 +111,19 @@ export function PluginPermissionModal({ prompt, onDecide }: Props): JSX.Element 
             <p className="perm-text">{tr('以及网络访问（仅限下列地址，其余地址仍被禁用）：')}</p>
             <ul className="perm-hosts">
               {prompt.hosts.map((h) => (
-                <li key={h}>
+                <li key={h} data-risk>
                   <code>{choice(h, h)}</code>
                 </li>
               ))}
             </ul>
           </>
         )}
-        <label>
+        {!prompt.legacy && (
+          <p className="permission-count" aria-live="polite">
+            {tr('已选择 {0} / {1} 项权限', total - omit.length, total)}
+          </p>
+        )}
+        <label className="permission-duration">
           <input
             data-key="session-only"
             type="checkbox"

@@ -191,7 +191,7 @@ function enqueueOpenDir(raw: string | undefined, agentId?: string): void {
 function notifyAgentFallback(name: string): void {
   try {
     if (!Notification.isSupported()) return
-    new Notification({ title: 'Term Manager', body: tr('未找到 {0} 命令，已在该目录打开普通终端', name) }).show()
+    new Notification({ title: 'Felmux', body: tr('未找到 {0} 命令，已在该目录打开普通终端', name) }).show()
   } catch {
     // 通知失败不影响回退动作本身
   }
@@ -222,12 +222,19 @@ function openExternalHttp(raw: string): void {
 
 function createWindow(): void {
   const dark = nativeTheme.shouldUseDarkColors
+  const wayland = process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland'
+  // On small Wayland outputs, the minimum plus client-side decorations can
+  // exceed a fullscreen configure. Weston then disconnects the client. Allow
+  // space for the frame (44 DIP with Electron on Weston) on either axis.
+  const areas = wayland ? screen.getAllDisplays().map((display) => display.workAreaSize) : []
+  const minimum = (axis: 'width' | 'height', preferred: number) =>
+    areas.reduce((limit, area) => area[axis] > 64 ? Math.min(limit, area[axis] - 64) : limit, preferred)
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     icon: appIcon,
-    minWidth: 720,
-    minHeight: 480,
+    minWidth: minimum('width', 720),
+    minHeight: minimum('height', 480),
     backgroundColor: dark ? '#1e1e2e' : '#eff1f5',
     darkTheme: dark, // Linux 原生标题栏随深浅主题，避免亮暗错配（创建时定死，随 themeSource 走）
     show: false,
@@ -293,7 +300,7 @@ function createWindow(): void {
   // Wayland 合成器可能要窗口先映射才给出首帧。一直等 ready-to-show 会让
   // 首次启动停在后台。页面加载完即可映射，后续重载不抢回已最小化的窗口。
   const win = mainWindow
-  if (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') {
+  if (wayland) {
     contents.once('did-finish-load', () => {
       if (!win.isDestroyed()) win.show()
     })
@@ -646,7 +653,7 @@ function registerIpc(): void {
       if(typeof id!=='string'||!samples().some(x=>x.id===id))throw Error('unknown')
       return plugins.packages.preview(examples.get(id)!)
     }
-    const pick=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:'Term Manager',extensions:['tmplugin']}]})
+    const pick=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:'Felmux',extensions:['tmplugin']}]})
     if(pick.canceled||!pick.filePaths[0])return null
     const path=pick.filePaths[0]
     const st=await stat(path)

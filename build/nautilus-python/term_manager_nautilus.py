@@ -1,10 +1,10 @@
-# Nautilus（GNOME 文件）右键菜单：在 Term Manager 中打开 / 启动 AI Agent CLI /
+# Nautilus（GNOME 文件）右键菜单：在 Felmux 中打开 / 启动 AI Agent CLI /
 # 复制当前路径。由 term-manager 的 deb/rpm 安装到 /usr/share/nautilus-python/extensions/，
 # 依赖 python3-nautilus；Nautilus 42（3.0 API）与 43+（4.0 API）兼容。
 #
-# 「在 Term Manager 中打开」为父项（形态对齐「新建文档」）：首子项为原打开
+# 「在 Felmux 中打开」为父项（形态对齐「新建文档」）：首子项为原打开
 # 动作，其后列出自动发现的 AI Agent CLI（点击 = 以 --open-dir/--agent 在该
-# 目录拉起 Term Manager）。agent 注册表与主进程 TS 同源——读本目录下的
+# 目录拉起 Felmux）。agent 注册表与主进程 TS 同源——读本目录下的
 # term-manager-agents.json（fpm 从 src/shared/agents.json 原样拷入）；设置联动
 #（隐藏/自定义 agent）读安装版 userData 的 settings.json，缺失或损坏一律回退。
 import glob
@@ -241,7 +241,7 @@ class TermManagerMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             item.connect("activate", lambda *_a, p=path, a=d["id"]: _launch(p, a))
             submenu.append_item(item)
 
-        open_item = Nautilus.MenuItem(name=MENU_NAME_OPEN, label="在 Term Manager 中打开" if zh else "Open in Term Manager", tip="", icon="")
+        open_item = Nautilus.MenuItem(name=MENU_NAME_OPEN, label="在 Felmux 中打开" if zh else "Open in Felmux", tip="", icon="")
         # 挂子菜单必须用 set_submenu()：Nautilus 42（3.0 API）的 PyGObject GProps
         # 上没有 submenu 属性（props.submenu 会 AttributeError，且异常会被
         # get_file_items 的兜底 try/except 吞掉 → 整组菜单静默消失）

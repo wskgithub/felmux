@@ -1,0 +1,514 @@
+<!doctype html>
+<!-- Felmux v1.4 design study. Which settings layout makes both preview and lookup easy?
+     Open this file directly. ?variant=A, B or C. Sample data only. No Electron bridge. -->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:">
+<title>Felmux · 设置设计原型</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --base:#131720; --side:#10141d; --bar:#0c1018; --back:#191e29; --hover:#222a37;
+  --text:#edf1f9; --sub:#a9b4c8; --quiet:#909db5; --line:#283140; --edge:#354155;
+  --key:#80e5cc; --on:#132c29; --strong:#ffca83; --cool:#aab9ff; --tint:#1b3436;
+  --field:#1b212d; --mono:'DejaVu Sans Mono','Noto Sans Mono CJK SC',monospace;
+  --brand:url('../../build/mark.svg'); --night:url('../../src/renderer/src/brand/night.svg')
+}
+:root.light {
+  color-scheme:light;
+  --base:#fcfcfe; --side:#f2f5f9; --bar:#e9edf4; --back:#f3f6fa; --hover:#e7edf5;
+  --text:#18263c; --sub:#4c5b73; --quiet:#5c6a81; --line:#e0e5ed; --edge:#ccd4e0;
+  --key:#007960; --on:white; --strong:#a35906; --cool:#485abb; --tint:#d6f1e9; --field:white
+}
+body { margin:0; color:var(--text); background:var(--base); font:14px/1.5 Inter,'Noto Sans CJK SC','Microsoft Yahei',sans-serif }
+h1,h2,p { margin:0 }
+button,input,select { color:inherit; font:inherit; border:0; background:none; min-width:0; padding:0 }
+button,select { cursor:pointer }
+button { display:inline-flex; align-items:center; justify-content:center; gap:8px }
+button:hover { background:var(--hover); color:var(--text) }
+button:disabled { opacity:.45; cursor:default }
+:is(input,select,button):focus-visible, [tabindex="-1"]:focus-visible { outline:2px solid var(--key); outline-offset:2px }
+svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex-shrink:0 }
+kbd { font:12px var(--mono); color:var(--sub); background:var(--back); padding:3px 6px; border:1px solid var(--edge); border-radius:5px }
+#app { height:100dvh; display:flex; flex-direction:column; --rail:clamp(215px,19vw,256px) }
+header { height:48px; padding-right:16px; background:var(--bar); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:6px; flex:none }
+.brand { font:600 15px Arial,sans-serif; letter-spacing:.1px; display:flex; align-items:center; gap:11px; width:var(--rail); padding-left:20px }
+.mark { display:block; width:27px; height:27px; background:var(--brand) center / contain no-repeat }
+.tab { height:34px; border-radius:7px; padding:0 16px; justify-content:flex-start; font:13px var(--mono); gap:10px; color:var(--sub) }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--cool) }
+.tab:nth-child(2) .dot { background:var(--key) }
+.tab.on { background:var(--hover); color:var(--text) }
+.tab.on svg { color:var(--key) }
+.tab.settings { font:inherit; font-size:13px }
+.navAction { margin-left:auto; color:var(--sub); font-size:13px; padding:4px 8px; border-radius:6px }
+.frame { flex:1; min-height:0; display:flex }
+nav { width:var(--rail); display:flex; flex-direction:column; background:var(--side); border-right:1px solid var(--line); padding:25px 15px 76px; flex:none; overflow:auto }
+nav h2 { font-size:18px; letter-spacing:.04em; margin:0 10px 18px }
+.search { display:flex; gap:8px; background:var(--field); color:var(--quiet); border:1px solid var(--edge); border-radius:8px; align-items:center; padding:0 10px; min-height:37px }
+.search:focus-within { border-color:var(--key) }
+.search input { font-size:13px; width:100%; outline:none; color:var(--text) }
+.search input::placeholder { color:var(--quiet) }
+.search kbd { padding:2px 5px; font-size:11px }
+.caption { margin:25px 11px 9px; color:var(--quiet); font-size:12px; font-weight:500; letter-spacing:.05em }
+.nav { border-radius:8px; min-height:39px; padding:7px 12px; color:var(--sub); gap:12px; justify-content:flex-start; margin:1px 0 }
+.nav[aria-current] { background:var(--tint); color:var(--key); font-weight:600 }
+.nav[aria-current]::after { content:""; width:10px; height:3px; border-radius:2px; background:var(--strong); margin-left:auto; align-self:flex-end; margin-bottom:5px }
+nav .nav:last-child { margin-top:auto }
+nav .nav:nth-last-child(2) { margin-bottom:18px }
+main,.content { flex:1; min-width:0; min-height:0; overflow:auto; scrollbar-color:var(--edge) transparent; scrollbar-width:thin }
+.sheet { max-width:1024px; margin:auto; padding:30px clamp(28px,5vw,76px) 90px }
+.heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:23px }
+h1 { font-size:25px; font-weight:600; letter-spacing:.03em }
+.ghost { color:var(--sub); font-size:13px; padding:6px 10px; border-radius:6px }
+.ghost svg { width:15px }
+.preview { position:relative; overflow:hidden; isolation:isolate; color:var(--fg); background:var(--bg); border-radius:14px; border:1px solid var(--edge); padding:18px 24px 20px }
+.preview::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--night) right bottom/auto 100% no-repeat; mask-image:linear-gradient(to right,transparent 42%,#000 78%) }
+.light .preview::before { mask-image:linear-gradient(to right,transparent 52%,#000a 90%) }
+.preview .tag { color:var(--fg); opacity:.8; font-size:12px; margin-bottom:10px; display:flex; gap:8px; align-items:center }
+.tag svg { width:15px }
+.sample { font:var(--size)/1.67 var(--face); white-space:pre; overflow:auto; scrollbar-width:thin; position:relative }
+.preview .sample { width:67% }
+.sample b { font-weight:600; color:var(--green) }
+.sample i { color:var(--gold); font-style:normal }
+.sample em { color:var(--blue); font-style:normal }
+.cursor { background:var(--gold); width:.56em; height:1.1em; display:inline-block; vertical-align:-.15em; border-radius:1px }
+section { margin-top:25px }
+section h2 { font-size:15px; font-weight:600; margin:0 0 6px; line-height:32px; display:flex; gap:9px; align-items:center }
+section h2 svg { color:var(--key); width:18px; height:18px }
+.row { display:flex; justify-content:space-between; align-items:center; gap:22px; min-height:59px; padding:11px 0; border-bottom:1px solid var(--line); scroll-margin:24px }
+.row:last-child { border-bottom:0 }
+.row p, .note { font-size:12.5px; line-height:1.6; color:var(--sub); margin-top:4px; max-width:51em }
+.row small { color:var(--strong); margin-left:8px; font-size:12px }
+.row .value { font:13px var(--mono); color:var(--sub) }
+.title { font-weight:500 }
+.field { width:clamp(242px,34%,320px); max-width:100%; flex:none; position:relative }
+select,.step,.modes { width:100%; border:1px solid var(--edge); border-radius:8px; background:var(--field); height:36px; font-size:13px }
+select { appearance:none; padding:0 31px 0 12px; text-overflow:ellipsis }
+.field:hover select { border-color:var(--quiet) }
+.field > svg { position:absolute; right:11px; width:15px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--sub) }
+.swatches { position:absolute; display:flex; left:11px; top:50%; transform:translateY(-50%); gap:3px; pointer-events:none }
+.swatches i { width:10px; height:14px; border-radius:3px; background:var(--swatch) }
+.swatches + select { padding-left:73px }
+.modes { display:flex; padding:3px; height:40px; background:var(--bar) }
+.modes button { flex:1; border-radius:5px; color:var(--sub); white-space:nowrap; gap:6px; font-size:13px }
+.modes svg { width:15px }
+.modes button[aria-pressed=true] { color:var(--key); background:var(--tint); box-shadow:0 0 0 1px color-mix(in srgb,var(--key) 30%,transparent) }
+.step { display:flex; align-items:center; width:max-content; font:13px var(--mono) }
+.step button { color:var(--sub); width:34px; height:100%; border-radius:7px }
+.step input { appearance:textfield; text-align:center; width:47px; height:100% }
+.step input.wide { width:92px }
+.step input::-webkit-inner-spin-button { appearance:none }
+.step span { color:var(--quiet); margin:0 9px 0 -5px; font-size:12px }
+.toggle { padding:3px; border-radius:20px; width:38px; height:22px; background:var(--edge); flex:none; justify-content:flex-start }
+.toggle::before { content:""; width:16px; height:16px; border-radius:50%; background:white; box-shadow:0 1px 4px #0003 }
+.toggle[aria-checked=true] { background:var(--key); justify-content:flex-end }
+.toggle[aria-checked=true]::before { background:var(--on) }
+.toggle:hover { box-shadow:0 0 0 3px var(--hover) }
+.toggle[aria-checked=false]:hover { background:var(--quiet) }
+.keys { display:flex; gap:4px; flex-shrink:0 }
+#switcher { position:fixed; left:50%; bottom:13px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px; border-radius:24px; background:#f4f6fc; color:#142239; font-size:13px; box-shadow:0 5px 24px #0004,0 0 0 1px #6975934d; white-space:nowrap }
+#switcher button { padding:7px; border-radius:50%; color:inherit }
+#switcher button:hover { background:#19316b19 }
+#switcher small { color:#53627c; border-right:1px solid #aeb8cb; padding-right:10px }
+#switcher button:focus-visible { outline-color:#137060 }
+.light #switcher { background:#172237; color:white }
+.light #switcher small { color:#bdc7d8 }
+.light #switcher button:hover { background:#ffffff24 }
+#switcher strong { font-weight:600; min-width:103px; text-align:center }
+/* B: horizontal navigation, pinned type and color specimen beside a compact inspector. */
+.B .frame { flex-direction:column }
+.B nav { width:100%; flex-direction:row; gap:6px; padding:10px 2.5vw; align-items:center; border:0; border-bottom:1px solid var(--line); overflow:auto; scrollbar-width:thin }
+.B .nav,.B nav .nav { flex:none; margin:0; gap:7px; padding:7px 10px; min-height:34px; font-size:13px }
+.B nav .nav::after { display:none }
+.B .search { width:200px; flex:none; margin-left:auto }
+.B .sheet { max-width:1260px; padding:32px 4vw 86px }
+.inspector { display:grid; align-items:start; gap:4vw; grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+.specimen { position:sticky; top:20px; background:var(--bg); color:var(--fg); padding:30px; border-radius:12px; border:1px solid var(--line) }
+.specimen .letters { font:clamp(40px,4.8vw,70px) var(--face); letter-spacing:-.06em; margin:24px 0 }
+.specimen .sample { margin-top:24px; border-top:1px solid color-mix(in srgb,var(--fg) 18%,transparent); padding-top:22px }
+.specimen .tag { font:13px var(--mono); color:var(--green) }
+.ink { display:flex; height:27px; gap:6px; margin-bottom:20px }
+.ink i { flex:1; background:var(--swatch); border-radius:4px }
+.inspector section:first-child { margin-top:0 }
+.inspector section { margin-top:16px }
+.inspector .row { gap:12px }
+.inspector .field { width:59%; min-width:min(246px,100%) }
+/* C: quick settings over the current terminal, with the result visible behind the panel. */
+.shell { background:var(--bg); color:var(--fg); padding:25px; flex:1; min-height:0; overflow:auto }
+.shell .sample { min-height:210px }
+.shell .ghost { background:var(--back); border:1px solid var(--edge); color:var(--text) }
+.C .frame { position:relative; background:var(--bg) }
+.C .shell { position:absolute; inset:0; pointer-events:none; opacity:.68 }
+.floating { position:relative; width:min(650px,calc(100% - 40px)); margin:auto auto 76px; max-height:calc(100% - 100px); display:flex; flex-direction:column; background:var(--side); box-shadow:0 16px 65px #02061559; border-radius:16px; border:1px solid var(--edge); overflow:hidden }
+.floating .search { background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:0 22px; min-height:55px }
+.floating .search:focus-within { border-color:var(--key) }
+.floating .search input { font-size:15px }
+.C nav { width:100%; display:flex; flex-direction:row; padding:8px 13px; border:0; gap:2px; border-bottom:1px solid var(--line); scrollbar-width:thin }
+.C .nav,.C nav .nav { margin:0; flex:none; padding:4px 10px; min-height:28px; font-size:13px }
+.C nav svg, .C nav .nav::after,.C section h2 { display:none }
+.C .sheet { padding:8px 24px 16px }
+.C .heading { margin:0 }
+.C .heading h1 { font-size:14px; color:var(--key) }
+.C section { margin:0 }
+.C .row { padding:6px 0; min-height:47px; border-bottom:1px solid var(--line); font-size:13px }
+.C .row p { font-size:12px }
+.C .preview { padding:10px 15px; border-radius:8px; background:var(--bg); margin:6px 0; border:none }
+.C .preview::before,.C .tag { display:none }
+.C .preview .sample { width:100% }
+.hits { display:grid; gap:5px; margin-top:14px }
+.hits button { padding:12px; justify-content:flex-start; text-align:left; border-radius:8px; gap:12px }
+.hits button:first-child { background:var(--tint); color:var(--key) }
+.hits small { color:var(--sub); margin-left:auto }
+.hits p { padding:15px 0; color:var(--sub) }
+:where(.hits,.row) svg { flex:none }
+.about { display:flex; align-items:center; gap:15px; padding:18px 0 }
+.about .mark { width:50px; height:50px }
+strong { font-weight:600 }
+@media(max-width:1080px) {
+  .B .search { width:155px }
+  .B nav .nav { padding:6px 9px }
+  .B nav .nav svg { display:none }
+  .inspector { grid-template-columns:minmax(0,.84fr) minmax(0,1fr); gap:3vw }
+  .specimen { padding:22px }
+}
+@media(max-width:920px) {
+  .sheet { padding:22px 24px 78px }
+  #app { --rail:190px }
+  .preview { padding:14px 17px }
+  .preview::before { opacity:.55; mask-image:linear-gradient(to right,transparent 60%,black) }
+  .preview .sample { width:90% }
+  .inspector { display:flex; flex-direction:column }
+  .specimen,.inspector > div { width:100%; position:relative; top:auto }
+  .specimen .letters { font-size:32px; margin:12px 0 }
+  .specimen .ink { height:14px; margin:0 }
+  .specimen .sample { margin-top:12px; padding-top:12px }
+  .B nav { flex-wrap:wrap }
+  .B .search { order:-1 }
+  .B nav .nav { min-height:29px; padding:4px 6px }
+  .B .field { max-width:310px }
+  .navAction kbd { display:none }
+  .tab { padding:0 10px }
+  .row { gap:10px }
+}
+@media(max-width:760px) {
+  .A nav { padding:16px 10px 75px }
+  #app { --rail:170px }
+  .brand { padding-left:12px; font-size:14px; gap:8px }
+  .tab:nth-child(3) { display:none }
+  .A .row:has(.field),.B .row:has(.field) { align-items:flex-start; flex-direction:column }
+  .A .field,.B .field { width:100%; max-width:100% }
+  .B nav { gap:3px; padding:8px }
+  .B .search { width:137px; margin:0 }
+  .B nav .nav { font-size:12px }
+  .B .sheet,.sheet { padding:16px 18px 80px }
+  .heading { margin-bottom:14px }
+  section { margin-top:18px }
+}
+@media(max-width:620px) {
+  .brand { width:auto; margin-right:auto }
+  header .tab { display:none }
+  .A .frame { flex-direction:column }
+  .A nav,.B nav { width:100%; flex-direction:row; flex-wrap:nowrap; gap:5px; padding:8px; overflow:auto; border:0 }
+  .A .nav,.A nav .nav { flex:none; margin:0; min-height:30px; padding:4px 9px; font-size:13px }
+  .A nav h2,.A .caption,.A nav svg,.A .nav[aria-current]::after { display:none }
+  .A .search { width:140px; min-width:140px }
+  .A .preview .sample { width:100% }
+  .A .preview::before { display:none }
+  .C .row:has(.field) { flex-direction:column; align-items:start }
+  .C .field { width:100% }
+  .C .sheet { padding:6px 14px 12px }
+  .C .floating { width:96% }
+  .row:has(.keys) { flex-wrap:wrap }
+}
+/* Keep the comparison controls outside the usable settings area. */
+.A main,.B main { margin-bottom:62px }
+.A .sheet,.B .sheet { padding-bottom:16px }
+nav { scrollbar-width:thin; scrollbar-color:var(--edge) transparent }
+.preview .sample { max-height:137px }
+.toggle:disabled { opacity:.6 }
+.row:focus { outline:2px solid var(--key); outline-offset:1px; border-radius:5px }
+.light .toggle[aria-checked=false] { background:#78869c }
+.C .floating { margin-top:clamp(20px,10vh,90px); height:fit-content; max-height:calc(100% - clamp(20px,10vh,90px) - 76px) }
+.C main { flex:0 1 auto }
+@media(max-height:925px) {
+  .A .sheet { padding-top:20px }
+  .A .heading { margin-bottom:15px }
+  .A .preview { padding-block:13px }
+  .A .row { min-height:48px; padding-block:7px }
+  .A section { margin-top:16px }
+  .A section h2 { margin-bottom:1px }
+}
+@media(max-height:650px) {
+  .A nav { padding-block:12px }
+  .A nav h2 { display:none }
+  .A nav .nav { min-height:32px; padding-block:5px }
+  .A .caption { margin:14px 11px 5px }
+  .A .sheet { padding-top:12px }
+  .heading h1 { font-size:20px }
+  .A .heading { margin:0 0 8px }
+  .A .preview .tag { display:none }
+  .A .preview .sample { max-height:72px }
+  .A .preview { padding:8px 14px }
+  .A section { margin-top:10px }
+  .A .row { padding-block:5px }
+  .C .floating { margin-top:10px; max-height:calc(100% - 81px) }
+}
+@media(min-width:640px) and (max-width:760px) {
+  .A .row:has(.field),.B .row:has(.field) { flex-direction:row; align-items:center }
+  .A .field,.B .field { width:246px }
+}
+</style>
+<div id="app"></div>
+<div id="switcher" aria-label="设计原型切换"></div>
+<script>
+const app=document.querySelector('#app'), bar=document.querySelector('#switcher')
+const icons={
+  left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',back:'M20 12H4m7-7-7 7 7 7',
+  search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0zm-2 6 6 6',
+  look:'M12 2a10 10 0 1 0 0 20c2 0 3-1.5 2-3s0-3 2-3h1c3 0 5-2 5-5 0-5-4-9-10-9ZM6.5 12h1m1-5h1m4-1h1m2 4h1',
+  term:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zm3 5 3 3-3 3m6 0h4',
+  keys:'M3 5h18q2 0 2 2v10q0 2-2 2H3q-2 0-2-2V7q0-2 2-2zm2 4h.2M9 9h.2m4 0h.2m4 0h.2M5 12h.2M9 12h.2m4 0h.2m4 0h.2M8 15h8',
+  ssh:'M9 4h-5a2 2 0 0 0-2 2v5h7V4zm13 9h-7v7h5a2 2 0 0 0 2-2v-5zm-8-6h4v3M5 15v2h5',
+  agents:'M12 3v3m-1-3h2M6 7h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zm2 5v3m8-3v3M1 12v3m22-3v3',
+  plugins:'M3 5h6a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v5h-6a3 3 0 1 0-6 0H3v-6a3 3 0 1 0 0-6z',
+  about:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0zm-10 4v-5m0-4v.5',
+  settings:'M3 6h10m4 0h4M3 12h4m4 0h10M3 18h10m4 0h4M17 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm-6 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm6 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  reset:'M3 10a9 9 0 1 1 3 9M3 4v6h6', plus:'M5 12h14M12 5v14',minus:'M5 12h14',
+  dark:'M20.7 14.2A9.1 9.1 0 1 1 9.8 3.3a7.6 7.6 0 0 0 10.9 10.9Z',
+  light:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0zM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  system:'M4 3h16a2 2 0 0 1 2 2v11H2V5q0-2 2-2zm8 13v5m-4 0h8',
+  font:'M3 7V4h13v3M9.5 4v16m-4 0h8M15 11h7m-3.5 0v9',
+  layout:'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6q0-2 2-2zm5 0v16'
+}
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
+const variants={A:'侧栏预览', B:'双栏对照', C:'快速面板'}
+const pages={look:'外观', term:'终端', keys:'快捷键', agents:'AI Agent', ssh:'SSH 连接', plugins:'插件', about:'关于'}
+const modes={dark:'深色',light:'浅色',system:'系统'}
+const url=new URL(location.href)
+let variant=Object.hasOwn(variants,url.searchParams.get('variant'))?url.searchParams.get('variant'):'A'
+let page='look', active=0, open=true, query='', revealed=''
+const defaults={theme:'dark',dark:'夜航',light:'晨光',font:'自动 · Nerd Font 优先',size:14,sidebar:false,status:true,
+  scroll:2000,idle:'关闭',gpu:true,demand:true,paste:true,session:true,osc:true}
+const state={...defaults}
+const schemes={
+  '夜航':['#10172e','#e4ecff','#87ebce','#ffcb85','#a8b5ff','#fa99b1'],
+  '晨光':['#f3f7fc','#203047','#087966','#a34c00','#4554be','#be3660'],
+  'Catppuccin Mocha':['#1e1e2e','#cdd6f4','#a6e3a1','#f9e2af','#89b4fa','#f38ba8'],
+  'Catppuccin Latte':['#eff1f5','#4c4f69','#40a02b','#df8e1d','#1e66f5','#d20f39']
+}
+const system=matchMedia('(prefers-color-scheme: light)')
+const mode=()=>state.theme==='system'?(system.matches?'light':'dark'):state.theme
+const palette=()=>schemes[state[mode()]]
+function colors(){
+  document.documentElement.classList.toggle('light',mode()==='light')
+  const css=app.style
+  ;['bg','fg','green','gold','blue','rose'].forEach((k,i)=>css.setProperty('--'+k,palette()[i]))
+  css.setProperty('--size',state.size+'px')
+  css.setProperty('--face',state.font===defaults.font?'"JetBrainsMono Nerd Font","FiraCode Nerd Font","JetBrains Mono",var(--mono)':'"'+state.font+'",var(--mono)')
+}
+const label={theme:'主题模式',dark:'深色配色',light:'浅色配色',font:'终端字体',size:'字号',sidebar:'分组侧栏',status:'终端状态栏',
+  scroll:'回滚行数',idle:'空闲标签休眠',gpu:'GPU 渲染',demand:'按需启用 GPU',paste:'多行粘贴前确认',session:'退出时保留会话',osc:'允许终端写入剪贴板'}
+const lookup={theme:'theme 系统 外观 深色 浅色',dark:'dark 夜航 mocha 颜色',light:'light 晨光 latte 颜色',font:'font 字型 nerd',size:'size 字体大小 px',
+  sidebar:'布局 sidebar 标签',status:'底栏 status',scroll:'scrollback 历史 缓冲',idle:'内存 省电 idle memory',gpu:'webgl 性能 加速',demand:'webgl 性能',paste:'paste 输入',session:'session 后台 关闭',osc:'osc 52 ssh 复制 clipboard'}
+const owners=Object.fromEntries(Object.keys(label).map(key=>[key,['theme','dark','light','font','size','sidebar','status'].includes(key)?'look':'term']))
+function button(id,inside,attrs=''){return '<button data-action="'+id+'" '+attrs+'>'+inside+'</button>'}
+function select(k,items,swatches=''){
+  return '<div class="field">'+swatches+'<select aria-label="'+label[k]+'" data-key="'+k+'">'+items.map(v=>'<option'+(state[k]===v?' selected':'')+'>'+v+'</option>').join('')+'</select>'+icon('down')+'</div>'
+}
+function step(k,min,max,jump,unit){
+  const control=(op,delta,t)=>button('step-'+k,icon(op),'data-delta="'+delta+'" aria-label="'+t+label[k]+'"'+(state[k]=== (delta<0?min:max)?' disabled':''))
+  return '<div class="step">'+control('minus',-jump,'减小')+'<input type="number" aria-label="'+label[k]+'" data-key="'+k+'" class="'+(k==='scroll'?'wide':'')+'" value="'+state[k]+'" min="'+min+'" max="'+max+'"><span>'+unit+'</span>'+control('plus',jump,'增大')+'</div>'
+}
+function toggle(k,disabled=false){return button('toggle-'+k,'','role="switch" class="toggle" aria-label="'+label[k]+'" aria-checked="'+state[k]+'"'+(disabled?' disabled':''))}
+function setting(k,control,desc='',hint=''){
+  return '<div class="row" tabindex="-1" id="row-'+k+'"><div><span class="title">'+label[k]+'</span>'+(hint?'<small>'+hint+'</small>':'')+(desc?'<p>'+desc+'</p>':'')+'</div>'+control+'</div>'
+}
+function group(name,glyph,content){return '<section><h2>'+icon(glyph)+name+'</h2>'+content+'</section>'}
+const swatch=colors=>colors.map(c=>'<i style="--swatch:'+c+'"></i>').join('')
+function specimen(short=false) {
+  const cmd='<b>❯</b> <em>~/felmux</em>  <i>git:(main)</i>  <span class="cursor"></span>'
+  const files='<b>❯</b> ls -F\n<em>build/</em>   <em>docs/</em>   <em>src/</em>   README.md\n'
+  return '<div class="sample">'+(short?'': (innerHeight>650?files:'')+'<b>❯</b> echo <i>"你好，世界"</i>\n你好，世界\n')+cmd+'</div>'
+}
+function preview(){
+  return '<div class="preview"><div class="tag">'+icon('term')+'终端预览</div>'+specimen(variant==='C')+'</div>'
+}
+function appearance(){
+  const k=mode()
+  const picker='<div class="field"><div class="modes" role="group" aria-label="主题模式">'+Object.keys(modes).map(id=>button('mode-'+id,icon(id)+modes[id],'aria-pressed="'+(id===state.theme)+'"')).join('')+'</div></div>'
+  const pick=id=>{
+    const chips='<span class="swatches">'+swatch(schemes[state[id]].slice(2))+'</span>'
+    return setting(id,select(id,[defaults[id],id==='dark'?'Catppuccin Mocha':'Catppuccin Latte'],chips),id===k?'':'切换到对应模式时生效。')
+  }
+  const other=k==='dark'?'light':'dark'
+  const theme=group('主题与配色','look',setting('theme',picker)+pick(k)+(state.theme==='system'||revealed===other?pick(other):''))
+  const text=group('字体','font',setting('font',select('font',[defaults.font,'DejaVu Sans Mono','Liberation Mono','Noto Sans Mono CJK SC']))+setting('size',step('size',8,48,1,'px')))
+  const layout=group('布局','layout',setting('sidebar',toggle('sidebar'),'用左侧分组树替代顶部标签栏。')+setting('status',toggle('status')))
+  return theme+text+layout
+}
+function terminal(){
+  return group('回滚与内存','term',
+    setting('scroll',step('scroll',100,1000000,100,'行'),'显示缓冲立即更新。新建窗格时同步更改 tmux 上限。')+
+    setting('idle',select('idle',['关闭','仅在内存紧张时','1 分钟','5 分钟','15 分钟','30 分钟']),'释放空闲标签的显示资源，保留 Shell 和任务。'))+
+    group('渲染','system',setting('gpu',toggle('gpu'),'WebGL 不可用时自动回退。','即时生效')+
+      (state.gpu||revealed==='demand'?setting('demand',toggle('demand',!state.gpu),state.gpu?'滚动、快速输出或进入全屏时启用。':'先打开 GPU 渲染，再调整此项。'):''))+
+    group('输入与会话','keys',setting('paste',toggle('paste'),'包含换行或超过 4096 字符时确认。组内广播始终确认。')+
+    setting('osc',toggle('osc'),'允许本机及 SSH 远端程序通过 OSC 52 写入系统剪贴板。')+
+    setting('session',toggle('session'),'关闭有任务的标签或窗口时，询问是否转到后台。'))
+}
+function extra(){
+  const samples={
+    keys:[['新建标签','Ctrl+Shift+T'],['左右分屏','Ctrl+Shift+D'],['上下分屏','Ctrl+Shift+E'],['命令面板','Ctrl+Shift+P'],['分组侧栏','Ctrl+Shift+B'],['设置','Ctrl+,']],
+    ssh:[['开发环境','dev@build.example'],['测试环境','tester@qa.example']],
+    plugins:[['文件面板','等待授权'],['JSON 工具','按需加载'],['日志观察器','已禁用']],
+    agents:[['Codex','已检测到'],['Claude Code','未检测到']]
+  }
+  if(page==='about')return '<div class="about"><span class="mark"></span><div><strong>Felmux</strong><p class="note">v1.4.0 · 用户体验设计原型</p></div></div><p>仅使用示例数据。关闭页面后清空所有更改。</p>'
+  return '<p class="note">只读示例 · 仅演示信息布局</p>'+samples[page].map(([name,value])=>'<div class="row">'+name+(page==='keys'?'<span class="keys">'+value.split('+').map(x=>'<kbd>'+x+'</kbd>').join('')+'</span>':'<span class="value">'+value+'</span>')+'</div>').join('')
+}
+function search(){
+  return '<label class="search">'+icon('search')+'<input id="find" type="search" aria-label="搜索设置" placeholder="搜索设置" autocomplete="off"><kbd>/</kbd></label>'
+}
+function nav(){
+  return Object.entries(pages).map(([id,name])=>(variant==='A'&&id==='look'?'<div class="caption">偏好设置</div>':variant==='A'&&id==='agents'?'<div class="caption">连接与扩展</div>':'')+
+    button('page-'+id,icon(id)+name,'class="nav"'+(id===page?' aria-current="page"':''))).join('')
+}
+function hits(){
+  const includes=str=>str.toLowerCase().includes(query.toLowerCase().trim())
+  const rows=Object.keys(label).filter(k=>includes(label[k]+' '+lookup[k]))
+  const groups=Object.keys(pages).filter(id=>includes(pages[id]))
+  return '<div class="hits">'+(rows.map(k=>button('hit-'+k,icon(owners[k])+label[k]+'<small>'+pages[owners[k]]+'</small>'+icon('right'))).join('')+groups.map(id=>button('page-'+id,icon(id)+pages[id]+icon('right'))).join('')||'<p>没找到相关设置。试试“字号”或“休眠”。</p>')+'</div>'
+}
+function body(){
+  if(query.trim()) return '<div class="sheet"><h1>搜索结果</h1>'+hits()+'</div>'
+  const reset=page==='look'||page==='term'?button('reset',icon('reset')+'重置本页','class="ghost" title="仅重置本页的原型选项"'):''
+  const heading='<div class="heading"><h1>'+pages[page]+'</h1>'+reset+'</div>'
+  let content
+  if(page==='look' && variant==='B'){
+    const plate='<div class="specimen"><div class="tag">'+state[mode()]+' / '+state.size+' px</div><div class="letters">Aa 中文</div><div class="ink">'+swatch(palette().slice(1))+'</div><div class="sample">Il1 O0  你好，世界  ├─┐</div>'+specimen()+'</div>'
+    content='<div class="inspector">'+plate+'<div>'+appearance()+'</div></div>'
+  } else content=page==='look'?preview()+appearance():page==='term'?terminal():extra()
+  return '<div class="sheet">'+heading+content+'</div>'
+}
+function titlebar(){
+  const tab=(i,name)=>button('shell-'+i,'<i class="dot"></i>'+name,'class="tab'+(!open&&active===i?' on':'')+'"')
+  return '<header><div class="brand"><span class="mark"></span>Felmux</div>'+
+    (state.sidebar?'':tab(0,'felmux')+tab(1,'dev-server'))+
+    button('open',icon('settings')+'设置','class="tab settings'+(open?' on':'')+'"')+
+    button(open?'back':'open',open?icon('back')+'返回终端 <kbd>Esc</kbd>':icon('settings')+'打开设置 <kbd>Ctrl ,</kbd>','class="navAction"')+'</header>'
+}
+function shell(behind=false){
+  const tree='<aside style="flex:none;width:155px;padding:18px 10px;background:var(--side)"><div class="caption">开发</div>'+['felmux','dev-server'].map((t,i)=>button('shell-'+i,t,'class="nav"')).join('')+'</aside>'
+  return (state.sidebar&&!behind?tree:'')+'<div class="shell"'+(behind?' inert':'')+'>'+(active?'<div class="sample"><b>❯</b> npm run dev\n<em>ready</em>   localhost:5173\n<i>watching for changes…</i></div>':specimen())+
+    (behind?'':button('open',icon('settings')+'返回设置原型','class="ghost"')+'<p class="note">示例终端，不执行命令。</p>')+'</div>'
+}
+const layouts={
+  A:()=>'<nav><h2>设置</h2>'+search()+nav()+'</nav><main>'+body()+'</main>',
+  B:()=>'<nav>'+nav()+search()+'</nav><main>'+body()+'</main>',
+  C:()=>shell(true)+'<div class="floating">'+search()+'<nav>'+nav()+'</nav><main>'+body()+'</main></div>'
+}
+function render(keep=false){
+  const old=document.querySelector('main')?.scrollTop, el=document.activeElement
+  const focus=el.dataset.action, key=el.dataset.key
+  colors()
+  app.className=variant
+  app.innerHTML=titlebar()+'<div class="frame">'+(open?layouts[variant]():shell())+'</div>'+(!open&&state.status?'<footer style="padding:5px 20px;background:var(--side);color:var(--sub);font-size:12px">~/'+(active?'dev-server':'felmux')+'　·　就绪</footer>':'')
+  if(open)document.querySelector('#find').value=query
+  if(keep && open){
+    document.querySelector('main').scrollTop=old||0
+    const target=focus?[...app.querySelectorAll('[data-action]')].find(x=>x.dataset.action===focus&&x.dataset.delta===el.dataset.delta):key?app.querySelector('[data-key="'+key+'"]'):null
+    target?.focus({preventScroll:true})
+  }
+}
+function cycle(dir){
+  variant='ABC'[('ABC'.indexOf(variant)+dir+3)%3]
+  url.searchParams.set('variant',variant)
+  history.replaceState(null,'',url)
+  bar.innerHTML=button('prev',icon('left'),'aria-label="上一方案"')+'<small>原型 · 不保存</small><strong aria-live="polite">'+variant+'　'+variants[variant]+'</strong>'+button('next',icon('right'),'aria-label="下一方案"')
+  render()
+  console.info('Settings prototype',variant,page,{...state})
+}
+function number(k,value){
+  const [min,max]=k==='scroll'?[100,1000000]:[8,48]
+  if(value!=='') state[k]=Math.max(min,Math.min(max,Math.round(Number(value))))
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  const [action,k]=b.dataset.action.split('-')
+  if(action==='prev'||action==='next'){
+    cycle(action==='next'?1:-1)
+    bar.querySelector('[data-action="'+action+'"]').focus()
+    return
+  }
+  query=''
+  if(action==='back'||action==='shell'||action==='open'){
+    if(k)active=Number(k)
+    open=action==='open'
+    render()
+    return
+  }
+  if(action==='page'||action==='hit'){
+    page=action==='hit'?owners[k]:k
+    revealed=action==='hit'?k:''
+    render()
+    const dest=action==='hit'?document.getElementById('row-'+k):document.querySelector('[aria-current]')
+    dest.focus()
+    dest.scrollIntoView({block:'nearest',inline:'nearest'})
+    return
+  }
+  if(action==='step')number(k,state[k]+Number(b.dataset.delta))
+  if(action==='mode'){state.theme=k;revealed=''}
+  if(action==='toggle')state[k]=!state[k]
+  if(action==='reset')for(const key of Object.keys(owners))if(owners[key]===page)state[key]=defaults[key]
+  render(true)
+})
+document.addEventListener('input',e=>{
+  if(e.target.id!=='find')return
+  query=e.target.value
+  document.querySelector('main').innerHTML=body()
+  document.querySelector('main').scrollTop=0
+})
+document.addEventListener('change',e=>{
+  const {dataset:{key},value,type}=e.target
+  if(!key)return
+  if(type==='number'){
+    number(key,value)
+    e.target.value=state[key]
+    colors()
+    const tag=app.querySelector('.specimen .tag')
+    if(tag)tag.textContent=state[mode()]+' / '+state.size+' px'
+    for(const b of e.target.parentNode.querySelectorAll('button')){
+      b.disabled=state[key]===Number(Number(b.dataset.delta)<0?e.target.min:e.target.max)
+    }
+    return
+  }
+  state[key]=value
+  render(true)
+})
+document.addEventListener('keydown',e=>{
+  if(e.isComposing||e.defaultPrevented)return
+  if((e.key==='Escape'&&open)||(e.key===','&&e.ctrlKey)){
+    e.preventDefault()
+    if(query){query='';render();document.querySelector('#find').focus()}
+    else {open=!open;render()}
+    return
+  }
+  if(e.target.id==='find'&&['Enter','ArrowDown'].includes(e.key)){
+    e.preventDefault()
+    const first=document.querySelector('.hits button')
+    if(e.key==='Enter')first?.click()
+    else first?.focus()
+  }
+  if(e.key==='Enter'&&e.target.type==='number')e.target.blur()
+  if(e.target.closest('input,select,textarea,[contenteditable]')||e.ctrlKey||e.metaKey||e.altKey)return
+  if(e.key==='/'&&open){ e.preventDefault(); document.querySelector('#find').focus() }
+  if(['ArrowRight','ArrowLeft'].includes(e.key)){ e.preventDefault(); cycle(e.key==='ArrowRight'?1:-1) }
+})
+system.addEventListener('change',()=>{if(state.theme==='system')render(true)})
+matchMedia('(max-height:650px)').addEventListener('change',()=>render(true))
+cycle(0)
+</script>
+</html>

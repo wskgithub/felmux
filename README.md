@@ -1,4 +1,4 @@
-<h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Term Manager</h1>
+<h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Felmux</h1>
 
 [![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
@@ -8,12 +8,12 @@
 
 **Close the window. Keep the build running.**
 
-Term Manager is a Linux terminal workspace for developers who move between local shells,
+Felmux is a Linux terminal workspace for developers who move between local shells,
 SSH sessions and AI coding tools. Edit in one pane, run tests in another and keep a log
-in view. When you leave, move the running tab to the background. Reopen Term Manager
+in view. When you leave, move the running tab to the background. Reopen Felmux
 on the same machine to reconnect to the processes still running in tmux.
 
-![Term Manager running Vim, Python tests and a sample activity chart in three panes](docs/screenshots/workspace.png)
+![Felmux running Vim, Python tests and a sample activity chart in three panes](docs/screenshots/workspace.png)
 
 ## A workspace for each project
 
@@ -22,9 +22,21 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
+## 1.4.0 · Term Manager is now Felmux
+
+This branch builds **1.4.0**. Try `Ctrl+Shift+P`, type `?idle` or `?休眠`, then press Enter. Felmux takes you to idle suspension without changing it. Press Tab to edit. Use `Ctrl+Shift+A` to find a tab by group or directory, even in a collapsed group.
+
+In Settings, preview Nightfall and Daybreak, or [explore the new Plugin Center](docs/screenshots/felmux-plugins.png) and filter installed plugins by enabled state.
+
+![Felmux settings with a live terminal preview](docs/screenshots/felmux-settings.png)
+
+The deb and rpm built from this branch add the `felmux` command. Existing scripts can keep calling `term-manager`. Profile paths, plugins and tmux session identifiers stay the same. [Build from source](docs/development.md) or [explore Settings](docs/guide.md#settings).
+
+Drag a divider to preview pane dimensions. Press Esc to cancel. Search a background job by command or directory and restore its live shell. Press F6 to review a plugin request without sending keys to the shell.
+
 ## 1.3.0 · Type while your builds run
 
-This branch is **1.3.0-rc.5**. Choose **Only under memory pressure** in **Settings → Terminal** to release idle display buffers while keeping processes alive. This option is off by default.
+Choose **Only under memory pressure** in **Settings → Terminal** to release idle display buffers while keeping processes alive. This option is off by default.
 
 Interactive input uses a shorter batching window while logs stream in other panes. A bundled Rust module handles batches of tmux output. Hidden tabs skip redundant layout work and keep their live terminals. Existing sessions and plugins carry over. No Rust installation is required.
 
@@ -40,7 +52,7 @@ Open **Settings → Plugins → Discover** and install [Test Explorer](examples/
 
 Under **Permissions**, search by plugin or capability, filter session-only choices and revoke access. The preview highlights permission changes and shows the signing key fingerprint for signed packages. [Learn how to sign a package](docs/plugin-sdk.md).
 
-Teams can [host an HTTPS plugin catalog](docs/plugin-sdk.md). Enter the URL in Discover and load it on demand. Downloaded previews are checked against the listing, signature and digest. You confirm each installation. Term Manager ships without a default public online source.
+Teams can [host an HTTPS plugin catalog](docs/plugin-sdk.md). Enter the URL in Discover and load it on demand. Downloaded previews are checked against the listing, signature and digest. You confirm each installation. Felmux ships without a default public online source.
 
 ## Plugin Center
 
@@ -60,21 +72,21 @@ Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on de
 Browse the offline examples in **Settings → Plugins → Discover**. Review individual permissions, inspect startup times and subscriptions, or roll back a package update.
 [Build and share your own panel](docs/plugin-sdk.md).
 
-## Install v1.3.0 on Linux x86-64
+## Install v1.4.0 on Linux x86-64
 
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). The links below become available when v1.3.0 is published. Until then, build from this branch.
+[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). The links below become available when v1.4.0 is published. Until then, build from this branch.
 
-Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/SHA256SUMS) into an empty directory.
+Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
 
 | Download | Install or run |
 | --- | --- |
-| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager_1.3.0_amd64.deb) | `sudo apt install ./term-manager_1.3.0_amd64.deb` |
-| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager-1.3.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.3.0.x86_64.rpm` |
-| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager-1.3.0.AppImage) | Install `tmux` first, then run `chmod +x term-manager-1.3.0.AppImage && ./term-manager-1.3.0.AppImage` |
+| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux_1.4.0_amd64.deb) | `sudo apt install ./felmux_1.4.0_amd64.deb` |
+| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux-1.4.0.x86_64.rpm) | `sudo dnf install ./felmux-1.4.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/Felmux-1.4.0.AppImage) | Install `tmux` first, then run `chmod +x Felmux-1.4.0.AppImage && ./Felmux-1.4.0.AppImage` |
 
-Launch **Term Manager** from the desktop or run `term-manager` after installing a deb or rpm.
-Without FUSE, try `./term-manager-1.3.0.AppImage --appimage-extract-and-run`.
+Launch **Felmux** from the desktop or run `felmux` after installing a deb or rpm.
+Without FUSE, try `./Felmux-1.4.0.AppImage --appimage-extract-and-run`.
 If the desktop blocks the Chromium sandbox, use the native package.
 
 Press `Ctrl+,` and choose **Appearance → Language** to switch between English, 简体中文 and System.
@@ -120,5 +132,5 @@ npm run dev
 - [Themes and plugins](docs/customization.md) · [Plugin API and examples](docs/plugins.md)
 - [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Security reports](SECURITY.md)
 
-If Term Manager saves you time, give the project a star or [share a workflow or bug report](https://github.com/wskgithub/term-manager/issues/new/choose).
+If Felmux saves you time, give the project a star or [share a workflow or bug report](https://github.com/wskgithub/term-manager/issues/new/choose).
 The application and bundled plugins use the [MIT license](LICENSE). Community plugins have their own licenses.

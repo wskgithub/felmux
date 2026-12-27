@@ -58,7 +58,7 @@ export function buildTabMenuItems(t: TermInfo, groups: TabGroup[], h: TabMenuHan
         ]
       : []),
     { key: 'sep-close', sep: true },
-    { key: 'close', label: tr('关闭标签页'), action: () => h.onClose(t.id) },
+    { key: 'close', danger: true, label: tr('关闭标签页'), action: () => h.onClose(t.id) },
   ]
 }
 
@@ -85,6 +85,7 @@ export function buildGroupMenuItems(g: TabGroup, h: GroupMenuHandlers): MenuEntr
       ? [
           {
             key: 'broadcast',
+            danger: !h.broadcastGroups.has(g.id),
             label: h.broadcastGroups.has(g.id) ? tr('停止广播输入') : tr('广播输入到全组'),
             icon: BroadcastIcon,
             shortcut: h.broadcastGroups.has(g.id) ? '✓' : undefined,
@@ -101,6 +102,6 @@ export function buildGroupMenuItems(g: TabGroup, h: GroupMenuHandlers): MenuEntr
       action: () => h.onGroupColor(g.id, c),
     })),
     { key: 'sep-dissolve', sep: true },
-    { key: 'dissolve', label: tr('解散组'), icon: XIcon, action: () => h.onGroupDissolve(g.id) },
+    { key: 'dissolve', danger: true, label: tr('解散组'), icon: XIcon, action: () => h.onGroupDissolve(g.id) },
   ]
 }

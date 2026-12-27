@@ -10,11 +10,10 @@
   height: 24px;
   flex: none;
   padding: 0 10px;
-  background: var(--surface);
+  background: var(--bg-deep);
   border-top: 1px solid var(--hairline);
   font-size: 11px;
   color: var(--text);
-  opacity: 0.85;
   user-select: none;
 }
 
@@ -219,13 +218,17 @@
 }
 
 .perm-card {
+  --accent: var(--key);
+  --warn: var(--ember);
+  font-size: 13px;
+  line-height: 1.5;
   box-sizing: border-box;
   max-height: calc(100vh - 32px);
   overflow: auto;
   overflow-wrap: anywhere;
   width: min(480px, calc(100vw - 48px));
   padding: 18px 20px;
-  background: var(--menu-bg);
+  background: var(--bg-deep);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -233,6 +236,7 @@
 }
 
 .perm-title {
+  font-size: 16px;
   font-weight: 600;
   color: var(--accent);
   margin-bottom: 10px;
@@ -261,6 +265,7 @@
 
 .perm-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
 }
@@ -284,10 +289,12 @@
 }
 .plugin-center {
   overflow-wrap: anywhere;
+  --accent: var(--key);
   max-width: 820px;
 }
 .plugin-center .plugin-card {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 36%, var(--bg));
+  border-radius: var(--radius-lg);
   padding: 15px 17px;
 }
 .plugin-center .plugin-card.plugin-preview,
@@ -310,7 +317,6 @@
 .plugin-center summary {
   cursor: pointer;
   font-size: 12px;
-  opacity: 0.85;
 }
 .plugin-center .plugin-perm-item {
   padding: 5px 0;
@@ -383,12 +389,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-bottom: 12px;
+  padding-bottom: 10px;
   margin: 12px 0;
   border-bottom: 1px solid var(--hairline);
 }
 .plugin-tabs button {
-  padding: 7px 12px;
+  padding: 7px 10px;
+  background: none;
+  border-color: transparent;
 }
 .plugin-center button[aria-pressed='true'] {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
@@ -420,4 +428,69 @@
 }
 .plugin-center .plugin-toolbar:last-child {
   margin-top: 16px;
+}
+
+.plugin-query {
+  display: flex;
+  flex: 1 1 275px;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+@container preferences (max-width: 980px) {
+  .plugin-query {
+    flex-basis: 100%;
+  }
+}
+.plugin-query .plugin-filter {
+  font: inherit;
+  min-height: 32px;
+}
+.plugin-filter:focus-visible {
+  outline: 1px solid var(--key);
+  outline-offset: 1px;
+}
+.plugin-query span,
+.plugin-center .plugin-meta {
+  color: var(--muted);
+  opacity: 1;
+  font-size: 12px;
+}
+.plugin-query span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.plugin-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 26px 12px;
+  border: 1px dashed var(--hairline);
+  border-radius: var(--radius-lg);
+  color: var(--muted);
+}
+.plugin-center .plugin-card-head img {
+  width: 23px;
+  height: 23px;
+}
+.plugin-center .plugin-badge {
+  border-radius: 5px;
+  background: var(--bg-deep);
+}
+.plugin-center .plugin-badge.builtin {
+  background: var(--wash);
+  color: var(--key);
+}
+.plugin-center .plugin-toolbar .plugin-btn:not(.primary) {
+  padding-inline: 10px;
+}
+.plugin-center .plugin-btn.primary {
+  background: var(--key);
+  color: var(--bg-inset);
+  font-weight: 600;
+}
+.plugin-center .plugin-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.09);
 }

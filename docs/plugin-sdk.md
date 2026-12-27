@@ -1,4 +1,4 @@
-# Build a Term Manager 1.2 plugin
+# Build a Felmux plugin with API 2
 
 [简体中文](plugin-sdk.zh-CN.md) · [API reference](plugins.md) · [Timer source](../examples/focus-timer/main.js)
 

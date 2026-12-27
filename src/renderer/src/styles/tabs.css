@@ -15,6 +15,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: 26px;
   height: var(--bar-h);
   padding: 0;
@@ -23,7 +24,7 @@
   border: none;
   border-radius: 6px 6px 0 0;
   color: var(--text);
-  opacity: 0.55;
+  opacity: 0.8;
   cursor: pointer;
 }
 
@@ -51,8 +52,8 @@
   /* 高度钉死在 --bar-h，垂直居中交给 align-items，padding 只留水平 */
   height: var(--bar-h);
   padding: 0 10px;
-  background: var(--surface);
-  border-radius: 6px 6px 0 0;
+  background: color-mix(in srgb, var(--surface) 50%, transparent);
+  border-radius: 8px 8px 0 0;
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
@@ -65,9 +66,10 @@
 
 /* 浏览器式压缩：选中标签的收缩系数远低于其他标签，被压缩时始终最宽 */
 .tab.active {
+  box-shadow: inset 0 2px var(--key);
   min-width: 170px;
   flex-shrink: 0.25;
-  background: var(--bg);
+  background: var(--wash);
   color: var(--text-bright);
 }
 
@@ -88,7 +90,7 @@
 .pin-mark {
   display: flex;
   flex: none;
-  color: var(--accent);
+  color: var(--key);
 }
 
 /* ── 标签分组：组色顶边 + 组色浅底把同组标签围成一块（--g-color 由组容器 inline 注入）── */
@@ -218,6 +220,8 @@
 
 .close:hover {
   opacity: 1;
+  background: var(--surface-hover);
+  border-radius: 4px;
 }
 
 .newtab {
@@ -350,7 +354,7 @@
 
 .menu-item:hover .menu-icon {
   opacity: 1;
-  color: var(--accent);
+  color: var(--key);
 }
 
 .menu-kbd {
@@ -362,4 +366,38 @@
 
 .menu-item:hover .menu-kbd {
   color: var(--kbd-strong);
+}
+
+.tab:not(.active):hover,
+.tab-search:hover {
+  background: var(--surface);
+  color: var(--text-bright);
+}
+.tab:not(.active, :hover, :focus-within) .close {
+  opacity: 0;
+}
+.tab-search {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: var(--bar-h);
+  margin: 0 5px 0 auto;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: 600 12px system-ui;
+  font-variant-numeric: tabular-nums;
+}
+.tab-search svg,
+.newtab {
+  color: var(--key);
+}
+.tabbar button:focus-visible,
+.sidebar button:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: -2px;
 }

@@ -80,14 +80,14 @@ npm run dist:dir   # produce dist/linux-unpacked/ only (no package, quick conten
 ## Linux packaging (deb / AppImage / rpm)
 
 ```bash
-npm run dist        # dist/term-manager_<version>_amd64.deb, term-manager-<version>.AppImage,
-                    # term-manager-<version>.x86_64.rpm
+npm run dist        # dist/felmux_<version>_amd64.deb, Felmux-<version>.AppImage,
+                    # felmux-<version>.x86_64.rpm
 ```
 
 ### deb (Ubuntu / Debian)
 
 ```bash
-sudo apt install ./dist/term-manager_*.deb   # install (into /opt + /usr/bin link + desktop entry)
+sudo apt install ./dist/felmux_*.deb   # install (into /opt + /usr/bin link + desktop entry)
 sudo dpkg -r term-manager              # uninstall
 ```
 
@@ -95,7 +95,8 @@ sudo dpkg -r term-manager              # uninstall
 - Layout: the app installs to `/opt/term-manager/`; postinst creates `/usr/bin/term-manager`
   (update-alternatives), handles chrome-sandbox permissions (SUID when no user namespaces),
   registers desktop databases; Ubuntu 24+ also installs an apparmor profile.
-- Desktop entry `/usr/share/applications/term-manager.desktop` (Name=Term Manager,
+- The deb and rpm install `/usr/bin/felmux`. Both launch commands start the same executable and share `~/.config/term-manager/`.
+- Desktop entry `/usr/share/applications/term-manager.desktop` (Name=Felmux,
   Categories=Utility;TerminalEmulator) with hicolor icons from 16×16 to 512×512.
   Edit [the vector mark](../build/mark.svg), then run `npm run icons` with `gdk-pixbuf-thumbnailer` and the SVG loader installed.
   Commit `build/icon.png` and all sizes in `build/icons/` together. Normal builds use the checked-in icons.
@@ -110,9 +111,9 @@ sudo dpkg -r term-manager              # uninstall
 ### AppImage (portable, no install)
 
 ```bash
-chmod +x dist/term-manager-*.AppImage
-./dist/term-manager-*.AppImage            # needs FUSE (libfuse2) — or, without it:
-./dist/term-manager-*.AppImage --appimage-extract-and-run
+chmod +x dist/Felmux-*.AppImage
+./dist/Felmux-*.AppImage            # needs FUSE (libfuse2) — or, without it:
+./dist/Felmux-*.AppImage --appimage-extract-and-run
 ```
 
 - Run the AppImage without installing a system package. Removing it leaves your settings in place.
@@ -126,7 +127,7 @@ chmod +x dist/term-manager-*.AppImage
 ### rpm (Fedora / RHEL family)
 
 ```bash
-sudo dnf install dist/term-manager-*.rpm
+sudo dnf install dist/felmux-*.rpm
 sudo dnf remove term-manager
 ```
 

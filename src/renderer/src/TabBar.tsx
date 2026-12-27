@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { BroadcastIcon, ChevronIcon, ContextMenu, FolderIcon, PinIcon, SidebarIcon } from './ContextMenu'
 import { NewTabMenu } from './NewTabMenu'
 import { buildGroupMenuItems, buildTabMenuItems } from './menus'
+import { TabSearch, tabLabels } from './TabTools'
 import { buildSegs } from './segs'
 import { type Profile, type TabGroup, type TermInfo } from './api'
 
@@ -131,12 +132,12 @@ export function TabBar(props: Props) {
   }
 
   const segs = buildSegs(tabs, groups)
-  const counts = new Map<string, number>()
-  for (const t of tabs) counts.set(t.title, (counts.get(t.title) ?? 0) + 1)
+  const labels = tabLabels(tabs, props.directories)
 
   const renderTab = (t: TermInfo, i: number) => (
     <div
       key={t.id}
+      aria-current={t.id === activeId ? 'true' : undefined}
       className={
         'tab' +
         (t.pinned ? ' pinned' : '') +
@@ -176,7 +177,7 @@ export function TabBar(props: Props) {
         e.preventDefault()
         setTabMenu({ x: e.clientX, y: e.clientY, tabId: t.id })
       }}
-      title={tr('{0}（双击重命名）', t.title)}
+      title={tr('{0}（双击重命名）', labels[i])}
     >
       {preview && props.preview && preview.id === t.id &&
         <div className="tab-peek" style={{ left: preview.left }}><strong>{preview.title}</strong><pre>{preview.text}</pre></div>}
@@ -192,6 +193,7 @@ export function TabBar(props: Props) {
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => commitRename(t.id)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             // Enter 直接提交，不经 blur→onBlur 链：提交语义不应依赖 input
             // 持有焦点——焦点被外部夺走时 blur() 不派发事件，编辑态会残留
             if (e.key === 'Enter') commitRename(t.id)
@@ -203,7 +205,7 @@ export function TabBar(props: Props) {
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <span className="title">{counts.get(t.title)! > 1 && [i + 1, props.directories[t.id]?.split('/').at(-1), ''].filter((v) => v !== undefined).join(' · ')}{t.title}</span>
+        <span className="title">{labels[i]}</span>
       )}
       {props.sleeping.has(t.id) && <span title={tr('已休眠，点击唤醒')}>☾</span>}
       {!exited.has(t.id) && <TaskStatus tab={t.id} />}
@@ -212,6 +214,7 @@ export function TabBar(props: Props) {
       {!t.pinned && (
         <button
           className="close"
+          aria-label={tr('关闭标签页')}
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.stopPropagation()
@@ -299,6 +302,7 @@ export function TabBar(props: Props) {
                     onChange={(e) => setGroupDraft(e.target.value)}
                     onBlur={() => commitGroupRename(seg.group.id)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return
                       // 与标签改名同理：Enter 直接提交，不依赖 input 持焦
                       if (e.key === 'Enter') commitGroupRename(seg.group.id)
                       if (e.key === 'Escape') {
@@ -349,6 +353,7 @@ export function TabBar(props: Props) {
         onOpenMenu={onRefreshProfiles}
       />
 
+      <TabSearch count={tabs.length} />
       {/* 插件面板入口（文件面板）：同 side-toggle 的不夺焦约定（点击后键盘
           焦点保持终端，面板打开时才把焦点交给面板帧） */}
       <button

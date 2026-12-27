@@ -671,7 +671,18 @@ export async function runCodePluginsSequence(win: BrowserWindow, ctx: SuiteConte
     200
   )
   await snap('05-plugin-reask')
-  await js("document.querySelector('[data-key=perm-deny]')?.click()")
+  await pressKey(win, 'F6')
+  await pressKey(win, 'Escape')
+  check(
+    'permission-escape-keeps-settings',
+    await waitUntil(
+      () =>
+        js<boolean>(
+          "!document.querySelector('#permission-request') && !!document.activeElement.closest('.settings')"
+        ),
+      4000
+    )
+  )
   await waitUntil(async () => frameFor('e2e-codenet') !== undefined, 5000, 200)
   await delay(300)
   const netAfter = await fjs<string>('e2e-codenet', probe(okPort))

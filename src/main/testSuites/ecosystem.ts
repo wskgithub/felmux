@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { signingBytes } from '../pluginSignature'
 import type { SuiteContext } from './context'
-import { argvFlag, delay, waitUntil } from './helpers'
+import { argvFlag, delay, waitUntil, pressKey } from './helpers'
 
 export async function runEcosystem(win: BrowserWindow, ctx: SuiteContext) {
   const js = <T = boolean>(s: string): Promise<T> => win.webContents.executeJavaScript(s, true)
@@ -51,6 +51,26 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   )
   await check('builtins', "document.querySelectorAll('.plugin-card').length===8")
   await snap('center')
+  await click('[data-key=filter-enabled]')
+  await check(
+    'enabled-only',
+    "!!document.querySelector('.plugin-card') && !document.querySelector('[data-plugin-enable]:not(:checked)')"
+  )
+  await js(`{const el=document.querySelector('.plugin-query input'); el.focus()
+Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'noxxmatch');el.dispatchEvent(new Event('input',{bubbles:true}))}`)
+  await check('empty-reset', "!!document.querySelector('[data-key=reset-filter]')")
+  await pressKey(win, 'Escape')
+  await check(
+    'plugin-escape',
+    "document.querySelector('.plugin-query input')?.value === '' && !!document.querySelector('.plugin-card')"
+  )
+  await click('[data-key=filter-community]')
+  await check('no-community-yet', "!!document.querySelector('[data-key=reset-filter]')")
+  await click('[data-key=reset-filter]')
+  await check(
+    'reset-restores-all',
+    "document.querySelectorAll('.plugin-card').length===8 && document.activeElement.matches('.plugin-query input')"
+  )
   const pair = generateKeyPairSync('ed25519')
   const publicKey = pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
   let signedSample = ''

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keep the existing executable and profile for in-place package upgrades.
+exec /opt/term-manager/term-manager "$@"

@@ -1,6 +1,6 @@
 ---
 name: Share a plugin / 分享插件
-about: Introduce an independently maintained Term Manager plugin / 介绍独立维护的 Term Manager 插件
+about: Introduce an independently maintained Felmux plugin / 介绍独立维护的 Felmux 插件
 title: '[Plugin] '
 labels: ''
 assignees: ''
