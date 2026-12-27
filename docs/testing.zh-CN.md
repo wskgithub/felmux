@@ -4,7 +4,7 @@
 
 ## 传输与性能对照
 
-在 Linux x86-64 上准备 Rust、Cargo、Node.js、tmux、Xvfb、xauth、xdotool 和 Bash，先执行 `npm ci`。
+在 Linux x86-64 上准备 Python 3、Rust、Cargo、Node.js、tmux、Xvfb、xauth、xdotool 和 Bash，先执行 `npm ci`。
 
 ```sh
 npm run test:native
@@ -53,6 +53,8 @@ python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 python3 ci/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
 python3 ci/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
 ```
+
+CI 的打包任务在摘要中记录五次新进程启动的中位数，原始采样单独保存在 `linux-startup`。共享运行器的读数仅供参考。有 Vulkan 驱动时，在独立测试环境执行 `TM_GPU_VENDOR=Intel xvfb-run -a bash ci/stress.sh 100`，按设备替换厂商。脚本会核对可见终端画布的渲染器，未使用指定硬件则失败。默认压力测试仍使用 SwiftShader。
 
 ## 本地检查
 

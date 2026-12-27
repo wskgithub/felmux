@@ -1,7 +1,7 @@
 import { useGpuPanes } from './gpuPanes'
 import { terminalWrites } from './terminalWrites'
 import { tr, type Language } from '../../shared/i18n'
-import { transcript } from './transcript'
+import { hasOutputMarker, transcript } from './transcript'
 import { useAutoSnapshot } from './useAutoSnapshot'
 import { useTerminalReading } from './useTerminalReading'
 import { Resources, useIdleTabs } from './Resources'
@@ -112,6 +112,15 @@ const CommandHistory = lazy(() => import('./CommandHistory').then(({ CommandHist
 const Workspaces = lazy(() => import('./Workspaces').then(({ Workspaces }) => ({ default: Workspaces })))
 const TabPicker = lazy(() => import('./TabPicker').then(({ TabPicker }) => ({ default: TabPicker })))
 const BackgroundList = lazy(() => import('./BackgroundList').then(({ BackgroundList }) => ({ default: BackgroundList })))
+// Until a lazy dialog mounts, move focus away from the terminal textarea.
+// This also blocks paste and IME commits which need not produce a keydown.
+function PendingDialog({ close }: { close: () => void }) {
+  const overlay = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { overlay.current?.focus() }, [])
+  return <div ref={overlay} className="perm-overlay utility-overlay" role="status" aria-busy="true"
+    tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') close() }} />
+}
+
 const emptyPanes: PaneGeom[] = []
 const noGpu = new Set<string>()
 
@@ -181,7 +190,7 @@ export default function App({ language, initial }: { language: Language; initial
     const term = terms.current.get(id)
     return !!term && !paused.has(id) && !replaying.current.has(id) &&
       !term.hasSelection() && term.buffer.active.type === 'normal' &&
-      term.buffer.normal.viewportY === term.buffer.normal.baseY && !commandLines(id).length
+      term.buffer.normal.viewportY === term.buffer.normal.baseY && !hasOutputMarker(term) && !commandLines(id).length
   }, id => paneGeoms[id]?.map(p => p.id) ?? [id])
   const dormant = new Set(tabs.filter((t) => asleep.has(t.id) && !exited.has(t.id) && t.id !== activeId && !t.groupId && !t.pinned && tool !== 'global').map((t) => t.id))
   const dormantIds = useRef(new Set<string>())
@@ -1779,7 +1788,7 @@ export default function App({ language, initial }: { language: Language; initial
           focusPane(id)
           requestAnimationFrame(() => terms.current.get(id)?.focus())
         }} />}
-      <Suspense fallback={<div className="perm-overlay utility-overlay" role="status" aria-busy="true" />}>
+      <Suspense fallback={<PendingDialog close={() => { setClosedLayout(undefined); setTool(null); focusActiveTerm() }} />}>
       {tool === 'tabs' && <TabPicker tabs={[...tabs].sort((a, b) => recentIds.current.indexOf(a.id) - recentIds.current.indexOf(b.id))}
         closed={closedTabs} layout={(item) => { setClosedLayout(item); setTool('workspaces') }} close={() => { setTool(null); focusActiveTerm() }}
         open={(id) => { setTool(null); activateTab(id) }} reopen={reopen} />}
@@ -1886,7 +1895,11 @@ export default function App({ language, initial }: { language: Language; initial
           }}
         />
       )}
-      {bgOpen && <Suspense fallback={<div className="perm-overlay utility-overlay" role="status" aria-busy="true" />}><BackgroundList onClose={() => { setBgOpen(false); focusActiveTerm() }} onRestored={adoptUnparked} /></Suspense>}
+      {bgOpen && (
+        <Suspense fallback={<PendingDialog close={() => { setBgOpen(false); focusActiveTerm() }} />}>
+          <BackgroundList onClose={() => { setBgOpen(false); focusActiveTerm() }} onRestored={adoptUnparked} />
+        </Suspense>
+      )}
       </div>
       {ctxMenu && (
         <ContextMenu

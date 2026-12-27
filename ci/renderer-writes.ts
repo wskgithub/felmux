@@ -133,3 +133,18 @@ test('只跳过连续空选区，保留滚动重绘、第一次清除和原始�
     skipEmptySelectionRefresh({ _core: { _renderService: unknown } } as unknown as Terminal)()
   }
 })
+
+test('首行命令没有上一行提示符时仍保留输出标记，历史裁剪后释放', async () => {
+  const { hasOutputMarker, trackOutput } = await import('../src/renderer/src/transcript')
+  const start = { isDisposed: false }
+  const end = { isDisposed: false }
+  const markers = [start, end]
+  const term = { registerMarker: () => markers.shift(), buffer: { active: { cursorX: 0 } } } as unknown as Terminal
+  assert.equal(hasOutputMarker(term), false)
+  trackOutput(term, 'C')
+  assert.equal(hasOutputMarker(term), true)
+  trackOutput(term, 'D')
+  assert.equal(hasOutputMarker(term), true)
+  start.isDisposed = true
+  assert.equal(hasOutputMarker(term), false)
+})

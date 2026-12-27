@@ -1,6 +1,14 @@
 # Roadmap / 路线图
 
-## 1.3.0 · Terminal performance / 终端性能
+## 1.3.0-rc.4 · Terminal performance / 终端性能
+
+| Candidate | Scope / 范围 |
+| --- | --- |
+| RC1 | Memory-aware suspension, selection and marker protection / 按内存压力休眠，保护选区和命令标记 |
+| RC2 | Scrollbar and software rendering improvements / 滚动条和软件渲染优化 |
+| RC3 | Login script isolation, deferred dialogs and performance comparisons / 避免重复执行登录脚本，延迟加载对话框，增加性能对照 |
+| RC4 | Hardware rendering checks, input and recovery regressions / 硬件渲染验证、输入与恢复回归 |
+
 
 - Native output batches with a TypeScript fallback, shorter input waits and fewer hidden layout updates.
 - Rust 批量处理输出，保留 TypeScript 回退，缩短按键等待并减少隐藏布局更新。

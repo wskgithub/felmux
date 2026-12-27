@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.3.0-rc.4 — 2026-12-27
+
+- Protect terminal state across suspension, verify hardware and software graphics separately and prevent input leaking into the terminal while dialogs load.
+- 补齐休眠状态保护，分别验证硬件和软件图形路径，避免对话框载入时输入传入终端。
+
 ## 1.3.0-rc.3 — 2026-12-27
 
 - Avoid a redundant login shell, load optional dialogs on demand and compare startup latency and process memory across builds.

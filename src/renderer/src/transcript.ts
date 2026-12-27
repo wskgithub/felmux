@@ -40,6 +40,13 @@ export function trackOutput(t: Terminal, event: string) {
   }
 }
 
+// A command can start on row zero with no preceding prompt marker.
+// Protect its output even if there is no navigable command line.
+export function hasOutputMarker(t: Terminal) {
+  const span = outputs.get(t)
+  return !!span && !span.start.isDisposed && !span.end?.isDisposed
+}
+
 export function lastOutput(t: Terminal) {
   const span = outputs.get(t)
   if (t.buffer.active.type !== 'normal' || !span?.end || span.start.isDisposed || span.end.isDisposed)

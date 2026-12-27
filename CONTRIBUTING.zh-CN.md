@@ -12,6 +12,7 @@
 |---|---|
 | Linux（X11 桌面） | GUI 开发与 e2e 可使用真实桌面或 Xvfb |
 | Node.js 22.13+ | 与 CI 一致 |
+| Python 3 | 启动与内存对照测试 |
 | Rust 1.75+、Cargo 和系统链接器 | 编译原生模块及打包时需要。使用 `npm run test:native` 检查双实现 |
 | tmux | 后端为 tmux Control Mode，必需 |
 | fontconfig | 设置页用 `fc-list` 枚举等宽字体 |

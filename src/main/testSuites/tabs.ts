@@ -6,7 +6,15 @@ import { randomUUID } from 'crypto'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { SuiteContext } from './context'
-import { delay, snapshotMetrics, argvFlag, waitUntil, argvHas } from './helpers'
+import {
+  terminalRenderer,
+  hardwareMatches,
+  delay,
+  snapshotMetrics,
+  argvFlag,
+  waitUntil,
+  argvHas
+} from './helpers'
 
 interface E2EState {
   created: number
@@ -173,6 +181,12 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
     if (extended && loop) {
       const cpuTotal = process.cpuUsage(cpu)
       const rendererEnd = rendererCpu()
+      const expected = argvFlag('--e2e-gpu-vendor')
+      if (expected) {
+        const renderer = await terminalRenderer(win)
+        console.log('E2E_WEBGL_RENDERER', renderer || 'unknown')
+        if (!hardwareMatches(renderer, expected)) throw Error('Missing requested hardware renderer')
+      }
       const scroll: number[] = await win.webContents.executeJavaScript('window.__e2eScrollTimes()')
       const switching: { first: number; warm: number[] } =
         await win.webContents.executeJavaScript('window.__e2eSwitchTimes()')

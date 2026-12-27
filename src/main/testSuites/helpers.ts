@@ -91,3 +91,23 @@ export async function wheel(win: BrowserWindow, deltaY: number): Promise<void> {
 export function argvHas(name: string): boolean {
   return process.argv.includes(name)
 }
+
+// Read the actual visible terminal canvas, not the adapter inventory.
+// ANGLE may use software even when the system has a physical GPU.
+export async function terminalRenderer(win: BrowserWindow): Promise<string> {
+  return win.webContents.executeJavaScript(`(() => {
+    const canvas = [...document.querySelectorAll('.xterm-screen canvas:not(.xterm-link-layer)')]
+      .find(c => c.offsetWidth > 0)
+    const gl = canvas?.getContext('webgl2')
+    const info = gl?.getExtension('WEBGL_debug_renderer_info')
+    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''
+  })()`)
+}
+
+export function hardwareMatches(renderer: string, expected: string): boolean {
+  return (
+    !!expected &&
+    !/swiftshader|llvmpipe|softpipe/i.test(renderer) &&
+    renderer.toLowerCase().includes(expected.toLowerCase())
+  )
+}

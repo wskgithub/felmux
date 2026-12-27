@@ -161,6 +161,7 @@ def main():
     parser.add_argument('--eager-gpu', action='store_true', help='request WebGL even for a quiet shell')
     parser.add_argument('--burst', action='store_true', help='also sample after 1,024 lines of Bash output')
     parser.add_argument('--swiftshader', action='store_true')
+    parser.add_argument('--summary-file', type=Path, help='append a Markdown summary, e.g. to GITHUB_STEP_SUMMARY')
     args = parser.parse_args()
     apps = [p.resolve(strict=True) for p in args.packages]
     if args.runs < 1 or args.tabs < 1 or len(apps) != len(set(apps)):
@@ -175,12 +176,23 @@ def main():
                 sample = run(app, fonts, args.swiftshader, args.tabs, args.eager_gpu, args.burst)
                 results[app].append(sample)
                 print(json.dumps(dict(app=str(app), run=i + 1, **sample)), flush=True)
-        for app, samples in results.items():
+        summary = ['### Terminal startup', '',
+                   '| Package | Runs | Visible ms | Bash ready ms | Single tab PSS MiB |',
+                   '| --- | ---: | ---: | ---: | ---: |']
+        for i, (app, samples) in enumerate(results.items(), 1):
             median = {key: statistics.median(s[key] for s in samples) for key, value in samples[0].items()
                       if isinstance(value, (int, float))}
+            summary.append(f"| {i} | {args.runs} | {median['shownMs']:.2f} | {median['readyMs']:.2f} | "
+                           f"{median['electronPssMiB']:.2f} |")
             print(json.dumps(dict(app=str(app), median=median, runs=args.runs,
                                   emptyFontCache=not fonts, swiftshader=args.swiftshader,
                                   eagerGpu=args.eager_gpu, burst=args.burst)))
+
+        if args.summary_file:
+            with args.summary_file.open('a') as output:
+                print('\n'.join(summary), file=output)
+                print('\nMedians in command-line package order. Each sample uses a private Xvfb session host, '
+                      'a fresh profile and a real Bash key binding.\n', file=output)
 
 
 if __name__ == '__main__':

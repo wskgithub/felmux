@@ -4,7 +4,7 @@
 
 ## Transport and performance comparisons
 
-On Linux x86-64, install Rust, Cargo, Node.js, tmux, Xvfb, xauth, xdotool and Bash. Run `npm ci` first.
+On Linux x86-64, install Python 3, Rust, Cargo, Node.js, tmux, Xvfb, xauth, xdotool and Bash. Run `npm ci` first.
 
 ```sh
 npm run test:native
@@ -53,6 +53,8 @@ Each sample also groups PSS by process role in `initialByProcessMiB`, `workspace
 python3 ci/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
 python3 ci/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
 ```
+
+The package CI job appends five fresh starts to its Markdown summary and saves the raw samples separately in `linux-startup`. Hosted runner times are informational. On an isolated host with a Vulkan driver, set `TM_GPU_VENDOR=Intel` (or the expected vendor string) before `xvfb-run -a bash ci/stress.sh 100`. The test checks the visible terminal canvas and fails if the requested renderer is missing. Default stress runs keep SwiftShader.
 
 ## Local checks
 

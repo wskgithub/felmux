@@ -64,7 +64,9 @@ export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, w
     }
     lastActive.current = active
     setAsleep((prev) => {
-      const next = new Set([...prev].filter((id) => id !== active && tabs.some((t) => t.id === id && !t.pinned && !t.groupId) && !wake))
+      if (!prev.size) return prev
+      const keep = new Set(tabs.filter(t => t.id !== active && !t.pinned && !t.groupId && !wake).map(t => t.id))
+      const next = new Set([...prev].filter(id => keep.has(id)))
       return prev.size === next.size ? prev : next
     })
   }, [tabs, active, wake])
@@ -73,7 +75,7 @@ export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, w
     if (checking.current || latest.current.wake || latest.current.tabs.length < 2) return
     checking.current = true
     try {
-      if (!immediate && minutes === PRESSURE_ONLY && !await api.memoryIsLow().catch(() => false)) return
+      if (!immediate && minutes === PRESSURE_ONLY && !(await api.memoryIsLow().catch(() => false))) return
       const index = await api.paneIndex(true).catch(() => [])
       const state = latest.current
       if (state.wake || state.minutes !== minutes) return

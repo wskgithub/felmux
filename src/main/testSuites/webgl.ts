@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { SuiteContext } from './context'
-import { delay, argvFlag, waitUntil, pressKey, argvHas } from './helpers'
+import { hardwareMatches, terminalRenderer, delay, argvFlag, waitUntil, pressKey, argvHas } from './helpers'
 
 // ── GPU 渲染回归（--e2e-webgl 常规 / --e2e-webgl-fallback 回退）──
 // 判据：WebGL 渲染器的主 canvas（无类名，上下文创建成功后才入 DOM）在
@@ -110,7 +110,18 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
     }, 5000)
   backend.write(idle[1].id, 'seq 1 160; echo GPU_$((40+2))\r')
   check('output-promotes', (await promoted()) && (await paneHas(1, 'GPU_42')))
-  if (argvFlag('--use-angle') === 'swiftshader') {
+  const renderer = await terminalRenderer(win)
+  console.log('E2E_WEBGL_RENDERER', renderer || 'unknown')
+  const expected = argvFlag('--e2e-gpu-vendor')
+  const software = /swiftshader|llvmpipe|softpipe/i.test(renderer)
+  if (expected) {
+    check('hardware-vendor', hardwareMatches(renderer, expected))
+    await js('window.__e2eReadHistory(true)')
+    await delay(350)
+    check('hardware-history', await promoted())
+    await js('window.__e2eReadHistory(false)')
+  }
+  if (software || argvFlag('--use-angle') === 'swiftshader') {
     await js('window.__e2eReadHistory(true)')
     check('software-history-dom', await waitUntil(noCanvas, 4000))
     await js('window.__e2eReadHistory(false)')
