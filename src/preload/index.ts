@@ -68,6 +68,7 @@ const api = {
     ipcRenderer.invoke('plugins:fs-call', pluginId, op, args),
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
   visiblePanes: (ids: string[]) => ipcRenderer.send('term:visible', ids),
+  memoryIsLow: (): Promise<boolean> => ipcRenderer.invoke('system:low-memory'),
   paneIndex: (compact?: boolean): Promise<PaneSummary[]> => ipcRenderer.invoke('pane:index', compact),
   projectInfo: (id: string, git: boolean) => ipcRenderer.invoke('pane:project', id, git),
   transferPane: (from: string, to?: string) => ipcRenderer.invoke('pane:transfer', from, to),

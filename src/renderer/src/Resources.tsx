@@ -1,3 +1,4 @@
+import { idleCandidates, PRESSURE_ONLY } from '../../shared/idleTabs'
 import { tr } from '../../shared/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ResourceRow } from '../../shared/types'
@@ -49,12 +50,12 @@ export function Resources({ tabs, asleep, open, close }: {
   </div>
 }
 
-export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, wake: boolean, protectedIds: Set<string>) {
+export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, wake: boolean, canSuspend: (id: string) => boolean, expected: (id: string) => string[]) {
   const [asleep, setAsleep] = useState(new Set<string>())
   const lastActive = useRef(active)
   const seen = useRef(new Map<string, number>())
-  const latest = useRef({ tabs, active, protectedIds, wake })
-  latest.current = { tabs, active, protectedIds, wake }
+  const latest = useRef({ tabs, active, canSuspend, expected, wake, minutes })
+  latest.current = { tabs, active, canSuspend, expected, wake, minutes }
   useEffect(() => {
     const ids = new Set(tabs.map((t) => t.id))
     for (const id of seen.current.keys()) if (!ids.has(id)) seen.current.delete(id)
@@ -67,20 +68,24 @@ export function useIdleTabs(tabs: TermInfo[], active: string, minutes: number, w
       return prev.size === next.size ? prev : next
     })
   }, [tabs, active, wake])
+  const checking = useRef(false)
   const sweep = useCallback(async (immediate = false) => {
-    const index = await api.paneIndex(true).catch(() => [])
-    const { tabs, active, protectedIds, wake } = latest.current
-    if (wake) return
-    const eligible = tabs.filter((t) => {
-      if (t.id === active || t.pinned || t.groupId) return false
-      const panes = index.filter((p) => p.tabId === t.id)
-      return panes.length && panes.every((p) => !p.running && !protectedIds.has(p.id)) &&
-        (immediate || Date.now() - (seen.current.get(t.id) ?? Date.now()) >= minutes * 60000)
-    })
-    if (eligible.length) setAsleep((prev) => new Set([...prev, ...eligible.map((t) => t.id)]))
+    if (checking.current || latest.current.wake || latest.current.tabs.length < 2) return
+    checking.current = true
+    try {
+      if (!immediate && minutes === PRESSURE_ONLY && !await api.memoryIsLow().catch(() => false)) return
+      const index = await api.paneIndex(true).catch(() => [])
+      const state = latest.current
+      if (state.wake || state.minutes !== minutes) return
+      const cutoff = Date.now() - (immediate ? 0 : Math.max(1, minutes) * 60000)
+      const eligible = idleCandidates(state.tabs, state.active, index, seen.current, cutoff, state.canSuspend, state.expected)
+      if (eligible.length) setAsleep(prev => new Set([...prev, ...eligible]))
+    } finally {
+      checking.current = false
+    }
   }, [minutes])
   useEffect(() => {
-    if (!minutes) { setAsleep(new Set()); return }
+    if (!minutes) { setAsleep(prev => prev.size ? new Set() : prev); return }
     const timer = setInterval(() => void sweep(), 15000)
     return () => clearInterval(timer)
   }, [minutes, sweep])

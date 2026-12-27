@@ -175,7 +175,13 @@ export default function App({ language, initial }: { language: Language; initial
   settingsOpenRef.current = settingsOpen
   const [exited, setExited] = useState<Set<string>>(() => new Set())
   const [paused, setPaused] = useState(new Set<string>())
-  const { asleep, sweep } = useIdleTabs(tabs, activeId, settings.idleMinutes, tool === 'global', paused)
+  const terms = useRef(new Map<string, Terminal>())
+  const { asleep, sweep } = useIdleTabs(tabs, activeId, settings.idleMinutes, tool === 'global', id => {
+    const term = terms.current.get(id)
+    return !!term && !paused.has(id) && !replaying.current.has(id) &&
+      !term.hasSelection() && term.buffer.active.type === 'normal' &&
+      term.buffer.normal.viewportY === term.buffer.normal.baseY && !commandLines(id).length
+  }, id => paneGeoms[id]?.map(p => p.id) ?? [id])
   const dormant = new Set(tabs.filter((t) => asleep.has(t.id) && !exited.has(t.id) && t.id !== activeId && !t.groupId && !t.pinned && tool !== 'global').map((t) => t.id))
   const dormantIds = useRef(new Set<string>())
   dormantIds.current = new Set([...dormant].flatMap((id) => paneGeoms[id]?.map((p) => p.id) ?? [id]))
@@ -268,7 +274,6 @@ export default function App({ language, initial }: { language: Language; initial
   const [closedLayout, setClosedLayout] = useState<Workspace>()
   useAutoSnapshot(currentWindow, disconnected, settings, setCreateError)
   // 单点分发：所有终端实例注册在这里，一个 onData 订阅服务全部标签
-  const terms = useRef(new Map<string, Terminal>())
   useEffect(() => {
     for (const t of terms.current.values()) t.unicode.activeVersion = settings.graphemes ? '15-graphemes' : '11'
   }, [settings.graphemes])

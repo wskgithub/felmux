@@ -1,3 +1,4 @@
+import { idleCandidates, memoryIsLow } from '../src/shared/idleTabs'
 import './renderer-writes'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -257,4 +258,21 @@ test('工作区拒绝重复分组、损坏的配置列表和被替换为远程�
   assert.equal(snapshots().length,1)
   assert.equal(snapshots()[0].tabs[0].profiles?.[0],'bash')
   clearSnapshots()
+})
+
+test('低内存模式保守处理缺失的 Linux 指标，并排除忙碌、受保护或只返回部分窗格的标签', () => {
+  assert.equal(memoryIsLow('MemTotal: 10000 kB\nMemAvailable: 999 kB'), true)
+  assert.equal(memoryIsLow('MemTotal: 10000 kB\nMemAvailable: 1000 kB'), false)
+  assert.equal(memoryIsLow('MemTotal: 10000 kB'), false)
+  assert.equal(memoryIsLow('MemAvailable: 0 kB'), false)
+  const ids = ['active', 'recent', 'idle', 'protected', 'split', 'busy', 'pinned', 'group']
+  const tabs = ids.map(id => ({ id, title: id, profileId: 'bash', pinned: id === 'pinned',
+    groupId: id === 'group' ? 'group' : undefined }))
+  const index = ids.map(id => ({ id, tabId: id, running: id === 'busy' }))
+  const seen = new Map(ids.map(id => [id, id === 'recent' ? 20 : 5]))
+  const sweep = () => idleCandidates(tabs, 'active', index, seen, 10,
+    id => id !== 'protected', id => id === 'split' ? [id, 'other'] : [id])
+  assert.deepEqual(sweep(), ['idle'])
+  index.push({ id: 'other', tabId: 'split', running: false })
+  assert.deepEqual(sweep(), ['idle', 'split'])
 })

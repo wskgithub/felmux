@@ -281,6 +281,12 @@ listening port. The latter requires OpenSSH and `/usr/sbin/sshd`.
 To check an upgrade under Xvfb, run `bash ci/check-release.sh NEW_DIR OLD_DIR`
 with unpacked app directories. The old build seeds a live tmux session for the new one.
 
+## Idle tabs
+
+Idle suspension is off by default. Choose a fixed delay or **Only under memory pressure**. The latter checks available system memory every 15 seconds and releases display buffers after one idle minute when less than 10% is available. Missing measurements do not trigger suspension.
+
+Manual and automatic suspension skip active, pinned, grouped and busy tabs. A selection, command marker, paused output following, scrollback position or alternate screen in any pane protects the whole tab. Switching back or searching all tabs rebuilds the screen from tmux. If the process exits while suspended, its screen is unavailable.
+
 ## Session persistence
 
 With **Keep sessions on exit** enabled (the default), idle tabs close immediately.

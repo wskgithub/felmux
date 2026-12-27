@@ -5,7 +5,12 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
-## 1.3.0 — 2026-12-27
+## 1.3.0-rc.1 — 2026-12-27
+
+- Add opt-in memory-aware suspension. Keep selections, command markers and reading positions on screen.
+- 新增按内存压力休眠的选项。保留有选区、命令标记或正在回看历史的标签。
+
+### 1.3.0 development / 开发阶段
 
 - Open the first shell during session initialization and load search support on first use. Quiet prompts now use DOM rendering until scrollback, rapid output or a full-screen app calls for WebGL. Disable on-demand rendering under Terminal settings to keep the previous behavior.
 - 启动时合并会话恢复与首个终端的创建，首次查找时再加载搜索插件。普通提示符使用轻量渲染，回看历史、快速输出或进入全屏应用时按需启用 WebGL。可在终端设置中关闭按需模式，沿用原来的加速方式。

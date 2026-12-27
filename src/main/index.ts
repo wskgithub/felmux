@@ -2,6 +2,7 @@ import { tr, language, setLanguage, systemLanguage } from '../shared/i18n'
 import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, screen, shell } from 'electron'
 import { execFile } from 'child_process'
 import appIcon from '../../build/icon.png?asset'
+import { memoryIsLow } from '../shared/idleTabs'
 import { OutputQueue } from './outputQueue'
 import { EventEmitter } from 'events'
 import { prepareTests } from './testRunner'
@@ -730,6 +731,8 @@ function registerIpc(): void {
   ipcMain.on('term:visible', (_e, ids) => {
     if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) output.setVisible(ids)
   })
+  ipcMain.handle('system:low-memory', async () =>
+    readFile('/proc/meminfo', 'utf8').then(memoryIsLow, () => false))
   ipcMain.handle('pane:index', (_e, compact) => backend.paneIndex(compact === true))
   ipcMain.handle('pane:can-insert', (_e, id) => typeof id === 'string' && backend.canInsert(id))
   ipcMain.handle('pane:project', (_e, id, git) => projectInfo(id, git === true))

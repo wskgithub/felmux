@@ -759,6 +759,7 @@ export interface Api {
   ): Promise<FsCallShape>
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
   visiblePanes(ids: string[]): void
+  memoryIsLow(): Promise<boolean>
   paneIndex(compact?: boolean): Promise<PaneSummary[]>
   projectInfo(id: string, git: boolean): Promise<{ cwd: string; root?: string; branch?: string }>
   transferPane(from: string, to?: string): Promise<{ id: string; dest: string; created?: TermInfo; removed?: string }>

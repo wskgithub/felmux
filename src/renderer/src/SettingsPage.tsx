@@ -562,9 +562,10 @@ export function SettingsPage({
                 </Row>
                 <ToggleRow name={tr('优先保留当前标签的回滚')} desc={tr('设置总行数上限后，活跃窗格权重加倍。切换标签可能裁掉旧行。')}
                   input={toggleInput('preferActive', settings.preferActive, (v) => onChange({ preferActive: v }))} />
-                <Row name={tr('空闲标签休眠')} desc={tr('释放未选中标签的显示缓冲，保留进程。固定、分组和运行任务的标签不自动休眠。唤醒时从 tmux 重建，选择和命令标记不保留。')}>
+                <Row name={tr('空闲标签休眠')} desc={tr('保留进程。固定、分组、运行任务、有选区或命令标记、回看历史的标签保持唤醒。内存紧张模式仅在可用内存低于 10% 时休眠已空闲一分钟的标签。')}>
                   <select data-setting="idleMinutes" value={settings.idleMinutes}
                     onChange={(e) => onChange({ idleMinutes: Number(e.target.value) })}>
+                    <option value={-1}>{tr('仅在内存紧张时')}</option>
                     {[0, 1, 5, 15, 30].map((m) => <option key={m} value={m}>{m ? tr('{0} 分钟', m) : tr('关闭')}</option>)}
                   </select>
                 </Row>
