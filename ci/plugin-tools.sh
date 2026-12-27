@@ -28,6 +28,11 @@ if node "$cli" check "$root/modified.tmplugin" > "$root/error" 2>&1; then exit 1
 grep -q 'signature' "$root/error"
 if node "$cli" sign "$root/signed.tmplugin" "$root/key.pem" "$root/again.tmplugin" 2>/dev/null; then exit 1; fi
 test ! -e "$root/again.tmplugin"
+node --test ci/official.mjs
+for id in diff-viewer project-tasks;do
+  node "$cli" pack "examples/$id" "$root/$id.tmplugin"
+  cmp "examples/$id.tmplugin" "$root/$id.tmplugin"
+done
 for dir in plugins-builtin/*; do node "$cli" check "$dir"; done
 node "$cli" pack examples/test-explorer "$root/test-explorer.tmplugin"
 cmp examples/test-explorer.tmplugin "$root/test-explorer.tmplugin"

@@ -13,5 +13,15 @@
     "id": "test-explorer",
     "license": "MIT",
     "sha256": "a54220f1c23a5cd573cabe45712a76e01cb323543eec66eb9d46a9ecab89a77c"
+  },
+  {
+    "id": "diff-viewer",
+    "license": "MIT",
+    "sha256": "6cfc72e6ed6983f7c986b1b3654b24f45e503ab525ad195339e24a1d1e4017c6"
+  },
+  {
+    "id": "project-tasks",
+    "license": "MIT",
+    "sha256": "396ea0a6b46b799f38d0a97f050da40f3f67b3f812446076cce8ffec3bc825c9"
   }
 ]

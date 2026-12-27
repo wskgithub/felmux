@@ -1,0 +1,28 @@
+[hidden] {
+  display: none;
+}
+h2,
+input {
+  min-width: 0;
+  flex: 1;
+}
+article {
+  border-top: 1px solid var(--hairline);
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+code {
+  grid-column: 1/3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  opacity: 0.8;
+}
+article input {
+  font-family: monospace;
+  cursor: text;
+}
+.favorite {
+  color: var(--accent);
+}

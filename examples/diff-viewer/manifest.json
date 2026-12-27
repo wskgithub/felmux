@@ -1,0 +1,20 @@
+{
+  "apiVersion": 2,
+  "id": "diff-viewer",
+  "name": "差异查看器",
+  "author": "Term Manager",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "panel": {
+    "title": "差异查看器"
+  },
+  "permissions": {
+    "fs": ["pick"]
+  },
+  "description": "比较两个本地文本，按行查看差异与行号。",
+  "locale": {
+    "name": "Diff Viewer",
+    "title": "Diff Viewer",
+    "description": "Compare two local text files and inspect changed lines."
+  }
+}

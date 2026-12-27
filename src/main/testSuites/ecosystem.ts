@@ -104,7 +104,7 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   await click('[data-key=plugin-discover]')
   await check(
     'discover',
-    "!!document.querySelector('[data-key=sample-test-explorer]') && document.querySelectorAll('.sample-tile').length===3"
+    "!!document.querySelector('[data-key=sample-test-explorer]') && document.querySelectorAll('.sample-tile').length===5"
   )
   await snap('discover')
   const certDir = process.env.TM_TEST_HTTPS
@@ -658,13 +658,82 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
       (await js("window.api.listPlugins().then(ps=>ps.find(p=>p.id==='task-notes').permDecision.denied)"))
   )
   await click('[data-key=filter-all]')
+  const previousReportFrame = frame('test-explorer')
   await click('[data-plugin=test-explorer] [data-key=plugin-revoke]')
+  // Revocation replaces an FS-only frame. A promise sent to the old frame
+  // can never resolve once Chromium destroys its execution context.
+  await check('revoked-reloaded', async () => {
+    const active = frame('test-explorer')
+    return (
+      !!active &&
+      active !== previousReportFrame &&
+      inside('test-explorer', "!!document.querySelector('#open')")
+    )
+  })
   await check('revoked-pick', () =>
     inside('test-explorer', `termManager.init('test-explorer').fs.pickText().then(()=>false,()=>true)`)
   )
   await check('revoked-pick-main', () =>
     Promise.resolve(ctx.plugins.effectiveFs('test-explorer').length === 0)
   )
+  for (const id of ['diff-viewer', 'project-tasks']) {
+    await click('[data-key=plugin-discover]')
+    await click('[data-key=sample-' + id + ']')
+    await check(id + '-preview', "!!document.querySelector('[data-key=plugin-install]:enabled')")
+    await click('[data-key=plugin-install]')
+    await check(id + '-installed', "!!document.querySelector('[data-plugin=" + id + "]')")
+    await select(id)
+    await check(
+      id + '-permission',
+      "!!document.querySelector('[data-scope=pick]') && !document.querySelector('[data-scope=read],[data-scope=input]')"
+    )
+    await click('[data-key=perm-allow]')
+    try {
+      if (id === 'diff-viewer') {
+        await check('diff-ready', () => inside(id, "!!document.querySelector('#a')"))
+        ctx.fsDeps.selectTextFile = async () => report
+        writeFileSync(report, 'one\nbefore\nthree\n')
+        await inside(id, "document.querySelector('#a').click()")
+        await check('diff-before', () =>
+          inside(id, "document.querySelector('#a').textContent.includes('reports.xml')")
+        )
+        writeFileSync(report, 'one\n<button>after\nthree\n')
+        await inside(id, "document.querySelector('#b').click()")
+        await check('diff-changes', () =>
+          inside(
+            id,
+            "document.querySelector('.del')?.textContent.includes('before')&&document.querySelector('.add')?.textContent.includes('<button>after')&&!document.querySelector('main button')"
+          )
+        )
+        await inside(id, "document.querySelector('#changes').click()")
+        await check('diff-all', () => inside(id, "document.querySelectorAll('main div').length===4"))
+      } else {
+        const path = join(folder, 'package.json')
+        writeFileSync(
+          path,
+          JSON.stringify({ scripts: { build: 'tsc', test: 'node --test', 'bad;echo': 'false' } })
+        )
+        ctx.fsDeps.selectTextFile = async () => path
+        await check('tasks-ready', () => inside(id, "!!document.querySelector('#open')"))
+        await inside(id, "document.querySelector('#open').click()")
+        await check('tasks-safe', () =>
+          inside(
+            id,
+            "document.querySelectorAll('article').length===2 && document.querySelector('article input').value==='npm run build'"
+          )
+        )
+        await inside(
+          id,
+          "document.querySelector('.favorite').click();document.querySelector('#stars').click()"
+        )
+        await check('tasks-star', () => inside(id, "document.querySelectorAll('article').length===1"))
+      }
+      await snap(id)
+    } finally {
+      ctx.fsDeps.selectTextFile = picker
+    }
+    await settings()
+  }
   console.log('E2E_ECOSYSTEM_RESULT ok')
   if (ctx.argvHas('--e2e-quit')) {
     await ctx.backend.dispose()

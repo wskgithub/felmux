@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.2.0-beta.1 — 2026-12-27
+
+- Add Diff Viewer and Project Tasks to the offline catalog. Both read only files selected by the user.
+- 离线目录新增差异查看器和项目任务，只读取用户选择的文件。
+
 ## 1.2.0-alpha.3 — 2026-12-27
 
 - Preview author projects in an isolated profile, inspect packages and generate review submissions and verified indexes.

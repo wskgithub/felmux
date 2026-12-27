@@ -1,0 +1,20 @@
+{
+  "apiVersion": 2,
+  "id": "project-tasks",
+  "name": "项目任务",
+  "author": "Term Manager",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "panel": {
+    "title": "项目任务"
+  },
+  "permissions": {
+    "fs": ["pick"]
+  },
+  "description": "浏览 package.json 脚本和简单 Make 目标，搜索、收藏并选取命令。",
+  "locale": {
+    "name": "Project Tasks",
+    "title": "Project Tasks",
+    "description": "Find and star npm scripts or simple Make targets, then select a command to copy."
+  }
+}

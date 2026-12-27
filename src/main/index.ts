@@ -17,6 +17,8 @@ import { ThemeRegistry } from './themes'
 import {parsePackage,summary as packageSummary} from './pluginPackages'
 import {PluginMarket} from './pluginMarket'
 import catalog from '../../examples/catalog.json'
+import compareFiles from '../../examples/diff-viewer.tmplugin?raw'
+import projectTasks from '../../examples/project-tasks.tmplugin?raw'
 import testExplorer from '../../examples/test-explorer.tmplugin?raw'
 import textSample from '../../examples/text-stats.tmplugin?raw'
 import examplePlugin from '../../examples/focus-timer.tmplugin?raw'
@@ -542,7 +544,7 @@ function registerIpc(): void {
     }finally{insightJobs.delete(id)}
   })
   ipcMain.handle('plugins:issues',()=>plugins.diagnostics())
-  const examples=new Map([['focus-timer',examplePlugin],['text-stats',textSample],['test-explorer',testExplorer]])
+  const examples=new Map([['focus-timer',examplePlugin],['text-stats',textSample],['test-explorer',testExplorer],['project-tasks',projectTasks],['diff-viewer',compareFiles]])
   const samples=catalog.flatMap(({id,license,sha256})=>{
     const raw=examples.get(id)
     if(!raw)return []
