@@ -6,7 +6,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { watchGpuDemand } from './gpuDemand'
+import { softwareRenderer, watchGpuDemand, watchHistory } from './gpuDemand'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ThemeDef } from './api'
@@ -82,7 +82,8 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
-  const [thumb, setThumb] = useState<Thumb | null>(null)
+  const thumbEl = useRef<HTMLDivElement>(null)
+  const thumbGeometry = useRef<Thumb | null>(null)
   const rafRef = useRef(0)
   // 滚动竞态自愈的「用户动作」打点（挂载 effect 内赋值实现）：拖滑块属于用户
   // 滚动意图，dragThumb 定义在 effect 外，经 ref 转发时间戳调用
@@ -118,17 +119,28 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       rafRef.current = 0
       const vp = viewportRef.current
       const el = ref.current
-      if (!vp || !el) return
+      const slider = thumbEl.current
+      if (!vp || !el || !slider || !visibleRef.current) return
       const track = el.clientHeight
-      const range = vp.scrollHeight - vp.clientHeight
-      setAway(track > 0 && range - vp.scrollTop > 3 && termRef.current?.buffer.active.type === 'normal')
-      if (track === 0 || range < 2) {
-        setThumb((t) => (t === null ? t : null))
+      const viewportHeight = vp.clientHeight
+      const total = vp.scrollHeight
+      const range = total - viewportHeight
+      const offset = vp.scrollTop
+      setAway(track > 0 && range - offset > 3 && termRef.current?.buffer.active.type === 'normal')
+      const prev = thumbGeometry.current
+      if (!track || range < 2) {
+        if (prev) slider.hidden = true
+        thumbGeometry.current = null
         return
       }
-      const height = Math.max(20, Math.round((vp.clientHeight / vp.scrollHeight) * track))
-      const top = Math.round((vp.scrollTop / range) * (track - height))
-      setThumb((t) => (t && t.top === top && t.height === height ? t : { top, height }))
+      // Keep pointer capture on the same node. Scrolling changes position on
+      // every frame, but changes height only on resize or new scrollback.
+      const height = Math.min(track, Math.max(20, Math.round(viewportHeight * track / total)))
+      const top = Math.round(offset / range * (track - height))
+      if (!prev) slider.hidden = false
+      if (prev?.height !== height) slider.style.height = height + 'px'
+      if (prev?.top !== top) slider.style.transform = 'translateY(' + top + 'px)'
+      if (prev?.height !== height || prev.top !== top) thumbGeometry.current = { top, height }
     })
   }, [])
 
@@ -139,7 +151,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     const el = ref.current
     const term = termRef.current
     const fit = fitRef.current
-    if (!el || !term || !fit) return
+    if (!visibleRef.current || !el || !term || !fit) return
     if (el.clientWidth > 0 && el.clientHeight > 0) {
       try {
         fit.fit()
@@ -155,6 +167,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   const dragThumb = (e: React.PointerEvent<HTMLDivElement>) => {
     const vp = viewportRef.current
     const el = ref.current
+    const thumb = thumbGeometry.current
     if (!vp || !el || !thumb) return
     // 拖滑块是用户滚动意图：打时间戳（自愈判定据此区分用户滚动与竞态跳变）
     userScrollRef.current()
@@ -172,10 +185,12 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       syncScrollbar()
     }
     const stop = () => {
+      handle.removeEventListener('lostpointercapture', stop)
       handle.removeEventListener('pointermove', onMove)
       handle.removeEventListener('pointerup', stop)
       handle.removeEventListener('pointercancel', stop)
     }
+    handle.addEventListener('lostpointercapture', stop)
     handle.addEventListener('pointermove', onMove)
     handle.addEventListener('pointerup', stop)
     handle.addEventListener('pointercancel', stop)
@@ -397,6 +412,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       container.removeEventListener('wheel', onWheel)
       viewportRef.current = null
       cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
       onTerminal(termId, null)
       termRef.current = null
       fitRef.current = null
@@ -416,6 +432,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     const term = termRef.current
     if (!term) return
     const stack = resolveFontStack(fontFamily)
+    if (term.options.fontFamily === stack && term.options.fontSize === fontSize) return
     if (term.options.fontFamily !== stack) term.options.fontFamily = stack
     if (term.options.fontSize !== fontSize) term.options.fontSize = fontSize
     fitIfVisible()
@@ -438,16 +455,24 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   // stay warm when hidden, but hidden output must never allocate one.
   const [accelerated, setAccelerated] = useState<string>()
   const visible = !!layoutSize
-  const useGl = gpu && (!gpuOnDemand || accelerated === termId)
+  const wantsGl = gpu && (!gpuOnDemand || accelerated === termId)
+  const [software, setSoftware] = useState(false)
+  const [reading, setReading] = useState(false)
+  const useGl = wantsGl && !(gpuOnDemand && software && reading)
+  useEffect(() => {
+    const term = termRef.current
+    setReading(false)
+    if (term && wantsGl && gpuOnDemand && software) return watchHistory(term, setReading)
+  }, [termId, wantsGl, gpuOnDemand, software])
   useEffect(() => {
     if (!gpu || !gpuOnDemand) {
       setAccelerated(undefined)
       return
     }
     const term = termRef.current
-    if (!term || !visible || useGl) return
+    if (!term || !visible || wantsGl) return
     return watchGpuDemand(term, () => setAccelerated(termId))
-  }, [termId, gpu, gpuOnDemand, visible, useGl])
+  }, [termId, gpu, gpuOnDemand, visible, wantsGl])
 
   // The terminal accepts input before the optional GPU renderer loads.
   // xterm disposes the addon on teardown. On eviction, release its drawing
@@ -465,6 +490,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
         term.loadAddon(addon)
         const canvas = term.element?.querySelector<HTMLCanvasElement>('canvas:not(.xterm-link-layer)')
         const gl = canvas?.getContext('webgl2')
+        if (gl) setSoftware(softwareRenderer(gl))
         release = () => {
           addon.dispose()
           if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
@@ -539,15 +565,9 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
         termRef.current?.scrollToBottom()
         termRef.current?.focus()
       }}>{tr('↓ 回到底部')}</button>}
-      {thumb && (
-        <div className="term-scrollbar">
-          <div
-            className="term-scrollbar-thumb"
-            style={{ top: thumb.top, height: thumb.height }}
-            onPointerDown={dragThumb}
-          />
-        </div>
-      )}
+      <div className="term-scrollbar">
+        <div ref={thumbEl} hidden className="term-scrollbar-thumb" onPointerDown={dragThumb} />
+      </div>
     </div>
   )
 }

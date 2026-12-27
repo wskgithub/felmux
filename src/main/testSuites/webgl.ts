@@ -110,6 +110,12 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
     }, 5000)
   backend.write(idle[1].id, 'seq 1 160; echo GPU_$((40+2))\r')
   check('output-promotes', (await promoted()) && (await paneHas(1, 'GPU_42')))
+  if (argvFlag('--use-angle') === 'swiftshader') {
+    await js('window.__e2eReadHistory(true)')
+    check('software-history-dom', await waitUntil(noCanvas, 4000))
+    await js('window.__e2eReadHistory(false)')
+    check('software-history-return', (await promoted()) && (await paneHas(1, 'GPU_42')))
+  }
   check('pause-acceleration', (await setGpu(false)) && (await noCanvas()))
   check('quiet-again', (await setGpu(true)) && (await noCanvas()))
   await js('window.__e2eScrollTimes()')

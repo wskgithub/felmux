@@ -334,12 +334,20 @@ export async function runScrollSequence(win: BrowserWindow, ctx: SuiteContext): 
   // xterm 的 wheel 处理），键盘通路已被 --e2e-input 验证。该路径完整覆盖自愈的
   // 用户意图链：keydown 先经 customKeyEventHandler 打点 → xterm scrollLines →
   // syncScrollArea 程序化赋值 scrollTop → scroll 事件 → noteScroll 采样已知位置
+  const thumbPosition = () =>
+    js<number>(`(() => {
+      const thumb = [...document.querySelectorAll('.term-scrollbar-thumb')].find(t => t.offsetHeight)
+      return thumb ? thumb.getBoundingClientRect().top : -1
+    })()`)
+  const thumbAtBottom = await thumbPosition()
   await pressKey(win, 'PageUp', ['shift'])
   await delay(200)
   await pressKey(win, 'PageUp', ['shift'])
   await delay(400)
   const s2 = await json<{ type: string; ydisp: number; ybase: number }>('window.__e2eScrollState(1)')
   check('kbd-scroll-up', !!s2 && s2.type === 'normal' && s2.ydisp < s2.ybase, JSON.stringify(s2))
+  const thumbAfterScroll = await thumbPosition()
+  check('thumb-follows', thumbAfterScroll >= 0 && thumbAfterScroll < thumbAtBottom)
 
   // 用户位置保留：冷却用户意图窗口后再震荡 20 轮，视口行必须原样不动、底行
   // 继续增长——跳顶被回滚到原行，拉底（跟随锁被清后输出拽视口）也被

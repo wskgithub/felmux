@@ -501,6 +501,8 @@ to leave.
 
 By default, a quiet prompt starts with DOM rendering. The visible pane requests WebGL when you scroll back, receive rapid output or enter the alternate screen in an app such as Vim. The terminal keeps its selection and scrollback. An accelerated pane can remain cached after output stops.
 
+On SwiftShader, llvmpipe and softpipe, on-demand mode switches to DOM for reading history three or more lines above the bottom. WebGL resumes after 200 ms at the bottom. Hardware and unidentified renderers keep their current path.
+
 Choose a rendering policy under **Settings → Terminal → Rendering**.
 
 - Leave **GPU rendering** and **Enable GPU rendering on demand** on to avoid allocating WebGL buffers for quiet prompts.

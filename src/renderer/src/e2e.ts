@@ -194,6 +194,11 @@ export function setupE2E(ctx: E2ECtx): void {
     return { first: times[0], warm: times.slice(2) }
   }
 
+  w.__e2eReadHistory = (read: boolean) => {
+    const term = ctx.terms.current.get(state.activeId)!
+    if (read) term.scrollLines(-12)
+    else term.scrollToBottom()
+  }
   w.__e2eScrollTimes = async () => {
     const term = ctx.terms.current.get(state.activeId)!
     const buffer = term.buffer.active

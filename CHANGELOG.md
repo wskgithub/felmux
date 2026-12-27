@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.3.0-rc.2 — 2026-12-27
+
+- Move scrollbar motion out of React rendering and skip redundant fits in hidden panes. Use DOM during scrollback on recognized software rasterizers.
+- 滚动条移动时只更新位置，减少重绘并跳过隐藏窗格的无效尺寸计算。识别到软件渲染器时，回看历史使用 DOM。
+
 ## 1.3.0-rc.1 — 2026-12-27
 
 - Add opt-in memory-aware suspension. Keep selections, command markers and reading positions on screen.
