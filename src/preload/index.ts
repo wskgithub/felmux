@@ -12,7 +12,7 @@ import type {
   PluginInfo,PluginChoice,
   Profile,
   BackgroundTerm,
-  RestoredSession,
+  SessionStart,
   SessionUiSync,
   SplitDir,
   TermInfo,
@@ -115,8 +115,8 @@ const api = {
     agentId: string,
     opts?: { dir?: string; fromTermId?: string }
   ): Promise<TermInfo> => ipcRenderer.invoke('agent:launch', agentId, opts),
-  cliReady: (): Promise<OpenDirRequest[]> => ipcRenderer.invoke('cli:ready'),
-  restoreSession: (): Promise<RestoredSession | null> => ipcRenderer.invoke('session:restore'),
+  restoreSession: (defaultProfile?: string): Promise<SessionStart> =>
+    ipcRenderer.invoke('session:restore', defaultProfile),
   replayTerm: (id: string): Promise<string> => ipcRenderer.invoke('session:replay', id),
   syncSession: (payload: SessionUiSync): void => ipcRenderer.send('session:sync', payload),
   quitAll: (): void => ipcRenderer.send('session:quit-all'),

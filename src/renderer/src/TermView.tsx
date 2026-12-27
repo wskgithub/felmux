@@ -6,7 +6,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { SearchAddon } from '@xterm/addon-search'
+import { watchGpuDemand } from './gpuDemand'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ThemeDef } from './api'
@@ -26,6 +26,7 @@ interface Props {
   // GPU 渲染开关（设置页「渲染」节）：开=尝试 WebGL 渲染器，失败/上下文丢失
   // 自动回退 DOM 渲染器；关=DOM。变化即时生效，不重建终端实例
   gpu: boolean
+  gpuOnDemand: boolean
   // OSC 52 剪贴板开关（设置页「剪贴板」节）：关=忽略终端程序发出的写剪贴板
   // 序列。变化即时生效（handler fire 时经 ref 读），不重建终端实例
   osc52: boolean
@@ -35,9 +36,6 @@ interface Props {
   scrollback: number
   onTitle: (title: string) => void
   onTerminal: (id: string, t: Terminal | null) => void
-  // 搜索 addon 实例上交 App（镜像 onTerminal 惯例）：App 的查找框经它对
-  // 对应终端执行 findNext/clearDecorations；term.dispose() 会连带释放 addon
-  onSearchAddon: (id: string, addon: SearchAddon | null) => void
   // fit 后的实测尺寸（termId, cols, rows, 容器像素宽高）：PaneLayout 用它估算
   // cell 尺寸做布局换算与 window 总尺寸上报。pane 几何的权威在 tmux server，
   // TermView 自身不再向 tmux 上报 resize
@@ -79,7 +77,7 @@ function terminalKey(ev: KeyboardEvent): string | undefined {
   if (/^[19;'.:"<>!#$%&*()]$/.test(ev.key)) return ev.key
 }
 
-export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu, osc52, scrollback, onTitle, onTerminal, onSearchAddon, onMetrics, onContextMenu, onInput, onPasteText }: Props) {
+export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu, gpuOnDemand, osc52, scrollback, onTitle, onTerminal, onMetrics, onContextMenu, onInput, onPasteText }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -374,10 +372,6 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     container.addEventListener('wheel', onWheel, { passive: true })
     // 输出由 App 单点分发；这里注册实例本身
     onTerminal(termId, term)
-    // 搜索 addon（Ctrl+Shift+F 查找框的数据面）：与终端同生命周期，一并上报
-    const search = new SearchAddon()
-    term.loadAddon(search)
-    onSearchAddon(termId, search)
     // URL 检测（纯文本里的 http/https 链接）：自定义 handler 直达主进程白名单
     // ——addon 默认 handler 走 window.open，被 setWindowOpenHandler deny 后
     // 返回 null 再赋 location 会 throw。与终端同生命周期（term.dispose 释放）
@@ -404,7 +398,6 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       viewportRef.current = null
       cancelAnimationFrame(rafRef.current)
       onTerminal(termId, null)
-      onSearchAddon(termId, null)
       termRef.current = null
       fitRef.current = null
       restoreSelectionRefresh()
@@ -441,12 +434,27 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     termRef.current?.textarea?.setAttribute('aria-label', promptLabel)
   }, [termId, promptLabel])
 
+  // Monitor only visible panes until they need a GPU. A cached renderer can
+  // stay warm when hidden, but hidden output must never allocate one.
+  const [accelerated, setAccelerated] = useState<string>()
+  const visible = !!layoutSize
+  const useGl = gpu && (!gpuOnDemand || accelerated === termId)
+  useEffect(() => {
+    if (!gpu || !gpuOnDemand) {
+      setAccelerated(undefined)
+      return
+    }
+    const term = termRef.current
+    if (!term || !visible || useGl) return
+    return watchGpuDemand(term, () => setAccelerated(termId))
+  }, [termId, gpu, gpuOnDemand, visible, useGl])
+
   // The terminal accepts input before the optional GPU renderer loads.
   // xterm disposes the addon on teardown. On eviction, release its drawing
   // buffer immediately rather than waiting for a whole renderer GC cycle.
   useEffect(() => {
     const term = termRef.current
-    if (!term || !gpu) return
+    if (!term || !useGl) return
     let cancelled = false
     let release: (() => void) | undefined
     void import('@xterm/addon-webgl').then(({ WebglAddon }) => {
@@ -471,7 +479,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       cancelled = true
       release?.()
     }
-  }, [termId, gpu])
+  }, [termId, useGl])
 
   return (
     // 显隐由外层 .pane-box / .tab-view 的 display 控制（分屏后「标签可见」与

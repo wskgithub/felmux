@@ -444,6 +444,8 @@
   "渲染": "Rendering",
   "Unicode 15 组合字符（实验性）": "Unicode 15 grapheme clusters (experimental)",
   "合并组合 Emoji。若远端程序光标错位，可切回 Unicode 11。切换仅影响新输出。": "Combine emoji sequences. Switch back to Unicode 11 if a remote application misaligns the cursor. Applies to new output only.",
+  "按需启用 GPU": "Enable GPU rendering on demand",
+  "普通提示符使用轻量渲染。滚动回看、快速输出或进入全屏终端时启用 WebGL。关闭此项可在打开标签时启用加速。": "Use lightweight rendering at the prompt. Switch to WebGL for scrollback, rapid output or full-screen apps. Turn this off to request acceleration as soon as a tab opens.",
   "GPU 渲染（WebGL）": "GPU rendering (WebGL)",
   "终端用 WebGL 加速绘制，滚动与高频输出的流畅度更好；即时生效，无需重开标签": "Accelerate scrolling and frequent updates with WebGL. Takes effect immediately.",
   "不可用（驱动不支持/被禁用）或运行中图形上下文丢失时自动回退常规 DOM 渲染，功能不受影响；关闭则一律 DOM 渲染": "Falls back to DOM rendering when WebGL is unavailable or the context is lost. Turn off to always use DOM rendering.",

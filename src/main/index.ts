@@ -1,5 +1,5 @@
 import { tr, language, setLanguage, systemLanguage } from '../shared/i18n'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, screen, shell } from 'electron'
+import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, Notification, protocol, screen, shell } from 'electron'
 import { execFile } from 'child_process'
 import appIcon from '../../build/icon.png?asset'
 import { OutputQueue } from './outputQueue'
@@ -29,8 +29,16 @@ import { PluginStateStore } from './pluginState'
 import { forgetFolder, pluginFsCall, type PluginFsDeps } from './pluginFs'
 import { registerTmplugProtocol } from './pluginProtocol'
 import { TmuxBackend, type TermInfo } from './tmux'
-import type { StartupState, OpenDirRequest, SessionTab, SessionUiSync, TabGroup } from '../shared/types'
+import type { StartupState, SessionStart, OpenDirRequest, SessionTab, SessionUiSync, TabGroup } from '../shared/types'
 
+// No application menu on Linux. Avoid building Electron's default menus
+// before creating the window and intercepting Alt shortcuts used by shells.
+Menu.setApplicationMenu(null)
+// Bound the renderer's young-generation allocation during tab bursts. Leave
+// custom V8 flags intact and do not cap scrollback or the long-lived heap.
+if (!app.commandLine.hasSwitch('js-flags')) {
+  app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=8')
+}
 const registry = new ProfileRegistry()
 const settingsStore = new SettingsStore()
 const sessionStore = new SessionStore()
@@ -94,7 +102,7 @@ ipcMain.on('plugins:panel-keys',(e,keys:unknown)=>{
 })
 
 // 外部目录请求（CLI --open-dir= / 第二次启动）的排队区：
-// 渲染层 cli:ready 之前先入队，之后就绪后直接推送，避免事件丢失。
+// 渲染层 session:restore 之前先入队，之后就绪后直接推送，避免事件丢失。
 // agentId 存在 = 在该目录启动指定 agent（Nautilus 子菜单 / CLI --agent=）
 const pendingOpenDirs: OpenDirRequest[] = []
 let rendererReady = false
@@ -768,14 +776,15 @@ function registerIpc(): void {
       arch: process.arch, electron: process.versions.electron, chrome: process.versions.chrome,
       session: process.env.XDG_SESSION_TYPE ?? 'unknown',
       scaleFactors: screen.getAllDisplays().map((d) => d.scaleFactor),
-      gpuRequested: settingsStore.get().gpuRendering, scrollback: settingsStore.get().scrollbackLines,
+      gpuRequested: settingsStore.get().gpuRendering, gpuOnDemand: settingsStore.get().gpuOnDemand,
+      scrollback: settingsStore.get().scrollbackLines,
       transport: backend.transport, nativeBytes: backend.nativeBytes,
       scrollbackBudget: settingsStore.get().scrollbackBudget, dataChunks: output.received, dataMessages: output.sent,
       panes: panes.length, parkedPanes: panes.filter((p) => p.parked).length
     }, null, 2)
   })
 
-  ipcMain.handle('term:create', async (_e, profileId: string, cwd?: unknown) => {
+  const createTerm = async (profileId: string, cwd?: unknown) => {
     // 插件注入的 profile 同走此口：渲染层永远只传 id 引用（「插件:局部」），
     // 命令体一律由主进程侧注册表解析——不给渲染层开「任意命令直传」的面
     const profile = resolveProfile(profileId)
@@ -783,7 +792,8 @@ function registerIpc(): void {
     const info = await backend.create(profile, cwd === undefined ? undefined : await requiredDir(cwd))
     persistSession() // 新窗口立即可恢复（不等渲染层 debounce 上报）
     return info
-  })
+  }
+  ipcMain.handle('term:create', (_e, profileId: string, cwd?: unknown) => createTerm(profileId, cwd))
 
   // AI Agent 列表：每次调用重探（$PATH + 常见全局 bin 目录），右键菜单/设置页
   // 打开时拉取——运行中新装的 agent 无需重启即入菜单
@@ -817,18 +827,14 @@ function registerIpc(): void {
     return info
   })
 
-  // 渲染层完成 onOpenDir 订阅后调用：取走排队中的目录并放开后续推送
-  ipcMain.handle('cli:ready', (): OpenDirRequest[] => {
-    restoringView = false
-    rendererReady = true
-    return pendingOpenDirs.splice(0)
-  })
-
   // 会话恢复：附着成功时返回前台标签与分组/活跃/改名态（一次性，取后即清）。
   // 后台标签不在这里面。promptRestore：上次「移到后台」退出后，这次要先问。
   // 先等后端就绪再读结果（见 backendStarted 注释）
   ipcMain.on('session:retry', () => backend.retryConnection())
-  ipcMain.handle('session:restore', async (event) => {
+  ipcMain.handle('session:restore', async (event, defaultProfile: unknown): Promise<SessionStart> => {
+    // The renderer has subscribed to output. Keep external requests queued
+    // through attachment so they cannot race the saved foreground tabs.
+    restoringView = false
     // 首次附着失败可能早于渲染进程的事件订阅。
     if (backend.disconnected) event.sender.send('term:connection', backend.connectionState)
     if (backendStarted) await backendStarted.catch(() => undefined)
@@ -838,17 +844,27 @@ function registerIpc(): void {
     const saved = sessionStore.get()
     const promptRestore = !!saved?.promptRestore && backend.backgroundCount() > 0
     const interrupted = interruptedTabs.length > 0
-    if (tabs.length === 0 && !promptRestore && !interrupted) return null
+    rendererReady = true
+    const dirs = pendingOpenDirs.splice(0)
+    if (tabs.length === 0 && !promptRestore && !interrupted) {
+      // Start the default shell while React paints the window, in the same
+      // round trip. Profile lookup and session persistence match Ctrl+Shift+T.
+      if (!dirs.length && !backend.disconnected && typeof defaultProfile === 'string' && defaultProfile) {
+        return { dirs, created: await createTerm(defaultProfile) }
+      }
+      return { dirs }
+    }
     const ids = new Set(tabs.map((t) => t.id))
     const missing = interruptedTabs.filter((t) => !ids.has(t.id)).map((t) => t.title)
     interruptedTabs = []
-    return {
+    const restored = {
       interrupted, missing, tabs,
       groups: (saved?.groups ?? []).filter((g) => tabs.some((t) => t.groupId === g.id)),
       activeId: saved && ids.has(saved.activeId) ? saved.activeId : (tabs[0]?.id ?? ''),
       renamed: (saved?.tabs ?? []).filter((t) => t.renamed && ids.has(t.id)).map((t) => t.id),
       promptRestore
     }
+    return { dirs, restored }
   })
 
   ipcMain.handle('session:pane-busy', (_e, id: unknown) =>
@@ -1060,25 +1076,24 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
   }
 
   app.whenReady().then(async () => {
-    registry.load()
     settingsStore.load()
     applyLanguage()
-    sessionStore.load()
-    themes.load()
-    pluginPerms.load()
-    pluginState.load()
     // 启动即按存档主题定向：dark/light 覆盖，system 交给系统偏好；
     // 必须在 createWindow 之前，窗口装饰（darkTheme）取的是此刻的有效值
     nativeTheme.themeSource = settingsStore.get().theme
-    registerIpc()
-    registerTmplugProtocol(plugins)
-
-    const attach = !isolatedRun || testRun?.attach ? sessionStore.attachCandidate() ?? undefined : undefined
-    interruptedTabs = attach?.tabs ?? []
     try {
-      // Start Chromium loading before the synchronous plugin scan. The scan
-      // finishes in this turn, before IPC or any plugin request can run.
+      // Let Chromium start the document while we synchronously prepare the
+      // initial snapshot. No IPC can be delivered before this turn completes.
+      registerTmplugProtocol(plugins)
       if (!testRun?.smoke) createWindow()
+      registry.load()
+      sessionStore.load()
+      themes.load()
+      pluginPerms.load()
+      pluginState.load()
+      registerIpc()
+      const attach = !isolatedRun || testRun?.attach ? sessionStore.attachCandidate() ?? undefined : undefined
+      interruptedTabs = attach?.tabs ?? []
       plugins.load()
       if (testRun?.smoke) {
         await backend.start()

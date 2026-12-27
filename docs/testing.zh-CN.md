@@ -39,12 +39,13 @@ old=dist/baseline/linux-unpacked/term-manager
 new=dist/candidate/linux-unpacked/term-manager
 python3 ci/bench-startup.py --runs 7 "$old" "$new"
 python3 ci/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
-python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader "$old" "$new"
+python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader --burst "$old" "$new"
+python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 ```
 
 从创建进程计时。`shownMs` 记录窗口可见时间，`readyMs` 等到 Bash 的 Ctrl+G 绑定写出标记，包含按键轮询开销。默认预先填充独立的用户字体缓存，`--empty-font-cache` 每轮重新生成。两种模式都保留系统磁盘缓存，结果分开比较。
 
-`electronPssMiB` 在首次响应一秒后读取 Linux `smaps_rollup`，汇总 Electron 进程，排除 tmux 和 Shell。指定 `--tabs` 时，每次用 Ctrl+Shift+T 新建标签，验证不同 Bash 进程的按键响应，最后静置两秒再采样 `workspacePssMiB`。不强制垃圾回收。SwiftShader 是软件 WebGL。超过六个标签时，未缓存的标签先用 DOM 显示，停留 250 毫秒再尝试加速。优先保留可见分屏，后台最多额外保留一个窗格，总上限六个。用 `--e2e-webgl` 和 `--e2e-webgl-fallback` 检查回退与重新激活。
+`electronPssMiB` 在首次响应一秒后读取 Linux `smaps_rollup`，汇总 Electron 进程，排除 tmux 和 Shell。指定 `--tabs` 时，每次用 Ctrl+Shift+T 新建标签，验证不同 Bash 进程的按键响应，最后静置两秒再采样 `workspacePssMiB`。不强制垃圾回收。`--swiftshader` 提供软件 WebGL，默认按需启用。仅测试提示符时可能仍使用 DOM。`--burst` 在空闲采样后让前台 Bash 输出 1,024 行，等两秒再采样 `afterOutputPssMiB`。`--eager-gpu` 通过临时设置关闭按需模式，用于单独比较主动加速。超过六个标签时，未缓存的标签停留 250 毫秒后才有资格启用加速。优先保留可见分屏，后台最多额外保留一个窗格，总上限六个。用 `--e2e-webgl` 和 `--e2e-webgl-fallback` 检查回退与重新激活。
 
 ## 本地检查
 

@@ -19,7 +19,7 @@ import { combo } from '../../shared/shortcuts'
 import { activePane, inputTargets } from './panes'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Terminal } from '@xterm/xterm'
-import type { SearchAddon } from '@xterm/addon-search'
+import { SearchAddon } from '@xterm/addon-search'
 import {
   api,
   nextGroupColor,
@@ -273,13 +273,19 @@ export default function App({ language, initial }: { language: Language; initial
     for (const t of terms.current.values()) t.unicode.activeVersion = settings.graphemes ? '15-graphemes' : '11'
   }, [settings.graphemes])
   const pendingHit = useRef<Hit>()
-  // 搜索 addon 注册表（TermView 上报，镜像 terms Map 惯例）：查找框经它对
-  // 活跃终端执行 findNext/clearDecorations；终端销毁时上报 null 一并移除
-  const searchAddons = useRef(new Map<string, SearchAddon>())
-  const registerSearchAddon = (id: string, addon: SearchAddon | null) => {
-    if (addon) searchAddons.current.set(id, addon)
-    else searchAddons.current.delete(id)
-  }
+  // Search is optional. A resumed pane may reuse its id with a new Terminal.
+  const searchAddons = useRef(new WeakMap<Terminal, SearchAddon>())
+  const searchAddon = useCallback((id: string) => {
+    const term = terms.current.get(id)
+    if (!term) return
+    let addon = searchAddons.current.get(term)
+    if (!addon) {
+      addon = new SearchAddon()
+      term.loadAddon(addon)
+      searchAddons.current.set(term, addon)
+    }
+    return addon
+  }, [])
   // 早期输出缓冲：瞬逝命令（echo/一次性脚本）的 %output 可能跑赢 TermView 挂载
   // 注册，届时 terms.get(id) 为空、直接 write 会静默丢数据（交互 shell 提示符
   // 到得晚所以从未暴露；插件快捷命令让它成一等场景）。按 id 暂存，注册时冲刷
@@ -441,6 +447,39 @@ export default function App({ language, initial }: { language: Language; initial
     terms.current.get(resolveActiveTermId())?.focus()
   }, [resolveActiveTermId])
 
+  function preferredProfileId() {
+    const ps = profilesRef.current
+    const { defaultProfileId: def, connections } = settingsRef.current
+    const local = ps.filter((p) => !connections.some((c) => c.id === p.id))
+    return ps.find((p) => p.id === def && p.available !== false)?.id ??
+      (local.find((p) => p.available !== false) ?? local[0])?.id
+  }
+
+  function showCreatedTab(info: TermInfo) {
+    setCreateError('')
+    setTabs((ts) => [...ts, info])
+    setActiveId(info.id)
+    setSettingsOpen(false)
+    emitTmEvent('tab-created', { id: info.id, profileId: info.profileId })
+  }
+
+  const newTab = useCallback(async (profileId?: string, cwd?: string): Promise<TermInfo | undefined> => {
+    if (disconnected.current) return
+    const pid = profileId || preferredProfileId()
+    if (!pid) return undefined
+    let info: TermInfo
+    try {
+      info = await api.createTerm(pid, cwd)
+    } catch (e) {
+      // 后端不可用（tmux 缺失/服务器死了）不能只静默 reject：用户按了新建却毫无反馈
+      console.error('[term] create failed:', e)
+      setCreateError(e instanceof Error ? e.message : String(e))
+      return undefined
+    }
+    showCreatedTab(info)
+    return info
+  }, [])
+
   useLayoutEffect(() => {
     let alive = true
     // 代码级插件宿主：先装全局对象与依赖（脚本注入前必须就位），再订阅快照
@@ -498,43 +537,6 @@ export default function App({ language, initial }: { language: Language; initial
       refreshAgents()
       window.addEventListener('focus', refreshAgents)
     }, { timeout: 500 })
-    setPermPrompts(loadCodePlugins(pluginInfosRef.current))
-    void api.cliReady().then(async (dirs) => {
-      if (!alive) return
-      // 会话恢复先于外部目录请求：--open-dir / --agent 冷启动（Nautilus 右键）
-      // 此前会直接跳过恢复，留下已附着却不可见的会话；且 newTab 抢在主进程
-      // 附着流程完成前执行，新窗口会落进附着的副产品 session 被连带销毁
-      //（永久空白标签）。先取恢复态，再追加目录标签，两件事都被主进程启动
-      // 门闩串行化。恢复成功则不再裸启动开默认终端
-      const restored = await api.restoreSession()
-      if (!alive) return
-      if (restored?.interrupted) {
-        setInterruption({ attached: restored.tabs.length, missing: restored.missing ?? [] })
-        setNotice(true)
-      }
-      if (restored && restored.tabs.length > 0) {
-        restored.renamed.forEach((id) => renamed.current.add(id))
-        tabsRef.current = restored.tabs
-        groupsRef.current = restored.groups
-        setTabs(restored.tabs)
-        setGroups(restored.groups)
-        setActiveId(restored.activeId || restored.tabs[0]!.id)
-      }
-      // 上次「移到后台」退出：先问，默认新标签和外部目录都等用户答完
-      if (restored?.promptRestore) {
-        bootDirsRef.current = dirs
-        setChoice({ type: 'boot' })
-        return
-      }
-      for (const d of dirs) {
-        if (d.agentId) void launchAgent(d.agentId, { dir: d.dir })
-        else void newTab(undefined, d.dir)
-      }
-      if (dirs.length || tabsRef.current.length) return
-      // 裸启动（应用菜单/命令行，无右键或 CLI 目录请求，无可恢复会话）开一个
-      // 默认终端；cwd 不传，后端回退 ~（profile.cwd 优先）
-      void newTab()
-    })
     const offConnection = api.onConnection((state) => {
       disconnected.current = state !== 'ready'
       setConnection(state)
@@ -594,6 +596,48 @@ export default function App({ language, initial }: { language: Language; initial
         return next
       })
     })
+    // Subscribe before the main process starts the shell. Early data stays
+    // buffered until the corresponding Terminal is mounted.
+    const session = api.restoreSession(preferredProfileId())
+    const prompts = loadCodePlugins(pluginInfosRef.current)
+    if (prompts.length) setPermPrompts(prompts)
+    void session.then(({ dirs, restored, created }) => {
+      if (!alive) return
+      if (created) {
+        showCreatedTab(created)
+        return
+      }
+      // 会话恢复先于外部目录请求：--open-dir / --agent 冷启动（Nautilus 右键）
+      // 此前会直接跳过恢复，留下已附着却不可见的会话；且 newTab 抢在主进程
+      // 附着流程完成前执行，新窗口会落进附着的副产品 session 被连带销毁
+      //（永久空白标签）。先取恢复态，再追加目录标签，两件事都被主进程启动
+      // 门闩串行化。恢复成功则不再裸启动开默认终端
+      if (restored?.interrupted) {
+        setInterruption({ attached: restored.tabs.length, missing: restored.missing ?? [] })
+        setNotice(true)
+      }
+      if (restored && restored.tabs.length > 0) {
+        restored.renamed.forEach((id) => renamed.current.add(id))
+        tabsRef.current = restored.tabs
+        groupsRef.current = restored.groups
+        setTabs(restored.tabs)
+        setGroups(restored.groups)
+        setActiveId(restored.activeId || restored.tabs[0]!.id)
+      }
+      // 上次「移到后台」退出：先问，默认新标签和外部目录都等用户答完
+      if (restored?.promptRestore) {
+        bootDirsRef.current = dirs
+        setChoice({ type: 'boot' })
+        return
+      }
+      for (const d of dirs) {
+        if (d.agentId) void launchAgent(d.agentId, { dir: d.dir })
+        else void newTab(undefined, d.dir)
+      }
+      if (restored && !dirs.length && !tabsRef.current.length) void newTab()
+    }).catch((error) => {
+      if (alive) setCreateError(error instanceof Error ? error.message : String(error))
+    })
     return () => {
       alive = false
       offData()
@@ -606,38 +650,7 @@ export default function App({ language, initial }: { language: Language; initial
       window.cancelIdleCallback(agentScan)
       window.removeEventListener('focus', refreshAgents)
     }
-  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, refreshAgents])
-
-  const newTab = async (profileId?: string, cwd?: string): Promise<TermInfo | undefined> => {
-    if (disconnected.current) return
-    const ps = profilesRef.current
-    let pid = profileId
-    if (!pid) {
-      // 无显式 profile 的新建（+ 直建、Ctrl+Shift+T、Nautilus/CLI 打开目录）优先用默认终端；
-      // 默认未设置、已删除或未安装时回退原有规则（首个可用 profile）
-      const def = settingsRef.current.defaultProfileId
-      const local = ps.filter((p) => !settingsRef.current.connections.some((c) => c.id === p.id))
-      pid =
-        (def ? ps.find((p) => p.id === def && p.available !== false) : undefined)?.id ??
-        (local.find((p) => p.available !== false) ?? local[0])?.id
-    }
-    if (!pid) return undefined
-    let info: TermInfo
-    try {
-      info = await api.createTerm(pid, cwd)
-    } catch (e) {
-      // 后端不可用（tmux 缺失/服务器死了）不能只静默 reject：用户按了新建却毫无反馈
-      console.error('[term] create failed:', e)
-      setCreateError(e instanceof Error ? e.message : String(e))
-      return undefined
-    }
-    setCreateError('')
-    setTabs((ts) => [...ts, info])
-    setActiveId(info.id)
-    setSettingsOpen(false)
-    emitTmEvent('tab-created', { id: info.id, profileId: info.profileId })
-    return info
-  }
+  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, newTab, refreshAgents])
 
   // 在指定目录（dir，外部指名）或某 pane 的当前工作目录（fromTermId，右键菜单）
   // 新标签启动 AI Agent：与 newTab 同构收尾。解析失败主进程已回退为普通终端标签
@@ -1507,7 +1520,6 @@ export default function App({ language, initial }: { language: Language; initial
   const paneEvents = {
     shellTitle: usePaneEvent(shellTitle),
     registerTerminal: usePaneEvent(registerTerminal),
-    registerSearchAddon: usePaneEvent(registerSearchAddon),
     openTermContextMenu: usePaneEvent(openTermContextMenu),
     sendInput: usePaneEvent(sendInput),
     pasteText: usePaneEvent(pasteText),
@@ -1621,7 +1633,7 @@ export default function App({ language, initial }: { language: Language; initial
               scheme={scheme}
               onTitle={paneEvents.shellTitle}
               onTerminal={paneEvents.registerTerminal}
-              onSearchAddon={paneEvents.registerSearchAddon}
+              gpuOnDemand={settings.gpuOnDemand}
               onContextMenu={paneEvents.openTermContextMenu}
               onInput={paneEvents.sendInput}
               onPasteText={paneEvents.pasteText}
@@ -1660,7 +1672,7 @@ export default function App({ language, initial }: { language: Language; initial
           {searchOpen && (
             <TermSearch
               activeId={resolveActiveTermId()}
-              getAddon={(id) => searchAddons.current.get(id)}
+              getAddon={searchAddon}
               dark={dark}
               queryMem={lastQuery}
               initialQuery={lastQuery.current}

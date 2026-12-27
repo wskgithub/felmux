@@ -2,7 +2,6 @@ import { tr } from '../../shared/i18n'
 import { useShortcutHints } from './useShortcuts'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
-import type { SearchAddon } from '@xterm/addon-search'
 import { api, type PaneGeom, type ThemeDef } from './api'
 import { TermView } from './TermView'
 
@@ -31,10 +30,10 @@ interface Props {
   scrollback: number
   scheme: ThemeDef
   gpuPanes: Set<string>
+  gpuOnDemand: boolean
   osc52: boolean
   onTitle: (id: string, title: string) => void
   onTerminal: (id: string, t: Terminal | null) => void
-  onSearchAddon: (id: string, addon: SearchAddon | null) => void
   onContextMenu: (x: number, y: number) => void
   onInput: (id: string, data: string) => void
   onPasteText: (id: string, text: string) => void
@@ -56,10 +55,10 @@ export const PaneLayout = memo(function PaneLayout({
   scrollback,
   scheme,
   gpuPanes,
+  gpuOnDemand,
   osc52,
   onTitle,
   onTerminal,
-  onSearchAddon,
   onContextMenu,
   onInput,
   onPasteText,
@@ -361,7 +360,7 @@ export const PaneLayout = memo(function PaneLayout({
                 osc52={osc52}
                 onTitle={(t) => onTitle(b.id, t)}
                 onTerminal={onTerminal}
-                onSearchAddon={onSearchAddon}
+                gpuOnDemand={gpuOnDemand}
                 onMetrics={handleMetrics}
                 onContextMenu={onContextMenu}
                 onInput={(d) => onInput(b.id, d)}
@@ -392,7 +391,7 @@ export const PaneLayout = memo(function PaneLayout({
               >
                 <TermView
                   termId={p.id}
-                  layoutSize={visible ? `${r.width}x${r.height}` : ''}
+                  layoutSize={visible && (!layout.zoomedId || p.zoomed) ? `${r.width}x${r.height}` : ''}
                   fontFamily={fontFamily}
                   fontSize={fontSize}
                   scrollback={scrollback}
@@ -401,7 +400,7 @@ export const PaneLayout = memo(function PaneLayout({
                   osc52={osc52}
                   onTitle={(t) => onTitle(p.id, t)}
                   onTerminal={onTerminal}
-                  onSearchAddon={onSearchAddon}
+                  gpuOnDemand={gpuOnDemand}
                   onMetrics={handleMetrics}
                   onContextMenu={onContextMenu}
                   onInput={(d) => onInput(p.id, d)}

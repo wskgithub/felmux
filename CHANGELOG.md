@@ -7,6 +7,8 @@ All notable changes to Term Manager are documented in this file.
 
 ## 1.3.0 — 2026-12-27
 
+- Open the first shell during session initialization and load search support on first use. Quiet prompts now use DOM rendering until scrollback, rapid output or a full-screen app calls for WebGL. Disable on-demand rendering under Terminal settings to keep the previous behavior.
+- 启动时合并会话恢复与首个终端的创建，首次查找时再加载搜索插件。普通提示符使用轻量渲染，回看历史、快速输出或进入全屏应用时按需启用 WebGL。可在终端设置中关闭按需模式，沿用原来的加速方式。
 - Fetch startup settings once and load Settings and WebGL on demand. Reuse module checks only for byte-identical built-in plugins. Large workspaces release hidden GPU buffers while retaining live shells and scrollback.
 - 启动时合并读取配置，按需加载设置页与 WebGL。仅内容与构建时完全一致的内置插件复用模块检查结果。多标签工作区主动释放后台图形缓冲，保留终端进程与回滚记录。
 - Batch tmux output in a bundled Rust module with automatic TypeScript fallback. Shorten interactive input batching, speed up large pastes and avoid redundant updates in hidden tabs and plugin diagnostics. Check the active transport in diagnostics.

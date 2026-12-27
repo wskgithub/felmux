@@ -54,13 +54,13 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
     return marker
   }
   // 设置页「终端」节开关 GPU（同 palette 套件的 setViaSettingsPage 模式）
-  const setGpu = async (on: boolean): Promise<boolean> => {
+  const setGpu = async (on: boolean, name = 'gpuRendering'): Promise<boolean> => {
     await js('window.__e2eSettings && window.__e2eSettings(true)')
     await delay(300)
     await js(`document.querySelectorAll('.settings-nav-item')[1]?.click()`)
     await delay(200)
     const ok = await js<boolean>(
-      `(() => { const cb = document.querySelector('[data-setting="gpuRendering"]'); ` +
+      `(() => { const cb = document.querySelector('[data-setting="${name}"]'); ` +
         `if (!cb) return false; if (cb.checked !== ${on}) cb.click(); return cb.checked === ${on} })()`
     )
     await delay(250)
@@ -72,6 +72,7 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
   // 回退模式：WebGL 被禁用，addon 创建必走 catch → 全部 DOM 渲染、输入输出完好
   if (argvHas('--e2e-webgl-fallback')) {
     await startTabs(1)
+    check('fallback-request', await setGpu(false, 'gpuOnDemand'))
     const rs = await renderState()
     check('fallback-no-canvas', rs.length >= 2 && rs.every((e) => !e.canvas), JSON.stringify(rs))
     const marker = await echo('WGLF')
@@ -94,13 +95,35 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
   }
 
   // ── 常规模式 ──
-  const prev = await js<{ gpuRendering: boolean; theme: string; fontSize: number }>(
+  const prev = await js<{ gpuRendering: boolean; gpuOnDemand: boolean; theme: string; fontSize: number }>(
     'window.api.getSettings()'
   )
 
-  // 1) 默认设置（gpuRendering=true）下裸启动 + 追加 1 = 2 个终端全 WebGL，
-  //    输入→后端→shell→回显→WebGL 绘制链路完整
+  // 1) 默认轻量显示，快速输出、回看和备用屏幕按需升级。
   await startTabs(1)
+  const idle = await renderState()
+  check('quiet-shell', prev.gpuOnDemand && idle.length === 2 && (await noCanvas()))
+  const promoted = () =>
+    waitUntil(async () => {
+      const panes = await renderState()
+      return panes[0]?.id === idle[0].id && !panes[0].canvas && panes[1]?.id === idle[1].id && panes[1].canvas
+    }, 5000)
+  backend.write(idle[1].id, 'seq 1 160; echo GPU_$((40+2))\r')
+  check('output-promotes', (await promoted()) && (await paneHas(1, 'GPU_42')))
+  check('pause-acceleration', (await setGpu(false)) && (await noCanvas()))
+  check('quiet-again', (await setGpu(true)) && (await noCanvas()))
+  await js('window.__e2eScrollTimes()')
+  check('scroll-promotes', await promoted())
+  check('reset-demand', (await setGpu(false)) && (await setGpu(true)) && (await noCanvas()))
+  backend.write(idle[1].id, "printf '\\033[?1049h'\r")
+  check('alternate-promotes', await promoted())
+  backend.write(idle[1].id, "printf '\\033[?1049l'; echo RESTORED_$((6*7))\r")
+  check(
+    'preserve-output',
+    (await waitUntil(() => paneHas(1, 'RESTORED_42'), 4000)) && (await paneHas(1, 'GPU_42'))
+  )
+  // 原有主动加速路径仍可切换，继续覆盖开关、同屏预算和回收。
+  check('eager-mode', (await setGpu(false, 'gpuOnDemand')) && (await waitUntil(allCanvas, 4000)))
   const rs0 = await renderState()
   check('webgl-active', rs0.length >= 2 && rs0.every((e) => e.canvas), JSON.stringify(rs0))
   const m1 = await echo('WGL1')
@@ -198,15 +221,16 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
 
   // 8) 还原（字号/主题/GPU 走 IPC 直写主进程；进程即将退出，渲染层内存态无需跟随）
   await js(
-    `window.api.setSettings({ gpuRendering: ${prev.gpuRendering}, fontSize: ${prev.fontSize}, ` +
+    `window.api.setSettings({ gpuRendering: ${prev.gpuRendering}, gpuOnDemand: ${prev.gpuOnDemand}, fontSize: ${prev.fontSize}, ` +
       `theme: '${prev.theme}' })`
   )
-  const final = await js<{ gpuRendering: boolean; theme: string; fontSize: number }>(
+  const final = await js<{ gpuRendering: boolean; gpuOnDemand: boolean; theme: string; fontSize: number }>(
     'window.api.getSettings()'
   )
   check(
     'settings-restored',
     final.gpuRendering === prev.gpuRendering &&
+      final.gpuOnDemand === prev.gpuOnDemand &&
       final.theme === prev.theme &&
       final.fontSize === prev.fontSize,
     JSON.stringify({ final, prev })

@@ -39,12 +39,13 @@ old=dist/baseline/linux-unpacked/term-manager
 new=dist/candidate/linux-unpacked/term-manager
 python3 ci/bench-startup.py --runs 7 "$old" "$new"
 python3 ci/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
-python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader "$old" "$new"
+python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader --burst "$old" "$new"
+python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 ```
 
 `shownMs` measures process launch to a visible window. `readyMs` waits for a Bash Ctrl+G binding to write a marker and includes key polling overhead. The default run primes a private user font cache. Compare `--empty-font-cache` separately. Neither mode clears the OS page cache.
 
-`electronPssMiB` sums Linux `smaps_rollup` across Electron processes one second after the first response, excluding tmux and shells. With `--tabs`, the probe opens tabs using Ctrl+Shift+T, checks a distinct Bash process for each response and samples `workspacePssMiB` after two idle seconds. No garbage collection is forced. SwiftShader provides software WebGL. Above six tabs, uncached tabs start with DOM rendering and request acceleration after 250 ms of focus. Visible panes have priority, with at most one additional background pane and six contexts in total. Use `--e2e-webgl` and `--e2e-webgl-fallback` to check fallback and reactivation.
+`electronPssMiB` sums Linux `smaps_rollup` across Electron processes one second after the first response, excluding tmux and shells. With `--tabs`, the probe opens tabs using Ctrl+Shift+T, checks a distinct Bash process for each response and samples `workspacePssMiB` after two idle seconds. No garbage collection is forced. `--swiftshader` provides software WebGL. With on-demand rendering, a quiet prompt can still use the DOM. After idle sampling, `--burst` writes 1,024 lines from the foreground Bash and samples `afterOutputPssMiB` two seconds later. Use `--eager-gpu` to compare immediate acceleration with a temporary settings file. Above six tabs, uncached tabs become eligible after 250 ms of focus. Visible panes have priority, with at most one additional background pane and six contexts in total. Use `--e2e-webgl` and `--e2e-webgl-fallback` to check fallback and reactivation.
 
 ## Local checks
 

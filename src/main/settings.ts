@@ -102,6 +102,7 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
   if (typeof raw.sidebarVisible === 'boolean') {
     out.sidebarVisible = raw.sidebarVisible
   }
+  if (typeof raw.gpuOnDemand === 'boolean') out.gpuOnDemand = raw.gpuOnDemand
   if (typeof raw.gpuRendering === 'boolean') {
     out.gpuRendering = raw.gpuRendering
   }

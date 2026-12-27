@@ -13,7 +13,17 @@ import { selection } from '../src/renderer/src/WorkspacePreview'
 import { decodeOsc52 } from '../src/renderer/src/osc52'
 import { singleDeviceReplies } from '../src/main/testSuites/deviceReplies'
 
+import { OutputBurst } from '../src/renderer/src/gpuDemand'
 import { gpuTargets } from '../src/renderer/src/gpuPanes'
+
+test('普通回显不触发加速，持续写入和突发多行输出触发加速', () => {
+  const burst = new OutputBurst(0)
+  for (let i = 0; i < 20; i++) assert.equal(burst.update(200 * i, i), false)
+  for (let i = 0; i < 7; i++) assert.equal(burst.update(4000 + 5 * i, 20), false)
+  assert.equal(burst.update(4040, 20), true)
+  assert.equal(burst.update(5000, 28), true)
+  assert.equal(burst.update(5500, 1), false)
+})
 
 test('GPU 名额优先分给焦点和可见分屏，放大后只保留一个存活的后台窗格', () => {
   const tabs = [...'abcdefg'].map(id => ({ id, title: id, profileId: 'bash' }))

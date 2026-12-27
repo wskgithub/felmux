@@ -631,6 +631,15 @@ export function SettingsPage({
                     onChange({ gpuRendering: v })
                   )}
                 />
+                {settings.gpuRendering && (
+                  <ToggleRow
+                    name={tr('按需启用 GPU')}
+                    desc={tr('普通提示符使用轻量渲染。滚动回看、快速输出或进入全屏终端时启用 WebGL。关闭此项可在打开标签时启用加速。')}
+                    input={toggleInput('gpuOnDemand', settings.gpuOnDemand, (v) =>
+                      onChange({ gpuOnDemand: v })
+                    )}
+                  />
+                )}
                 <Note>{tr('不可用（驱动不支持/被禁用）或运行中图形上下文丢失时自动回退常规 DOM 渲染，功能不受影响；关闭则一律 DOM 渲染')}</Note>
               </Group>
               <Group title={tr('剪贴板')}>

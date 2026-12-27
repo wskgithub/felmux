@@ -446,7 +446,7 @@ export interface AgentEntry {
   usedHint: boolean
 }
 
-// cli:open-dir / cli:ready 的排队请求：agentId 存在 = 在 dir 启动该 agent
+// cli:open-dir / session:restore 的排队请求：agentId 存在 = 在 dir 启动该 agent
 //（Nautilus 子菜单 / CLI --agent=），否则 = 原有「打开目录」语义
 export interface OpenDirRequest {
   dir: string
@@ -497,6 +497,7 @@ export interface AppSettings {
   //（驱动不支持/被开关禁用）或运行中上下文丢失时自动回退 DOM 渲染器，功能
   // 不受影响；关闭后一律 DOM 渲染。即时生效，不重建已开终端
   gpuRendering: boolean
+  gpuOnDemand: boolean
   // 终端程序写系统剪贴板（OSC 52，默认开）：任意 pane 内程序（含 ssh 远端
   // 经转发到达的序列）输出的 OSC 52 可把文本写入系统剪贴板——ssh 远程复制
   // 的主通路。有 1MB 解码上限防滥用；读方向（'?' 查询）一律不响应，剪贴板
@@ -565,6 +566,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   confirmMultiline: true,
   sidebarVisible: false,
   gpuRendering: true,
+  gpuOnDemand: true,
   osc52Copy: true,
   customAgents: [],
   hiddenAgents: []
@@ -665,6 +667,12 @@ export interface UnparkedTab {
   tab: TermInfo
   renamed: boolean
   group?: TabGroup
+}
+
+export interface SessionStart {
+  dirs: OpenDirRequest[]
+  restored?: RestoredSession
+  created?: TermInfo
 }
 
 // 会话恢复数据（session:restore 一次性返回给渲染层）
@@ -782,8 +790,7 @@ export interface Api {
   // 新标签启动 agent：cwd 取 dir（外部指名）或 fromTermId 所在 pane 的当前目录。
   // 只传 id，命令体由主进程注册表解析（term:create 同一安全约定）
   launchAgent(agentId: string, opts?: { dir?: string; fromTermId?: string }): Promise<TermInfo>
-  cliReady(): Promise<OpenDirRequest[]>
-  restoreSession(): Promise<RestoredSession | null>
+  restoreSession(defaultProfile?: string): Promise<SessionStart>
   replayTerm(id: string): Promise<string>
   syncSession(payload: SessionUiSync): void
   quitAll(): void

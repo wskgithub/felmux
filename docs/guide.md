@@ -493,21 +493,15 @@ to leave.
 
 ## GPU rendering
 
-Terminals render through the WebGL renderer (`@xterm/addon-webgl`) by default —
-fast output and large-scrollback scrolling are noticeably smoother than with the DOM
-renderer; glyphs live on the GPU in a texture atlas instead of per-frame DOM layout.
-Works out of the box, nothing to configure:
+By default, a quiet prompt starts with DOM rendering. The visible pane requests WebGL when you scroll back, receive rapid output or enter the alternate screen in an app such as Vim. The terminal keeps its selection and scrollback. An accelerated pane can remain cached after output stops.
 
-- **Automatic fallback**: if the WebGL context cannot be created (driver unsupported /
-  disabled by the environment) or is lost at runtime (GPU reset, or the browser's
-  context-count limit), the terminal falls back to the DOM renderer with no functional
-  impact; when tabs exceed the context limit the oldest terminals degrade one by one
-  and self-heal — no crash
-- **Settings toggle** (Terminal → Rendering): off forces the DOM renderer everywhere;
-  the switch applies live without recreating open terminals (terminals created
-  afterwards follow the new setting)
-- Up to six panes use WebGL, with priority given to the focused pane, visible
-  splits and recently used panes. Other panes keep their scrollback using DOM rendering.
+Choose a rendering policy under **Settings → Terminal → Rendering**.
+
+- Leave **GPU rendering** and **Enable GPU rendering on demand** on to avoid allocating WebGL buffers for quiet prompts.
+- Turn off **Enable GPU rendering on demand** to request WebGL as soon as a pane is eligible.
+- Turn off **GPU rendering** to use DOM rendering everywhere. The terminal also falls back to DOM rendering if the driver is unavailable or a context is lost.
+
+These settings apply immediately. Up to six panes can use WebGL, prioritizing the focused pane and visible splits. Above six tabs, an uncached tab becomes eligible after 250 ms of focus, with at most one extra pane cached in the background.
 
 ## AI Agent launching (auto-discovery)
 

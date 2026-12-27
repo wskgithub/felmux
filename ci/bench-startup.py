@@ -45,7 +45,7 @@ def xdo(*args, search=False):
     return result.stdout.splitlines()
 
 
-def run(executable, font_cache, software_gl, tabs=1):
+def run(executable, font_cache, software_gl, tabs=1, eager_gpu=False, burst=False):
     with tempfile.TemporaryDirectory() as home:
         root = Path(home)
         env = dict(os.environ, HOME=home, SHELL='/bin/bash', TMUX_TMPDIR=home,
@@ -59,6 +59,16 @@ def run(executable, font_cache, software_gl, tabs=1):
             (root / 'cache/fontconfig').symlink_to(font_cache, target_is_directory=True)
         (root / '.bashrc').write_text(r"""bind -x '"\C-g":echo ready > "$HOME/ready.$BASHPID"'
 """)
+        if burst:
+            with (root / '.bashrc').open('a') as rc:
+                rc.write(r"""tm_burst() { printf '%s\n' {1..1024}; echo "$BASHPID" > "$HOME/output"; }
+bind -x '"\C-b":tm_burst'
+""")
+        if eager_gpu:
+            config = root / 'config/term-manager'
+            config.mkdir(parents=True)
+            (config / 'settings.json').write_text(json.dumps(
+                dict(version=1, gpuRendering=True, gpuOnDemand=False)))
         command = [executable, '--no-sandbox', '--user-data-dir=' + home + '/config/term-manager']
         if software_gl:
             command.extend(['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
@@ -96,6 +106,19 @@ def run(executable, font_cache, software_gl, tabs=1):
                     time.sleep(2)
                     workspace['tabs'] = tabs
                     workspace['workspacePssMiB'], _ = electron_pss(app.pid, executable)
+                if burst:
+                    xdo('key', 'ctrl+b')
+                    deadline = time.monotonic() + 5
+                    marker = root / 'output'
+                    while not marker.exists() or not marker.stat().st_size:
+                        if app.poll() is not None or time.monotonic() > deadline:
+                            raise RuntimeError('Bash did not finish the output burst')
+                        time.sleep(0.01)
+                    pid = marker.read_text().strip()
+                    if not (root / ('ready.' + pid)).is_file():
+                        raise RuntimeError('Unexpected shell after output burst')
+                    time.sleep(2)
+                    workspace['afterOutputPssMiB'], _ = electron_pss(app.pid, executable)
                 xdo('key', 'ctrl+shift+q')
                 if app.wait(timeout=8) != 0:
                     raise RuntimeError('abnormal exit')
@@ -117,6 +140,8 @@ def main():
     parser.add_argument('--tabs', type=int, default=1, help='also sample idle memory after opening N tabs')
     parser.add_argument('--runs', type=int, default=7)
     parser.add_argument('--empty-font-cache', action='store_true')
+    parser.add_argument('--eager-gpu', action='store_true', help='request WebGL even for a quiet shell')
+    parser.add_argument('--burst', action='store_true', help='also sample after 1,024 lines of Bash output')
     parser.add_argument('--swiftshader', action='store_true')
     args = parser.parse_args()
     apps = [p.resolve(strict=True) for p in args.packages]
@@ -129,13 +154,14 @@ def main():
         results = {app: [] for app in apps}
         for i in range(args.runs):
             for app in (apps if i % 2 == 0 else reversed(apps)):
-                sample = run(app, fonts, args.swiftshader, args.tabs)
+                sample = run(app, fonts, args.swiftshader, args.tabs, args.eager_gpu, args.burst)
                 results[app].append(sample)
                 print(json.dumps(dict(app=str(app), run=i + 1, **sample)), flush=True)
         for app, samples in results.items():
             median = {key: statistics.median(s[key] for s in samples) for key in samples[0]}
             print(json.dumps(dict(app=str(app), median=median, runs=args.runs,
-                                  emptyFontCache=not fonts, swiftshader=args.swiftshader)))
+                                  emptyFontCache=not fonts, swiftshader=args.swiftshader,
+                                  eagerGpu=args.eager_gpu, burst=args.burst)))
 
 
 if __name__ == '__main__':
