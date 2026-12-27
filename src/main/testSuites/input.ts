@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard } from 'electron'
 import { randomUUID } from 'crypto'
-import { mkdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { SuiteContext } from './context'
 import { delay, argvFlag, waitUntil, typeChars, pressKey, wheel, argvHas } from './helpers'
@@ -21,8 +21,11 @@ export async function runStartupSequence(win: BrowserWindow, { backend }: SuiteC
     () => js('window.__e2ePaneLinesWith(0, "bootping").some(row => row.text === "bootping")'),
     4000
   )
-  const ok = done && ordered && tabs === 1 && echo
-  console.log('E2E_STARTUP_RESULT ' + JSON.stringify({ ok, tabs, done, ordered, rows: rows.length, echo }))
+  const extraLogin = existsSync(join(app.getPath('home'), 'extra-login'))
+  const ok = done && ordered && tabs === 1 && echo && !extraLogin
+  console.log(
+    'E2E_STARTUP_RESULT ' + JSON.stringify({ ok, tabs, done, ordered, rows: rows.length, echo, extraLogin })
+  )
   if (argvHas('--e2e-quit')) {
     await backend.dispose()
     app.exit(ok ? 0 : 1)

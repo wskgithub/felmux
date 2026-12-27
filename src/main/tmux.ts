@@ -374,6 +374,10 @@ export class TmuxBackend {
     this.socketName = socketName
     const args = ['-C', '-u', '-L', socketName]
     if (attach) args.push('attach-session', '-t', '=' + attach)
+    // A plain tmux -C starts a login shell, executing the user's startup
+    // scripts even though the placeholder window will be discarded. With
+    // multiple argv entries tmux execs sleep directly without a shell.
+    else args.push('new-session', '-s', 'tmgr-' + process.pid, '/bin/sleep', 'infinity')
     this.proc = spawn('tmux', args, { cwd: os.homedir() })
     const proc = this.proc
     proc.stdout.on('data', (chunk: Buffer) => this.proc === proc && this.onData(chunk))
@@ -527,32 +531,15 @@ export class TmuxBackend {
     this.gonePanes.clear()
     this.spawnClient(`termmgr-${randomInt(2 ** 46)}`)
 
-    // tmux -C 启动时自动创建并挂载一个会话（含一个默认 shell 窗口）。
-    // 等它就绪后收编：改名作为工作会话；绝不能 kill 最后一个会话（服务器会随之退出）。
-    for (let i = 0; i < 24 && !this.session; i++) {
-      try {
-        const r = await this.send(`display-message -p '#{session_id}'`, true, 1200)
-        const s = r[r.length - 1]?.trim() ?? ''
-        if (s.startsWith('$')) this.session = s
-      } catch {
-        await delay(200)
-      }
-    }
-    if (!this.session) {
-      // 兜底：自建会话并挂载
-      const r = await this.send(`new-session -d -P -F '#{session_id}' -s tmgr-${process.pid}`)
-      this.session = r[r.length - 1]?.trim() ?? ''
-      if (!this.session.startsWith('$')) throw new Error('tmux: server not ready')
-      await this.send(`attach-session -t ${this.session}`)
-    } else {
-      await this.send(`rename-session -t ${this.session} tmgr-${process.pid}`)
-      const w = await this.send(`display-message -p '#{window_id}'`)
-      this.autoWindow = w[w.length - 1]?.trim() ?? ''
-    }
+    // The control client is attached to our named session. Query all three
+    // identifiers together and retain only this window for later cleanup.
+    const [identity] = await this.send("display-message -p '#{session_id} #{window_id} #{pid}'")
+    const match = identity?.match(/^(\$\d+) (@\d+) (\d+)$/)
+    if (!match) throw Error('tmux: missing fresh session identity')
+    this.session = match[1]
+    this.autoWindow = match[2]
+    this.serverPid = match[3]
     this.sessionName = `tmgr-${process.pid}`
-    const [pid] = await this.send("display-message -p '#{pid}'")
-    if (!/^\d+$/.test(pid)) throw Error('tmux: missing server pid')
-    this.serverPid = pid
     this.connected()
   }
 

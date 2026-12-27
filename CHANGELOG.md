@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.3.0-rc.3 — 2026-12-27
+
+- Avoid a redundant login shell, load optional dialogs on demand and compare startup latency and process memory across builds.
+- 避免临时窗口重复执行登录脚本，按需加载工具对话框，新增启动耗时对照和分进程内存采样。
+
 ## 1.3.0-rc.2 — 2026-12-27
 
 - Move scrollbar motion out of React rendering and skip redundant fits in hidden panes. Use DOM during scrollback on recognized software rasterizers.

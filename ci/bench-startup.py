@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import tempfile
 import time
 
 
-def electron_pss(pid, executable):
+def electron_pss(pid, executable, breakdown=None):
     # Chromium may fork from any thread. Count only this executable, once per
     # process, so tmux, shells, xdotool and the X server stay out of the total.
     pending, seen, kib = [pid], set(), 0
@@ -24,7 +25,16 @@ def electron_pss(pid, executable):
             if not (proc / 'exe').samefile(executable):
                 continue
             lines = (proc / 'smaps_rollup').read_text().splitlines()
-            kib += int(next(line for line in lines if line.startswith('Pss:')).split()[1])
+            size = int(next(line for line in lines if line.startswith('Pss:')).split()[1])
+            kib += size
+            if breakdown is not None:
+                # Chromium may replace NUL argument separators with spaces.
+                try:
+                    match = re.search(rb'(?:^|[\x00 ])--type=([a-z-]+)', (proc / 'cmdline').read_bytes())
+                except FileNotFoundError:
+                    match = None
+                role = 'main' if child == pid else (match[1].decode() if match else 'other')
+                breakdown[role] = breakdown.get(role, 0) + size
             seen.add(child)
             for path in (proc / 'task').glob('*/children'):
                 try:
@@ -96,8 +106,16 @@ bind -x '"\C-b":tm_burst'
                 wait_for_shell(1)
                 ready = time.monotonic()
                 time.sleep(1)
-                pss, processes = electron_pss(app.pid, executable)
                 workspace = {}
+
+                def measure(stage):
+                    roles = {}
+                    snapshot = electron_pss(app.pid, executable, roles)
+                    workspace[stage + 'ByProcessMiB'] = {
+                        role: round(size / 1024, 2) for role, size in roles.items()}
+                    return snapshot
+
+                pss, processes = measure('initial')
                 if tabs > 1:
                     for count in range(2, tabs + 1):
                         xdo('key', '--delay', '0', 'ctrl+shift+t')
@@ -105,7 +123,7 @@ bind -x '"\C-b":tm_burst'
                         wait_for_shell(count)
                     time.sleep(2)
                     workspace['tabs'] = tabs
-                    workspace['workspacePssMiB'], _ = electron_pss(app.pid, executable)
+                    workspace['workspacePssMiB'], _ = measure('workspace')
                 if burst:
                     xdo('key', 'ctrl+b')
                     deadline = time.monotonic() + 5
@@ -118,7 +136,7 @@ bind -x '"\C-b":tm_burst'
                     if not (root / ('ready.' + pid)).is_file():
                         raise RuntimeError('Unexpected shell after output burst')
                     time.sleep(2)
-                    workspace['afterOutputPssMiB'], _ = electron_pss(app.pid, executable)
+                    workspace['afterOutputPssMiB'], _ = measure('afterOutput')
                 xdo('key', 'ctrl+shift+q')
                 if app.wait(timeout=8) != 0:
                     raise RuntimeError('abnormal exit')
@@ -158,7 +176,8 @@ def main():
                 results[app].append(sample)
                 print(json.dumps(dict(app=str(app), run=i + 1, **sample)), flush=True)
         for app, samples in results.items():
-            median = {key: statistics.median(s[key] for s in samples) for key in samples[0]}
+            median = {key: statistics.median(s[key] for s in samples) for key, value in samples[0].items()
+                      if isinstance(value, (int, float))}
             print(json.dumps(dict(app=str(app), median=median, runs=args.runs,
                                   emptyFontCache=not fonts, swiftshader=args.swiftshader,
                                   eagerGpu=args.eager_gpu, burst=args.burst)))

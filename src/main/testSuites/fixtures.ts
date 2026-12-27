@@ -4,6 +4,7 @@ import { join } from 'path'
 
 export function prepareFixtures(root: string, suite: string) {
   if (suite === 'startup') {
+    writeFileSync(join(root, 'home', '.bash_profile'), 'echo login >> "$HOME/extra-login"\n')
     writeFileSync(join(root, 'home', '.bashrc'), "printf 'BOOT_%050d\\n' {1..6000}\necho BOOT_DONE\n")
     writeFileSync(join(app.getPath('userData'), 'settings.json'), '{"version":1,"scrollbackLines":8000}')
   }

@@ -7,12 +7,10 @@ import { useTerminalReading } from './useTerminalReading'
 import { Resources, useIdleTabs } from './Resources'
 import { GlobalSearch, highlightHit, type Hit } from './GlobalSearch'
 import { capture, type Workspace, type WindowState } from './workspaceData'
-import { Workspaces } from './Workspaces'
 import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from './TaskStatus'
 import { PastePrompt, deliver, type Paste } from './PastePrompt'
 import { activeDialog, ShortcutContext, useShortcuts, type Tool } from './useShortcuts'
-import { TabPicker, type ClosedTab } from './TabPicker'
-import { CommandHistory } from './CommandHistory'
+import type { ClosedTab } from './TabPicker'
 import { enableHistory } from './history'
 import { TerminalStatus } from './TerminalStatus'
 import { combo } from '../../shared/shortcuts'
@@ -75,7 +73,6 @@ function insertTab(ts: TermInfo[], tab: TermInfo): TermInfo[] {
 }
 import { PluginPermissionModal } from './PluginPermissionModal'
 import { SessionPrompt } from './SessionPrompt'
-import { BackgroundList } from './BackgroundList'
 import {
   dispatchTermData,
   emitTmEvent,
@@ -111,6 +108,10 @@ function takeTabOut(ts: TermInfo[], id: string): { list: TermInfo[]; tab: TermIn
 }
 
 const SettingsPage = lazy(() => import('./SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })))
+const CommandHistory = lazy(() => import('./CommandHistory').then(({ CommandHistory }) => ({ default: CommandHistory })))
+const Workspaces = lazy(() => import('./Workspaces').then(({ Workspaces }) => ({ default: Workspaces })))
+const TabPicker = lazy(() => import('./TabPicker').then(({ TabPicker }) => ({ default: TabPicker })))
+const BackgroundList = lazy(() => import('./BackgroundList').then(({ BackgroundList }) => ({ default: BackgroundList })))
 const emptyPanes: PaneGeom[] = []
 const noGpu = new Set<string>()
 
@@ -1778,6 +1779,7 @@ export default function App({ language, initial }: { language: Language; initial
           focusPane(id)
           requestAnimationFrame(() => terms.current.get(id)?.focus())
         }} />}
+      <Suspense fallback={<div className="perm-overlay utility-overlay" role="status" aria-busy="true" />}>
       {tool === 'tabs' && <TabPicker tabs={[...tabs].sort((a, b) => recentIds.current.indexOf(a.id) - recentIds.current.indexOf(b.id))}
         closed={closedTabs} layout={(item) => { setClosedLayout(item); setTool('workspaces') }} close={() => { setTool(null); focusActiveTerm() }}
         open={(id) => { setTool(null); activateTab(id) }} reopen={reopen} />}
@@ -1820,6 +1822,7 @@ export default function App({ language, initial }: { language: Language; initial
           if (active) setActiveId(active)
         }}
         close={() => { setClosedLayout(undefined); setTool(null); focusActiveTerm() }} />}
+      </Suspense>
       {paste && !choice && <PastePrompt paste={paste} finish={finishPaste}
         names={paste.targets.map((id) => {
           const tabId = tabOfPane(id)
@@ -1883,7 +1886,7 @@ export default function App({ language, initial }: { language: Language; initial
           }}
         />
       )}
-      {bgOpen && <BackgroundList onClose={() => { setBgOpen(false); focusActiveTerm() }} onRestored={adoptUnparked} />}
+      {bgOpen && <Suspense fallback={<div className="perm-overlay utility-overlay" role="status" aria-busy="true" />}><BackgroundList onClose={() => { setBgOpen(false); focusActiveTerm() }} onRestored={adoptUnparked} /></Suspense>}
       </div>
       {ctxMenu && (
         <ContextMenu

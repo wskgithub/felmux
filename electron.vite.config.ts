@@ -46,7 +46,9 @@ function buildInfo() {
   try {
     const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim()
     revision = git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain') ? '-dirty' : '')
-  } catch { /* 源码压缩包不含 .git */ }
+  } catch {
+    /* 源码压缩包不含 .git */
+  }
   return { revision, utc: new Date().toISOString() }
 }
 
@@ -68,7 +70,7 @@ export default defineConfig({
     define: { ...defines, __BUILTIN_PLUGIN_DIGESTS__: JSON.stringify(checkedPlugins) },
     // 默认配置下 rollup 不会摇掉 __E2E__=false 分支里失去引用的函数声明，
     // 'smallest' 把它们连同死分支一起剔除（入口模块顶层语句始终保留，安全）
-    build: { rollupOptions: { treeshake: 'smallest' } }
+    build: { minify: keepE2E ? false : 'esbuild', rollupOptions: { treeshake: 'smallest' } }
   },
   preload: {},
   renderer: {

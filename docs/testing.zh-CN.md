@@ -47,6 +47,13 @@ python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 
 `electronPssMiB` 在首次响应一秒后读取 Linux `smaps_rollup`，汇总 Electron 进程，排除 tmux 和 Shell。指定 `--tabs` 时，每次用 Ctrl+Shift+T 新建标签，验证不同 Bash 进程的按键响应，最后静置两秒再采样 `workspacePssMiB`。不强制垃圾回收。`--swiftshader` 提供软件 WebGL，默认按需启用。仅测试提示符时可能仍使用 DOM。`--burst` 在空闲采样后让前台 Bash 输出 1,024 行，等两秒再采样 `afterOutputPssMiB`。`--eager-gpu` 通过临时设置关闭按需模式，用于单独比较主动加速。超过六个标签时，未缓存的标签停留 250 毫秒后才有资格启用加速。优先保留可见分屏，后台最多额外保留一个窗格，总上限六个。用 `--e2e-webgl` 和 `--e2e-webgl-fallback` 检查回退与重新激活。
 
+每次测量按进程角色记录 `initialByProcessMiB`、`workspaceByProcessMiB` 和 `afterOutputByProcessMiB`，未测阶段省略。比较脚本核对交替顺序并重算中位数。可选的阈值指定允许增加的百分比，至少需要三组对照，超出时返回非零退出码。建议在同一台空闲设备上重复测量后设置阈值。
+
+```sh
+python3 ci/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
+python3 ci/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
+```
+
 ## 本地检查
 
 无需显示环境即可运行 `npm run check`。`npm run test:unit` 验证 CSI、OSC、UTF-8 和 tmux 分片、窗格隔离、回放和待发送输入。

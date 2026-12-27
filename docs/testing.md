@@ -47,6 +47,13 @@ python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 
 `electronPssMiB` sums Linux `smaps_rollup` across Electron processes one second after the first response, excluding tmux and shells. With `--tabs`, the probe opens tabs using Ctrl+Shift+T, checks a distinct Bash process for each response and samples `workspacePssMiB` after two idle seconds. No garbage collection is forced. `--swiftshader` provides software WebGL. With on-demand rendering, a quiet prompt can still use the DOM. After idle sampling, `--burst` writes 1,024 lines from the foreground Bash and samples `afterOutputPssMiB` two seconds later. Use `--eager-gpu` to compare immediate acceleration with a temporary settings file. Above six tabs, uncached tabs become eligible after 250 ms of focus. Visible panes have priority, with at most one additional background pane and six contexts in total. Use `--e2e-webgl` and `--e2e-webgl-fallback` to check fallback and reactivation.
 
+Each sample also groups PSS by process role in `initialByProcessMiB`, `workspaceByProcessMiB` and `afterOutputByProcessMiB` when those stages are present. The comparison script verifies alternating pairs, recomputes medians and can fail a run when the permitted percentage increase is exceeded. Thresholds require at least three pairs. Use a quiet host and set budgets from repeated measurements on the same hardware.
+
+```sh
+python3 ci/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
+python3 ci/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
+```
+
 ## Local checks
 
 Run `npm run check` without a display. The standalone `npm run test:unit`
