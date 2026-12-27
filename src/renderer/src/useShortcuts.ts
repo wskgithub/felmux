@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { actions, combo, type Action, type Overrides } from '../../shared/shortcuts'
-import type { AppSettings } from './api'
+import { api, type AppSettings } from './api'
 import { enhanced } from './keyboard'
 
 export type Tool = 'tabs' | 'global' | 'workspaces' | 'history' | 'resources'
@@ -35,6 +35,16 @@ interface Handlers {
 export function useShortcuts(options: Handlers) {
   const ref = useRef(options)
   ref.current = options
+  useEffect(()=>{
+    const globalActions = ['quit','palette','settings','plugins','workspaces'] as const
+    const keys = options.settings.shortcuts
+    return api.onPanelShortcut(globalActions.map(a=>combo(keys,a)).filter(Boolean), chord=>{
+      if(!document.activeElement?.matches('iframe.plugin-panel-frame') ||
+        document.querySelector('.perm-overlay, .utility-overlay, [data-record]')) return
+      const action=globalActions.find(a=>combo(ref.current.settings.shortcuts,a)===chord)
+      if(action)ref.current.run(action)
+    })
+  },[options.settings.shortcuts])
   // 捕获阶段统一分派，禁用的组合键不会再被单个 xterm 的旧绑定截获。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

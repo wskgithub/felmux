@@ -134,6 +134,12 @@ const api = {
   dismissRestorePrompt: (): Promise<void> => ipcRenderer.invoke('session:dismiss-prompt'),
   quitChoice: (choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]> =>
     ipcRenderer.invoke('session:quit-choice', choice),
+  onPanelShortcut:(chords,cb)=>{
+    const listener=(_event:Electron.IpcRendererEvent,chord:string)=>cb(chord)
+    ipcRenderer.on('plugins:panel-shortcut',listener)
+    ipcRenderer.send('plugins:panel-keys',chords)
+    return ()=>{ipcRenderer.removeListener('plugins:panel-shortcut',listener);ipcRenderer.send('plugins:panel-keys',[])}
+  },
   onQuitPrompt: (cb: () => void): (() => void) => {
     const handler = (): void => cb()
     ipcRenderer.on('session:quit-prompt', handler)

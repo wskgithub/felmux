@@ -10,11 +10,13 @@ root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 mkdir -p "$root"/{deb,rpm,image}
 
-dpkg-deb -x "$dir/$deb" "$root/deb"
-rpm2cpio "$dir/$rpm" | (cd "$root/rpm" && cpio -idm --no-absolute-filenames)
-(cd "$root/image" && "$dir/$image" --appimage-extract > /dev/null)
-
+# Extract only one application tree at a time on space-constrained builders.
 for format in deb rpm image; do
+  case "$format" in
+    deb) dpkg-deb -x "$dir/$deb" "$root/deb" ;;
+    rpm) rpm2cpio "$dir/$rpm" | (cd "$root/rpm" && cpio -idm --no-absolute-filenames) ;;
+    image) (cd "$root/image" && "$dir/$image" --appimage-extract > /dev/null) ;;
+  esac
   echo "Checking $format"
   if [[ "$format" == image ]]; then
     app="$root/image/squashfs-root"
@@ -37,6 +39,7 @@ for format in deb rpm image; do
   echo "Files translations verified for $format"
   cmp "$app/resources/app.asar" "$dir/linux-unpacked/resources/app.asar"
   timeout 90 xvfb-run -a bash ci/check-release.sh "$app"
+  rm -rf -- "$root/$format"
 done
 
 (cd "$dir" && sha256sum "$deb" "$rpm" "$image" > SHA256SUMS && sha256sum --check --strict SHA256SUMS)

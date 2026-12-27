@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.2.0-rc.1 — 2026-12-27
+
+- First release candidate for community plugins and project workspaces. Keep palette, settings, plugin panel, workspace and quit shortcuts active in plugin frames. Verify Linux packages one at a time to reduce temporary disk usage.
+- 社区插件与项目工作区首个候选版。修复面板聚焦时命令面板、设置、插件、工作区和退出快捷键失效的问题。逐个验证 Linux 安装包，降低磁盘占用。
+
 ## 1.2.0-beta.2 — 2026-12-27
 
 - Save whole local tabs under the active directory or copy a project template to another checkout without its startup command.

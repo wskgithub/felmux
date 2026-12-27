@@ -794,6 +794,7 @@ export interface Api {
   dismissRestorePrompt(): Promise<void>
   // 关程序对话框。idle 返回被关掉的空闲标签 id；all/park 会退出进程
   quitChoice(choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]>
+  onPanelShortcut(chords: string[], cb: (chord:string)=>void): () => void
   onQuitPrompt(cb: () => void): () => void
   onOpenDir(cb: (req: OpenDirRequest) => void): () => void
   write(id: string, data: string | Uint8Array): void

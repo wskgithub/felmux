@@ -1,6 +1,6 @@
 # Roadmap / 路线图
 
-## 1.2.0 · Community plugins and project workflows / 社区插件与项目工作流
+## 1.2.0-rc.1 · Community plugins and project workflows / 社区插件与项目工作流
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
@@ -9,6 +9,7 @@
 | Alpha 3 | Author tooling, local debugging and publishing templates / 开发工具、调试与发布模板 |
 | Beta 1 | Diff Viewer and Project Tasks / 差异查看器与项目任务 |
 | Beta 2 | Project workspaces / 项目工作区 |
+| RC1 | Plugin keyboard focus, terminal regression and package verification / 插件快捷键、终端回归与安装包验证 |
 
 Alpha 1 works offline. A signature shows continuity of the signing key. Check its fingerprint with the publisher before trusting a new plugin. Alpha 2 adds user-selected HTTPS catalogs. Key rotation is future work.
 

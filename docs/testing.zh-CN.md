@@ -16,6 +16,8 @@
 
 运行 `TM_BENCH_PLUGINS=1 npm run test:unit` 可分别测量 24 个开发目录、24 个未签名包和 24 个签名包的重复扫描，并验证 1,000 轮签名包安装、升级、回退和移除。每个脚本约 64 KB，预热一次后记录 30 轮，查看 `PLUGIN_REFRESH_MS`。该指标仅包含注册表刷新与列表生成。
 
+完整 `ci/regressions.sh` 会在本地生成临时 HTTPS 证书并启动回环目录，测试主动加载、拒绝被改动的包、签名预览和安装。它也通过 X11 原生按键测试插件帧的焦点行为。单独运行 ecosystem 默认跳过 TLS 夹具。项目恢复测试覆盖目录缺失、迁移副本和启动命令移除。
+
 `npm run test:plugins` 创建和打包临时插件，验证内置插件及示例，检查脚本语法错误和示例包与源码的一致性。
 构建后运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-ecosystem --e2e-quit`。
 套件会用临时用户目录验证安装预览、窄屏按钮、卸载清理、拒绝权限、重复启停、真实命令输入以及 30,000 行输出。

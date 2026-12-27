@@ -87,6 +87,11 @@ hub.on('background:closed', () => {
 hub.on('session:reconciled', () => persistSession())
 
 let mainWindow: BrowserWindow | null = null
+let panelKeys=new Set<string>()
+ipcMain.on('plugins:panel-keys',(e,keys:unknown)=>{
+  if(e.sender!==mainWindow?.webContents||e.senderFrame!==e.sender.mainFrame)return
+  if(Array.isArray(keys)&&keys.length<=8&&keys.every(s=>typeof s==='string'&&s.length<64))panelKeys=new Set(keys)
+})
 
 // 外部目录请求（CLI --open-dir= / 第二次启动）的排队区：
 // 渲染层 cli:ready 之前先入队，之后就绪后直接推送，避免事件丢失。
@@ -255,7 +260,20 @@ function createWindow(): void {
     setTimeout(() => { if (!contents.isDestroyed() && !finishing && !closeFinished) contents.reload() }, failures.length * 250)
   })
   contents.on('before-input-event', (e, input) => {
-    if (input.type !== 'keyDown' || !input.control || input.alt || input.meta || input.isComposing) return
+    if (input.type !== 'keyDown' || input.meta || input.isComposing) return
+    // Cross-origin panel keyboard events do not bubble into the host. Match
+    // only native input against the active terminal profile's global shortcuts.
+    if ((input.control||input.alt||input.shift) && contents.focusedFrame?.url.startsWith('tmplug://')) {
+      const key=/^(Key[A-Z]|Digit[0-9])$/.test(input.code)?input.code.slice(-1):
+        input.key.length===1?input.key.toUpperCase():input.key
+      const chord=(input.control?'Ctrl+':'')+(input.alt?'Alt+':'')+(input.shift?'Shift+':'')+key
+      if(panelKeys.has(chord)){
+        e.preventDefault()
+        if(!input.isAutoRepeat)contents.send('plugins:panel-shortcut',chord)
+        return
+      }
+    }
+    if (!input.control || input.alt) return
     if (!['+', '=', '-', '0'].includes(input.key)) return
     e.preventDefault()
     const step = input.key === '-' ? -1 : 1

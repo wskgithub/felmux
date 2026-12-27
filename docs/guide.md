@@ -206,6 +206,18 @@ The app checks all profiles and local directories before opening any tabs.
 Enter a replacement absolute path for this restore or skip affected tabs.
 Repairs, skips and partial failures suppress the startup command.
 
+### Reuse a project layout
+
+In `Ctrl+Shift+O`, name a template and choose **Save current project**. The active pane's working directory becomes the project root. Only whole tabs with all panes running local shells in that directory or below it are kept. For a tab with a mix of projects, use **Save current window** instead.
+
+Select a saved local layout, expand **Reuse in another project**, and specify a new name and existing absolute directory. Check the displayed common root. All relative subdirectories must exist. The copy preserves splits, drops startup commands and leaves the original intact. No files are copied. Choose Restore separately to open the terminals.
+
+### Plugin panels
+
+In Settings → Plugins → Discover, install Diff Viewer, Test Explorer or Project Tasks from the offline list. The file picker and report folder are separate grants. Review or revoke them under Permissions. A saved [community catalog](plugin-sdk.md) connects only when explicitly loaded or when downloading a package preview. Independently check the author fingerprint on first install.
+
+With a panel focused, the active profile's shortcuts for palette, settings, plugins, workspaces and quit still work. Input inside the terminal keeps its normal pass-through behavior.
+
 ### Reading output and managing SSH connections
 
 Use Ctrl+wheel to change terminal font size. Right-click a pane or press

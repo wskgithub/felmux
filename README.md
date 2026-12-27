@@ -22,11 +22,17 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-## 1.2.0 Alpha 1 · Review plugin access
+## 1.2.0 RC1 · From changed lines to failing tests
+
+**Keep your layout when you switch repositories.** Press `Ctrl+Shift+O`, enter a name and choose **Save current project**. Select the template and choose **Reuse in another project**. Splits and relative directories carry over. Startup commands are dropped. Existing templates and processes stay in place.
+
+Try [Diff Viewer](examples/diff-viewer/) and [Project Tasks](examples/project-tasks/) in Discover. Compare two files with original and updated line numbers, or find a command in package.json or Makefile and click to select it for copying with `Ctrl+C`. Each tool asks only for the file picker.
 
 Open **Settings → Plugins → Discover** and install [Test Explorer](examples/test-explorer/). Pick a JUnit XML file, or select a report directory to switch between XML files. Search for a failure and expand it to see its message. Both permissions are optional and independent.
 
 Under **Permissions**, search by plugin or capability, filter session-only choices and revoke access. The preview highlights permission changes and shows the signing key fingerprint for signed packages. [Learn how to sign a package](docs/plugin-sdk.md).
+
+Teams can [host an HTTPS plugin catalog](docs/plugin-sdk.md). Enter the URL in Discover and load it on demand. Downloaded previews are checked against the listing, signature and digest. You confirm each installation. This candidate ships without a default public online source.
 
 ## Plugin Center
 
@@ -48,7 +54,7 @@ Browse the offline examples in **Settings → Plugins → Discover**. Review ind
 
 ## Install v1.0.0 on Linux x86-64
 
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). These downloads are for the stable release. Build this branch to try Alpha 1.
+[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). These downloads are for the stable release. Build this branch to try 1.2.0 RC1.
 
 Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.

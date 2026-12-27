@@ -21,11 +21,17 @@ Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，
 - **双手留在键盘上。** 放大窗格、拆成独立标签，或把快捷键交给终端程序处理。记不住快捷键时，按 `Ctrl+Shift+P` 搜索操作。
 - **从当前目录继续。** 浏览和预览文件、粘贴带引号的路径，或就地启动已安装的 AI 命令行工具。SSH 连接沿用系统 OpenSSH 配置。
 
-## 1.2.0 Alpha 1 · 插件权限与来源
+## 1.2.0 RC1 · 从代码差异到失败用例
+
+**换一个仓库，沿用熟悉的终端布局。** 按 `Ctrl+Shift+O`，填入名称后点「仅保存当前项目」。选中模板后使用「复制到其他项目」，保留分屏和相对子目录，启动命令会被移除。原有工作区和进程保持不变。
+
+在「发现」里试试[差异查看器](examples/diff-viewer/)和[项目任务](examples/project-tasks/)。前者并排标注两个文本的行号，后者能从 package.json 或 Makefile 找到常用命令，点击选中后按 `Ctrl+C` 复制。两个面板都只请求单文件选择权限。
 
 在 **设置 → 插件 → 发现** 安装[测试报告](examples/test-explorer/)。打开单份 JUnit XML，或选择报告目录后切换文件。筛选失败用例，点开查看错误详情。单文件和目录权限可以分别勾选。
 
 **权限中心** 支持按插件或权限搜索、筛选本次授权、直接撤销访问。更新预览会列出权限变化，已签名包还会显示密钥指纹。[了解如何签名](docs/plugin-sdk.zh-CN.md)。
+
+团队可以[搭建自己的 HTTPS 插件目录](docs/plugin-sdk.zh-CN.md)，把地址填入「发现」页。目录按需加载，下载预览时校验签名与摘要，安装仍需本人确认。此候选版未预置公共在线源。
 
 ## 插件中心
 
@@ -47,7 +53,7 @@ Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，
 
 ## 在 Linux x86-64 上安装 v1.0.0
 
-[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。以下是稳定版安装包。体验 Alpha 1 请从当前分支构建。
+[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。以下是稳定版安装包。体验 1.2.0 RC1 请从当前分支构建。
 
 在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS)，运行
 `sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。

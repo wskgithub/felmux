@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:https'
 import { listing } from '../pluginMarket'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -729,6 +730,29 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
         await check('tasks-star', () => inside(id, "document.querySelectorAll('article').length===1"))
       }
       await snap(id)
+      if (id === 'project-tasks') {
+        await inside(
+          id,
+          "document.querySelector('input').focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'P',code:'KeyP',ctrlKey:true,shiftKey:true,bubbles:true}))"
+        )
+        await delay(120)
+        await check(
+          'panel-ignores-synthetic',
+          "!document.querySelector('.palette')&&document.activeElement?.tagName==='IFRAME'"
+        )
+        if (certDir) {
+          // sendInputEvent targets the top-level renderer even for a focused cross-origin frame.
+          // Exercise the real X11 keyboard route as part of the full regression run.
+          execFileSync(
+            'xdotool',
+            ['windowfocus', String(win.getNativeWindowHandle().readUInt32LE(0)), 'key', 'ctrl+shift+p'],
+            { timeout: 3000 }
+          )
+        } else await ctx.pressKey(win, 'P', ['ctrl', 'shift'])
+        await check('panel-palette', "!!document.querySelector('.palette')")
+        await ctx.pressKey(win, 'Escape')
+        await check('panel-palette-closed', "!document.querySelector('.palette')")
+      }
     } finally {
       ctx.fsDeps.selectTextFile = picker
     }

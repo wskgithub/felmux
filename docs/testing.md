@@ -260,3 +260,7 @@ These figures predate 1.0. For current measurements, compare the same workload, 
 | Idle CPU (all processes) | ≈ 0% |
 | Memory (all processes, incl. 20×2000-line scrollback) | ≈ 540 MB (baseline 197 MB, ~17 MB/tab) |
 | Stability | 20/20 tabs, 0 errors, no leftover processes on exit |
+
+## RC1 coverage
+
+The full `ci/regressions.sh` run uses OpenSSL and a temporary loopback HTTPS catalog to check explicit loading, tampered packages, signed preview and install. It also checks native X11 shortcuts in a focused plugin frame. Standalone ecosystem runs skip the TLS fixture by default. Recovery covers missing directories, project copies and removal of startup commands.
