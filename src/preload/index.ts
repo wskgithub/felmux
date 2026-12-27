@@ -22,7 +22,15 @@ import type {
 
 export type { RestoredSession, SessionUiSync } from '../shared/types'
 
+// Fetch the initial state while Chromium loads the renderer bundle. Release
+// the preload copy as soon as the renderer consumes it.
+let boot: ReturnType<Api['startup']> | undefined = ipcRenderer.invoke('app:startup')
 const api = {
+  startup: () => {
+    const state = boot ?? ipcRenderer.invoke('app:startup')
+    boot = undefined
+    return state
+  },
   listProfiles: (): Promise<Profile[]> => ipcRenderer.invoke('profiles:list'),
   getLanguage: (): Promise<Language> => ipcRenderer.invoke('settings:language'),
   onLanguage: (callback: (language: Language) => void) => {

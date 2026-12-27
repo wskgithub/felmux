@@ -29,6 +29,15 @@ const pack = (change = {}, files = { 'main.js': 'termManager.init("sample")' }) 
     files: { 'manifest.json': JSON.stringify({ ...manifest, ...change }), ...files }
   })
 
+test('built-in module validation can only be reused for the exact build snapshot', () => {
+  const valid = parsePackage(pack())
+  const checked = new Set([valid.digest])
+  assert.deepEqual(parsePackage(pack(), checked), valid)
+  assert.throws(() => parsePackage(pack({}, { 'main.js': 'const =' }), checked))
+  assert.throws(() => parsePackage(pack({}, { 'main.js': 'import "./missing.js"' }), checked), /import/)
+  assert.throws(() => parsePackage(pack({ id: '!' }), checked), /id/)
+})
+
 function signed(payload: string, key: KeyObject, pub: KeyObject) {
   const der = pub.export({ type: 'spki', format: 'der' })
   const signature = sign(null, Buffer.from('term-manager:tmplugin:v2\0' + payload), key)

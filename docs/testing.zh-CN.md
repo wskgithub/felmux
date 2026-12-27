@@ -30,6 +30,22 @@ node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.lo
 
 用 `npm run build:native && npm run build` 构建测试版，执行 `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` 开始 24 小时隔离长测。每轮检查插件心跳、终端回显以及新增的原生解码字节。只有状态为 `PASSED` 且 `report.json` 的耗时不低于 86,400,000 毫秒才算完成。
 
+## 冷启动与空闲内存
+
+将路径替换为两个可信的 Linux 构建。脚本使用 Python 3、独立 Xvfb、xdotool 和测试专用的 `--no-sandbox`，交替启动两个版本。每轮使用新的进程、配置、HOME 与 tmux 目录。
+
+```sh
+old=dist/baseline/linux-unpacked/term-manager
+new=dist/candidate/linux-unpacked/term-manager
+python3 ci/bench-startup.py --runs 7 "$old" "$new"
+python3 ci/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
+python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader "$old" "$new"
+```
+
+从创建进程计时。`shownMs` 记录窗口可见时间，`readyMs` 等到 Bash 的 Ctrl+G 绑定写出标记，包含按键轮询开销。默认预先填充独立的用户字体缓存，`--empty-font-cache` 每轮重新生成。两种模式都保留系统磁盘缓存，结果分开比较。
+
+`electronPssMiB` 在首次响应一秒后读取 Linux `smaps_rollup`，汇总 Electron 进程，排除 tmux 和 Shell。指定 `--tabs` 时，每次用 Ctrl+Shift+T 新建标签，验证不同 Bash 进程的按键响应，最后静置两秒再采样 `workspacePssMiB`。不强制垃圾回收。SwiftShader 是软件 WebGL。超过六个标签时，未缓存的标签先用 DOM 显示，停留 250 毫秒再尝试加速。优先保留可见分屏，后台最多额外保留一个窗格，总上限六个。用 `--e2e-webgl` 和 `--e2e-webgl-fallback` 检查回退与重新激活。
+
 ## 本地检查
 
 无需显示环境即可运行 `npm run check`。`npm run test:unit` 验证 CSI、OSC、UTF-8 和 tmux 分片、窗格隔离、回放和待发送输入。

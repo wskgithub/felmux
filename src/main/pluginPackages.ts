@@ -1,7 +1,7 @@
 import { parse } from 'acorn'
 import { openEnvelope } from './pluginSignature'
 import { posix } from 'node:path'
-import { validConnectOrigin, MAX_PLUGIN_CONNECT } from './pluginPerms'
+import { validConnectOrigin, MAX_PLUGIN_CONNECT } from './pluginOrigins'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   existsSync,
@@ -71,7 +71,7 @@ function checkModules(files: Record<string, string>) {
   }
 }
 
-export function parsePackage(raw: string): PluginBundle {
+export function parsePackage(raw: string, checkedModules?: ReadonlySet<string>): PluginBundle {
   if (Buffer.byteLength(raw) > 2_097_152) throw Error('size')
   const { bundle, signer } = openEnvelope(raw)
   if (!isRecord(bundle) || bundle.format !== 1 || !isRecord(bundle.files)) throw Error('format')
@@ -169,7 +169,7 @@ export function parsePackage(raw: string): PluginBundle {
       throw Error('connect')
     p.permissions = { terminal, fs, connect }
   }
-  checkModules(files)
+  if (!checkedModules?.has(p.digest)) checkModules(files)
   return p
 }
 

@@ -1,3 +1,4 @@
+import { useGpuPanes } from './gpuPanes'
 import { terminalWrites } from './terminalWrites'
 import { tr, type Language } from '../../shared/i18n'
 import { transcript } from './transcript'
@@ -16,12 +17,11 @@ import { enableHistory } from './history'
 import { TerminalStatus } from './TerminalStatus'
 import { combo } from '../../shared/shortcuts'
 import { activePane, inputTargets } from './panes'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import type { SearchAddon } from '@xterm/addon-search'
 import {
   api,
-  DEFAULT_SETTINGS,
   nextGroupColor,
   nextGroupName,
   type AgentEntry,
@@ -41,7 +41,7 @@ import { PaneLayout } from './PaneLayout'
 import { TermSearch } from './TermSearch'
 import { CommandPalette } from './CommandPalette'
 import { buildCommands, type PaletteCommand } from './palette'
-import { SettingsPage } from './SettingsPage'
+import type { StartupState } from '../../shared/types'
 import { ContextMenu, CopyIcon, PasteIcon, SplitHIcon, SplitVIcon, MaximizeIcon, XIcon, BotIcon, GearIcon, type MenuEntry } from './ContextMenu'
 import {
   applyUiVars,
@@ -51,7 +51,7 @@ import {
   resolveDark,
   subscribeScheme,
 } from './theme'
-import { BUILTIN_THEMES, THEME_UI_VARS } from '../../shared/themes'
+import { THEME_UI_VARS } from '../../shared/themes'
 import { setupE2E } from './e2e'
 
 // 拉回前台时守住「固定块在头部连续、同组连续」。固定与分组互斥
@@ -110,6 +110,7 @@ function takeTabOut(ts: TermInfo[], id: string): { list: TermInfo[]; tab: TermIn
   return { list, tab, insertAt }
 }
 
+const SettingsPage = lazy(() => import('./SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })))
 const emptyPanes: PaneGeom[] = []
 const noGpu = new Set<string>()
 
@@ -120,7 +121,7 @@ function usePaneEvent<A extends unknown[]>(fn: (...args: A) => void) {
   return useCallback((...args: A) => latest.current(...args), [])
 }
 
-export default function App({ language }: { language: Language }) {
+export default function App({ language, initial }: { language: Language; initial: StartupState }) {
   useEffect(() => {
     emitTmEvent('language-changed', { language })
   }, [language])
@@ -132,38 +133,22 @@ export default function App({ language }: { language: Language }) {
   // 分屏：tabId → 该 tab 内的活跃 pane termId；无记录 = 首 pane（== tabId）
   const [activePanes, setActivePanes] = useState<Record<string, string>>({})
   // 用户 profiles.json 的条目；插件注入的 profile 在 allProfiles 合并视图里追加
-  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [profiles, setProfiles] = useState<Profile[]>(initial.profiles)
   // 声明式插件（面板命令 + 主题包 + profile 注入体），plugins:list 每次调用都重扫
-  const [pluginInfos, setPluginInfos] = useState<PluginInfo[]>([])
+  const [pluginInfos, setPluginInfos] = useState<PluginInfo[]>(initial.plugins)
   // themes 目录的配色方案（不含内建/插件包），themes:list 每次调用都重扫。
-  // 初值给内建两套：异步拉取前 pickScheme/设置页下拉即有正确内容，无空白帧
-  const [themeList, setThemeList] = useState<ThemeDef[]>(BUILTIN_THEMES)
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const [themeList, setThemeList] = useState<ThemeDef[]>(initial.themes)
+  const [settings, setSettings] = useState<AppSettings>(initial.settings)
   // 关标签 / 关程序 / 启动恢复，三张确认框互斥
   const [choice, setChoice] = useState<
     { type: 'tab'; id: string; pane?: string } | { type: 'quit' } | { type: 'boot' } | null
   >(null)
   const choiceRef = useRef(choice)
   choiceRef.current = choice
-  const settingsReady = settings !== DEFAULT_SETTINGS
   useEffect(() => {
-    if (settingsReady) enableHistory(settings.commandHistory, settings.historyDays, settings.historyExclusions)
-  }, [settings.commandHistory, settings.historyDays, settings.historyExclusions, settingsReady])
-  // 每个 xterm 占一个 WebGL 上下文。按窗格计数，优先焦点、同屏和最近使用的窗格。
-  const recent = useRef<string[]>([])
-  const recentPanes = useMemo(() => {
-    if (!activeId) return new Set<string>()
-    const panes = paneGeoms[activeId] ?? []
-    const current = activePane(activeId, panes, activePanes[activeId])
-    const ids = new Set([current])
-    if (!panes.some((p) => p.zoomed)) {
-      for (const p of panes) if (ids.size < 6) ids.add(p.id)
-    }
-    const live = new Set(tabs.flatMap((t) => paneGeoms[t.id]?.map((p) => p.id) ?? [t.id]))
-    for (const id of recent.current) if (ids.size < 6 && live.has(id)) ids.add(id)
-    return ids
-  }, [activeId, activePanes, paneGeoms, tabs])
-  useEffect(() => { recent.current = [...recentPanes] }, [recentPanes])
+    enableHistory(settings.commandHistory, settings.historyDays, settings.historyExclusions)
+  }, [settings.commandHistory, settings.historyDays, settings.historyExclusions])
+  const gpuPanes = useGpuPanes(settings.gpuRendering, activeId, activePanes[activeId], tabs, paneGeoms)
   const currentPanes = paneGeoms[activeId]
   useEffect(() => {
     const zoom = currentPanes?.find((p) => p.zoomed)
@@ -174,7 +159,6 @@ export default function App({ language }: { language: Language }) {
     }
     api.visiblePanes(ids)
   }, [activeId, currentPanes])
-  const gpuPanes = settings.gpuRendering ? recentPanes : noGpu
   const [paste, setPaste] = useState<Paste | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
   const [interruption, setInterruption] = useState<{ attached: number; missing: string[] }>()
@@ -457,7 +441,7 @@ export default function App({ language }: { language: Language }) {
     terms.current.get(resolveActiveTermId())?.focus()
   }, [resolveActiveTermId])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let alive = true
     // 代码级插件宿主：先装全局对象与依赖（脚本注入前必须就位），再订阅快照
     initPluginHost({
@@ -510,67 +494,46 @@ export default function App({ language }: { language: Language }) {
       if (req.agentId) void launchAgent(req.agentId, { dir: req.dir })
       else void newTab(undefined, req.dir)
     })
-    refreshAgents()
-    window.addEventListener('focus', refreshAgents)
-    void Promise.all([api.listProfiles(), api.listPlugins()]).then(([ps, infos]) => {
+    const agentScan = window.requestIdleCallback(() => {
+      refreshAgents()
+      window.addEventListener('focus', refreshAgents)
+    }, { timeout: 500 })
+    setPermPrompts(loadCodePlugins(pluginInfosRef.current))
+    void api.cliReady().then(async (dirs) => {
       if (!alive) return
-      // 同步刷 ref：下面 drain 时 newTab 需要据此选默认 profile（含插件注入的条目）
-      pluginInfosRef.current = infos
-      profilesRef.current = [...ps, ...infos.flatMap((p) => p.profiles)]
-      setProfiles(ps)
-      setPluginInfos(infos)
-      // 带 entry 的插件在此挂沙箱 iframe（Tier 2 隔离宿主）；声明了网络权限
-      // 且未决策的进批准队列
-      setPermPrompts(loadCodePlugins(infos))
-      void api.cliReady().then(async (dirs) => {
-        if (!alive) return
-        // 会话恢复先于外部目录请求：--open-dir / --agent 冷启动（Nautilus 右键）
-        // 此前会直接跳过恢复，留下已附着却不可见的会话；且 newTab 抢在主进程
-        // 附着流程完成前执行，新窗口会落进附着的副产品 session 被连带销毁
-        //（永久空白标签）。先取恢复态，再追加目录标签，两件事都被主进程启动
-        // 门闩串行化。恢复成功则不再裸启动开默认终端
-        const restored = await api.restoreSession()
-        if (!alive) return
-        if (restored?.interrupted) {
-          setInterruption({ attached: restored.tabs.length, missing: restored.missing ?? [] })
-          setNotice(true)
-        }
-        if (restored && restored.tabs.length > 0) {
-          restored.renamed.forEach((id) => renamed.current.add(id))
-          tabsRef.current = restored.tabs
-          groupsRef.current = restored.groups
-          setTabs(restored.tabs)
-          setGroups(restored.groups)
-          setActiveId(restored.activeId || restored.tabs[0]!.id)
-        }
-        // 上次「移到后台」退出：先问，默认新标签和外部目录都等用户答完
-        if (restored?.promptRestore) {
-          bootDirsRef.current = dirs
-          setChoice({ type: 'boot' })
-          return
-        }
-        for (const d of dirs) {
-          if (d.agentId) void launchAgent(d.agentId, { dir: d.dir })
-          else void newTab(undefined, d.dir)
-        }
-        if (dirs.length || tabsRef.current.length) return
-        // 裸启动（应用菜单/命令行，无右键或 CLI 目录请求，无可恢复会话）开一个
-        // 默认终端；cwd 不传，后端回退 ~（profile.cwd 优先）
-        void api.getSettings().then((s) => {
-          if (!alive) return
-          // 同步刷 ref：newTab 要读到最新 defaultProfileId，不等 React 重渲染
-          settingsRef.current = s
-          setSettings(s)
-          if (!tabsRef.current.length) void newTab()
-        })
-      })
-    })
-    api.getSettings().then((s) => {
-      if (alive) setSettings(s)
-    })
-    // 配色方案列表：启动拉一次；设置页/面板打开时再重扫（主进程每次重读目录）
-    void api.listThemes().then((ts) => {
-      if (alive) setThemeList(ts)
+      // 会话恢复先于外部目录请求：--open-dir / --agent 冷启动（Nautilus 右键）
+      // 此前会直接跳过恢复，留下已附着却不可见的会话；且 newTab 抢在主进程
+      // 附着流程完成前执行，新窗口会落进附着的副产品 session 被连带销毁
+      //（永久空白标签）。先取恢复态，再追加目录标签，两件事都被主进程启动
+      // 门闩串行化。恢复成功则不再裸启动开默认终端
+      const restored = await api.restoreSession()
+      if (!alive) return
+      if (restored?.interrupted) {
+        setInterruption({ attached: restored.tabs.length, missing: restored.missing ?? [] })
+        setNotice(true)
+      }
+      if (restored && restored.tabs.length > 0) {
+        restored.renamed.forEach((id) => renamed.current.add(id))
+        tabsRef.current = restored.tabs
+        groupsRef.current = restored.groups
+        setTabs(restored.tabs)
+        setGroups(restored.groups)
+        setActiveId(restored.activeId || restored.tabs[0]!.id)
+      }
+      // 上次「移到后台」退出：先问，默认新标签和外部目录都等用户答完
+      if (restored?.promptRestore) {
+        bootDirsRef.current = dirs
+        setChoice({ type: 'boot' })
+        return
+      }
+      for (const d of dirs) {
+        if (d.agentId) void launchAgent(d.agentId, { dir: d.dir })
+        else void newTab(undefined, d.dir)
+      }
+      if (dirs.length || tabsRef.current.length) return
+      // 裸启动（应用菜单/命令行，无右键或 CLI 目录请求，无可恢复会话）开一个
+      // 默认终端；cwd 不传，后端回退 ~（profile.cwd 优先）
+      void newTab()
     })
     const offConnection = api.onConnection((state) => {
       disconnected.current = state !== 'ready'
@@ -640,6 +603,7 @@ export default function App({ language }: { language: Language }) {
       offExit()
       offOpenDir()
       offQuit()
+      window.cancelIdleCallback(agentScan)
       window.removeEventListener('focus', refreshAgents)
     }
   }, [activateTab, activePaneOf, applySettings, focusActiveTerm, refreshAgents])
@@ -1706,6 +1670,7 @@ export default function App({ language }: { language: Language }) {
           {pluginNotice && !createError && <div role="status" className="plugin-notice">{pluginNotice}</div>}
           {createError && connection === 'ready' && <div className="create-error" role="alert">{createError}</div>}
           {settingsOpen && (
+            <Suspense fallback={null}>
             <SettingsPage
               settings={settings}
               profiles={allProfiles}
@@ -1729,6 +1694,7 @@ export default function App({ language }: { language: Language }) {
                 focusActiveTerm()
               }}
             />
+            </Suspense>
           )}
         </div>
         <PluginStatusBar onAction={() => { if (!settingsOpenRef.current) focusActiveTerm() }}>

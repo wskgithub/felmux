@@ -30,6 +30,22 @@ The stress test also checks 100 consecutive final rows in each xterm buffer. Whe
 
 Build the test app with `npm run build:native && npm run build`. Run `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` for an isolated 24-hour soak. Every sample checks plugin heartbeats, terminal output and new native bytes. Require `PASSED` and at least 86,400,000 ms in `report.json`.
 
+## Cold starts and idle memory
+
+Substitute two trusted Linux builds. The Python 3 script runs them in alternating order with xdotool on a private Xvfb display, using `--no-sandbox` for testing. Each launch gets a fresh process, profile, home directory and tmux directory.
+
+```sh
+old=dist/baseline/linux-unpacked/term-manager
+new=dist/candidate/linux-unpacked/term-manager
+python3 ci/bench-startup.py --runs 7 "$old" "$new"
+python3 ci/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
+python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader "$old" "$new"
+```
+
+`shownMs` measures process launch to a visible window. `readyMs` waits for a Bash Ctrl+G binding to write a marker and includes key polling overhead. The default run primes a private user font cache. Compare `--empty-font-cache` separately. Neither mode clears the OS page cache.
+
+`electronPssMiB` sums Linux `smaps_rollup` across Electron processes one second after the first response, excluding tmux and shells. With `--tabs`, the probe opens tabs using Ctrl+Shift+T, checks a distinct Bash process for each response and samples `workspacePssMiB` after two idle seconds. No garbage collection is forced. SwiftShader provides software WebGL. Above six tabs, uncached tabs start with DOM rendering and request acceleration after 250 ms of focus. Visible panes have priority, with at most one additional background pane and six contexts in total. Use `--e2e-webgl` and `--e2e-webgl-fallback` to check fallback and reactivation.
+
 ## Local checks
 
 Run `npm run check` without a display. The standalone `npm run test:unit`

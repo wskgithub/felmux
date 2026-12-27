@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { bundleDirectory, parsePackage } from './src/main/pluginPackages'
 import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
@@ -54,9 +57,15 @@ const defines = {
   __APP_VERSION__: JSON.stringify(version)
 }
 
+// Validate the exact official snapshots once per build. The runtime still
+// checks the actual bytes and manifests, including any local changes.
+const checkedPlugins = readdirSync('plugins-builtin', { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+  .map((entry) => parsePackage(bundleDirectory(join('plugins-builtin', entry.name))).digest)
+
 export default defineConfig({
   main: {
-    define: defines,
+    define: { ...defines, __BUILTIN_PLUGIN_DIGESTS__: JSON.stringify(checkedPlugins) },
     // 默认配置下 rollup 不会摇掉 __E2E__=false 分支里失去引用的函数声明，
     // 'smallest' 把它们连同死分支一起剔除（入口模块顶层语句始终保留，安全）
     build: { rollupOptions: { treeshake: 'smallest' } }
@@ -64,6 +73,7 @@ export default defineConfig({
   preload: {},
   renderer: {
     define: defines,
+    build: { minify: 'esbuild' },
     plugins: [react(), strictCsp()]
   }
 })

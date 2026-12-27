@@ -121,6 +121,7 @@ export async function runCliSequence(win: BrowserWindow, ctx: InteractionTest): 
   }
 
   await js('window.__e2eSettings(true)')
+  check('settings-open', await waitUntil(() => js<boolean>("!!document.querySelector('[data-key=nav-terminal]')"), 1500, 40))
   await js("document.querySelector('[data-key=nav-terminal]').click()")
   await waitUntil(() => js<boolean>("!!document.querySelector('[data-setting=shiftEnterCsi]')"), 1200, 40)
   await js("document.querySelector('[data-setting=shiftEnterCsi]').click()")

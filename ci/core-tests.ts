@@ -13,6 +13,20 @@ import { selection } from '../src/renderer/src/WorkspacePreview'
 import { decodeOsc52 } from '../src/renderer/src/osc52'
 import { singleDeviceReplies } from '../src/main/testSuites/deviceReplies'
 
+import { gpuTargets } from '../src/renderer/src/gpuPanes'
+
+test('GPU 名额优先分给焦点和可见分屏，放大后只保留一个存活的后台窗格', () => {
+  const tabs = [...'abcdefg'].map(id => ({ id, title: id, profileId: 'bash' }))
+  const panes = [...'1234567'].map(id => ({ id, x: 0, y: 0, cols: 10, rows: 2 }))
+  const recent = new Set(['closed', 'b', 'c'])
+  const split = gpuTargets('a', '7', tabs, { a: panes }, recent)
+  assert.deepEqual([...split], ['7', '1', '2', '3', '4', '5'])
+  const zoomed = panes.map(p => ({ ...p, zoomed: p.id === '3' }))
+  assert.deepEqual([...gpuTargets('a', '7', tabs, { a: zoomed }, recent)], ['3', 'b'])
+  assert.deepEqual([...gpuTargets('a', undefined, tabs.slice(0, 3), {}, recent)], ['a', 'b', 'c'])
+  assert.equal(gpuTargets('', undefined, [], {}, recent).size, 0)
+})
+
 test('OSC 52 按 UTF-8 字节数限制剪贴板，忽略查询、非法编码和超限载荷', () => {
   for (const data of ['?', 'c;?', 'c;', 'c;%%%', 'c;AAAA===', 'no-separator']) {
     assert.equal(decodeOsc52(data), undefined)

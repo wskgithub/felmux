@@ -11,11 +11,12 @@ preapplyTheme()
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 // Keep the same React root and component identity across changes. In particular,
 // no terminal, plugin iframe or active job should be recreated for a translation.
-function render(language: Language) {
-  setLanguage(language)
-  document.documentElement.lang = language
-  root.render(<App language={language} />)
-}
-
-api.onLanguage(render)
-void api.getLanguage().then(render)
+void api.startup().then((initial) => {
+  function render(language: Language) {
+    setLanguage(language)
+    document.documentElement.lang = language
+    root.render(<App language={language} initial={initial} />)
+  }
+  api.onLanguage(render)
+  render(initial.language)
+})

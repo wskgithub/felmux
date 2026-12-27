@@ -3,12 +3,11 @@ import { skipEmptySelectionRefresh } from './selectionRefresh'
 import { tr } from '../../shared/i18n'
 import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ThemeDef } from './api'
 import { quotePaths, resolveDropPaths } from './dropPaths'
@@ -84,7 +83,6 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
-  const webglRef = useRef<WebglAddon | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const [thumb, setThumb] = useState<Thumb | null>(null)
   const rafRef = useRef(0)
@@ -185,7 +183,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     handle.addEventListener('pointercancel', stop)
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // OSC 8 超链接的点击出口：不设 linkHandler 时 xterm 内核会弹 confirm 再
     // window.open（被 setWindowOpenHandler 拒掉后返回 null）；显式接管直达
     // 主进程白名单。allowNonHttpProtocols 缺省 false——内核直接忽略非
@@ -409,8 +407,6 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       onSearchAddon(termId, null)
       termRef.current = null
       fitRef.current = null
-      // term.dispose() 会连带释放已挂的 WebGL addon，这里置空 ref 防二次 dispose
-      webglRef.current = null
       restoreSelectionRefresh()
       term.dispose()
     }
@@ -445,34 +441,35 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     termRef.current?.textarea?.setAttribute('aria-label', promptLabel)
   }, [termId, promptLabel])
 
-  // GPU 渲染（同字体 effect 模式：改 addon 不重建 Terminal，开关即时生效）：
-  // 开 = 尝试 WebGL 渲染器（必须在 term.open 之后 load，本 effect 声明在挂载
-  // effect 之后、同批执行，顺序天然满足）；创建抛错（驱动不支持/被开关禁用）
-  // 静默保持 DOM 渲染器。上下文丢失回调里弃用 addon 即回退 DOM——浏览器对
-  // WebGL 上下文数有上限（约 16），标签开满超额时最旧上下文被逐出，靠这条
-  // 路径自动降级，自愈不崩溃。卸载时挂载 effect 的 term.dispose() 会连带释放
-  // addon，这里再置空 ref 兜底
+  // The terminal accepts input before the optional GPU renderer loads.
+  // xterm disposes the addon on teardown. On eviction, release its drawing
+  // buffer immediately rather than waiting for a whole renderer GC cycle.
   useEffect(() => {
     const term = termRef.current
     if (!term || !gpu) return
-    try {
+    let cancelled = false
+    let release: (() => void) | undefined
+    void import('@xterm/addon-webgl').then(({ WebglAddon }) => {
+      if (cancelled || termRef.current !== term) return
       const addon = new WebglAddon()
-      addon.onContextLoss(() => {
+      addon.onContextLoss(() => addon.dispose())
+      try {
+        term.loadAddon(addon)
+        const canvas = term.element?.querySelector<HTMLCanvasElement>('canvas:not(.xterm-link-layer)')
+        const gl = canvas?.getContext('webgl2')
+        release = () => {
+          addon.dispose()
+          if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
+        }
+      } catch {
+        // Construction can leave the link layer attached if WebGL is blocked.
         addon.dispose()
-        if (webglRef.current === addon) webglRef.current = null
-      })
-      term.loadAddon(addon)
-      webglRef.current = addon
-    } catch {
-      // WebGL 不可用：xterm 保留 DOM 渲染器，输入输出路径不受影响。但 addon 的
-      // 渲染层 canvas（xterm-link-layer 等）在创建 WebGL 上下文之前就已插进
-      // DOM，构造抛错后无人回收——每次重试都会再插一层，这里整体清扫
-      //（DOM 渲染器本身只用 div/span，元素内出现 canvas 必属半途而废的 addon）
-      term.element?.querySelectorAll('canvas').forEach((c) => c.remove())
-    }
+        term.element?.querySelectorAll('canvas').forEach((c) => c.remove())
+      }
+    }).catch((error) => console.warn('[term] WebGL unavailable', error))
     return () => {
-      webglRef.current?.dispose()
-      webglRef.current = null
+      cancelled = true
+      release?.()
     }
   }, [termId, gpu])
 

@@ -1,3 +1,4 @@
+import { MAX_PLUGIN_CONNECT, validConnectOrigin } from './pluginOrigins'
 import { app } from 'electron'
 import { mkdirSync, renameSync, writeFileSync } from 'fs'
 import { readPluginConfig } from './pluginConfig'
@@ -16,12 +17,6 @@ import type { PluginChoice, PluginFsScope } from '../shared/types'
 // - 只在变化时回写（沿用 profiles.json 的口径）。
 // 旧授权没有来源快照，不能确定与当前插件相同，升级后需重新确认一次。
 
-// origin 白名单条目：scheme://host[:port]，http 仅放行本机回环（https 任意）
-const CONNECT_ORIGIN_RE = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/
-const MAX_ORIGIN_LEN = 200
-// 单插件声明的 origin 条数上限（manifest 侧同值，见 plugins.ts）
-export const MAX_PLUGIN_CONNECT = 8
-
 // fs 档位词汇与 PluginFsScope 同集，这里独立校验（清洗手工编辑的落盘文件）
 function cleanFsScopes(raw: unknown): PluginFsScope[] {
   if (!Array.isArray(raw)) return []
@@ -30,16 +25,6 @@ function cleanFsScopes(raw: unknown): PluginFsScope[] {
     if ((s === 'read' || s === 'write' || s === 'pick' || s === 'folder') && !out.includes(s)) out.push(s)
   }
   return out
-}
-
-export function validConnectOrigin(s: unknown): s is string {
-  if (typeof s !== 'string' || !s || s.length > MAX_ORIGIN_LEN) return false
-  if (!CONNECT_ORIGIN_RE.test(s)) return false
-  if (s.startsWith('http://')) {
-    const host = s.slice('http://'.length).split(':')[0]!
-    return host === 'localhost' || host === '127.0.0.1'
-  }
-  return true
 }
 
 // 一次已落盘的决策

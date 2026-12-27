@@ -23,7 +23,8 @@ import type {
   ThemeDef
 } from '../shared/types'
 import { parseThemeFile } from '../shared/themes'
-import { PluginPermStore, MAX_PLUGIN_CONNECT, validConnectOrigin } from './pluginPerms'
+import { PluginPermStore } from './pluginPerms'
+import { MAX_PLUGIN_CONNECT, validConnectOrigin } from './pluginOrigins'
 import { PluginStateStore } from './pluginState'
 import { findOnPath, validProfile } from './profiles'
 
@@ -200,7 +201,11 @@ function fromBundle(p: PluginBundle, dir: string): LoadedPlugin {
   }
 }
 
-function loadPlugin(dir: string, dirName: string, previous?: LoadedPlugin): LoadedPlugin | null {
+const checkedBuiltins = new Set(
+  typeof __BUILTIN_PLUGIN_DIGESTS__ === 'undefined' ? [] : __BUILTIN_PLUGIN_DIGESTS__
+)
+
+function loadPlugin(dir: string, dirName: string, previous?: LoadedPlugin, builtin = false): LoadedPlugin | null {
   const source = `plugins/${dirName}`
   let raw: string
   try {
@@ -223,7 +228,7 @@ function loadPlugin(dir: string, dirName: string, previous?: LoadedPlugin): Load
   if (r.apiVersion === 2) {
     const snapshot = directorySnapshot(dir)
     if (previous?.stamp === snapshot.stamp) return previous
-    return { ...fromBundle(parsePackage(snapshot.read()), dir), stamp: snapshot.stamp }
+    return { ...fromBundle(parsePackage(snapshot.read(), builtin ? checkedBuiltins : undefined), dir), stamp: snapshot.stamp }
   }
   if (r.apiVersion !== undefined && r.apiVersion !== 1) throw Error('apiVersion')
   if (typeof r.id !== 'string' || !PLUGIN_ID_RE.test(r.id)) {
@@ -441,7 +446,8 @@ export class PluginRegistry {
           const p = loadPlugin(
             dir,
             source,
-            this.plugins.find((old) => old.dir === dir)
+            this.plugins.find((old) => old.dir === dir),
+            root === this.builtinDir
           )
           if (!p) {
             issues.push({ source, reason: 'invalid' })

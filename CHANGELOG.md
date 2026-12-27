@@ -7,6 +7,8 @@ All notable changes to Term Manager are documented in this file.
 
 ## 1.3.0 — 2026-12-27
 
+- Fetch startup settings once and load Settings and WebGL on demand. Reuse module checks only for byte-identical built-in plugins. Large workspaces release hidden GPU buffers while retaining live shells and scrollback.
+- 启动时合并读取配置，按需加载设置页与 WebGL。仅内容与构建时完全一致的内置插件复用模块检查结果。多标签工作区主动释放后台图形缓冲，保留终端进程与回滚记录。
 - Batch tmux output in a bundled Rust module with automatic TypeScript fallback. Shorten interactive input batching, speed up large pastes and avoid redundant updates in hidden tabs and plugin diagnostics. Check the active transport in diagnostics.
 - 随包提供 Rust 模块批量处理 tmux 输出，加载失败自动回退 TypeScript。缩短交互输入等待，加速大文本粘贴，减少隐藏标签和插件诊断的重复计算。诊断信息可查看当前传输实现。
 - Route keyboard events without scanning hidden terminal cells. Send short input at the end of the current turn, skip redundant empty-selection redraws, and parse large background bursts in slices so the focused pane can respond sooner.

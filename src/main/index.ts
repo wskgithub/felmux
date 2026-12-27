@@ -29,7 +29,7 @@ import { PluginStateStore } from './pluginState'
 import { forgetFolder, pluginFsCall, type PluginFsDeps } from './pluginFs'
 import { registerTmplugProtocol } from './pluginProtocol'
 import { TmuxBackend, type TermInfo } from './tmux'
-import type { OpenDirRequest, SessionTab, SessionUiSync, TabGroup } from '../shared/types'
+import type { StartupState, OpenDirRequest, SessionTab, SessionUiSync, TabGroup } from '../shared/types'
 
 const registry = new ProfileRegistry()
 const settingsStore = new SettingsStore()
@@ -507,11 +507,29 @@ async function gitProject(cwd: string) {
 function registerIpc(): void {
   // 每次列表都重探 PATH：渲染层在 ＋ 菜单/命令面板打开时拉取，
   // 运行中安装的 shell 无需重启立即可选（补齐/翻灰都由 registry.refresh 做）
-  ipcMain.handle('profiles:list', () => {
-    registry.refresh()
+  const profiles = () => {
     const available = findOnPath('ssh')
     const ssh = settingsStore.get().connections.map((c) => sshProfile(c, available))
     return [...registry.list().filter((p) => !ssh.some((c) => c.id === p.id)), ...ssh]
+  }
+  ipcMain.handle('profiles:list', () => {
+    registry.refresh()
+    return profiles()
+  })
+  let firstDocument = true
+  ipcMain.handle('app:startup', (): StartupState => {
+    // The initial scan ran in this same launch. A renderer reload still needs
+    // to see changed files, just like opening Settings or the profile menu.
+    if (!firstDocument) {
+      registry.refresh()
+      themes.refresh()
+      plugins.refresh()
+    }
+    firstDocument = false
+    return {
+      language: language(), settings: settingsStore.get(),
+      profiles: profiles(), themes: themes.list(), plugins: plugins.list()
+    }
   })
 
   ipcMain.handle('settings:language', () => language())
@@ -563,12 +581,14 @@ function registerIpc(): void {
   })
   ipcMain.handle('plugins:issues',()=>plugins.diagnostics())
   const examples=new Map([['focus-timer',examplePlugin],['text-stats',textSample],['test-explorer',testExplorer],['project-tasks',projectTasks],['diff-viewer',compareFiles]])
-  const samples=catalog.flatMap(({id,license,sha256})=>{
+  const readSamples = () => catalog.flatMap(({id,license,sha256})=>{
     const raw=examples.get(id)
     if(!raw)return []
     const pkg=parsePackage(raw)
     return pkg.id===id&&pkg.digest===sha256?[{...packageSummary(pkg),license,digest:sha256}]:[]
   })
+  let catalogCache: ReturnType<typeof readSamples> | undefined
+  const samples = () => catalogCache ??= readSamples()
   const market=new PluginMarket()
   const checkMarket=(e: Electron.IpcMainInvokeEvent)=>{
     if(process.argv.includes('--safe-plugins')||e.sender!==mainWindow?.webContents||e.senderFrame!==e.sender.mainFrame)throw Error('safe')
@@ -583,12 +603,12 @@ function registerIpc(): void {
     plugins.refresh()
     return plugins.packages.preview(raw)
   })
-  ipcMain.handle('plugins:catalog',()=>({samples,safe:process.argv.includes('--safe-plugins')}))
+  ipcMain.handle('plugins:catalog',()=>({samples:samples(),safe:process.argv.includes('--safe-plugins')}))
   ipcMain.handle('plugins:preview',async(_event,example:unknown)=>{
     if(process.argv.includes('--safe-plugins'))throw Error('safe')
     if(example){
       const id=example===true?'focus-timer':example
-      if(typeof id!=='string'||!samples.some(x=>x.id===id))throw Error('unknown')
+      if(typeof id!=='string'||!samples().some(x=>x.id===id))throw Error('unknown')
       return plugins.packages.preview(examples.get(id)!)
     }
     const pick=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:'Term Manager',extensions:['tmplugin']}]})
@@ -1047,7 +1067,6 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
     themes.load()
     pluginPerms.load()
     pluginState.load()
-    plugins.load()
     // 启动即按存档主题定向：dark/light 覆盖，system 交给系统偏好；
     // 必须在 createWindow 之前，窗口装饰（darkTheme）取的是此刻的有效值
     nativeTheme.themeSource = settingsStore.get().theme
@@ -1057,13 +1076,16 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
     const attach = !isolatedRun || testRun?.attach ? sessionStore.attachCandidate() ?? undefined : undefined
     interruptedTabs = attach?.tabs ?? []
     try {
+      // Start Chromium loading before the synchronous plugin scan. The scan
+      // finishes in this turn, before IPC or any plugin request can run.
+      if (!testRun?.smoke) createWindow()
+      plugins.load()
       if (testRun?.smoke) {
         await backend.start()
         await testRun.smoke()
         return
       }
 
-      createWindow()
       enqueueOpenDir(cliOpenDir, cliAgentId)
       const started = backend.start(attach)
       backendStarted = started

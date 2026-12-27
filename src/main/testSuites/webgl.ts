@@ -166,7 +166,37 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
     }, 6000)
   )
 
-  // 7) 还原（字号/主题/GPU 走 IPC 直写主进程；进程即将退出，渲染层内存态无需跟随）
+  // 7) 大工作区切回旧分屏时两块可见窗格都应恢复加速，后台只多保留一个。
+  await startTabs(3)
+  const visibleBudget = (count: number) =>
+    waitUntil(async () => {
+      const state = await renderState()
+      const visible = await js<string[]>(
+        'window.__e2eSplitState().panes.filter(p => p.visible).map(p => p.id)'
+      )
+      const gpu = state.filter((e) => e.canvas).map((e) => e.id)
+      return (
+        state.length === 10 &&
+        visible.length === count &&
+        gpu.length <= count + 1 &&
+        visible.every((id) => gpu.includes(id))
+      )
+    }, 6000)
+  check('large-workspace', await visibleBudget(1))
+  const before = (await renderState()).map((e) => e.id).join(',')
+  const marker = await echo('WGL3')
+  await js("document.querySelectorAll('.tab')[5].click()")
+  check('reactivate-split', await visibleBudget(2))
+  // Evict the previous tab, then check both its history and fresh input.
+  await js("document.querySelectorAll('.tab')[0].click()")
+  check('evict-hidden', await visibleBudget(1))
+  await js("document.querySelectorAll('.tab')[8].click()")
+  check('return-to-tab', await visibleBudget(1))
+  const after = (await renderState()).map((e) => e.id).join(',')
+  check('preserve-session', before === after && (await paneHas(9, marker)))
+  check('reactivated-echo', await paneHas(9, await echo('WGL4')))
+
+  // 8) 还原（字号/主题/GPU 走 IPC 直写主进程；进程即将退出，渲染层内存态无需跟随）
   await js(
     `window.api.setSettings({ gpuRendering: ${prev.gpuRendering}, fontSize: ${prev.fontSize}, ` +
       `theme: '${prev.theme}' })`

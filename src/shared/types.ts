@@ -712,7 +712,16 @@ export interface PersistedSession {
 }
 
 // contextBridge 公开接口。两端共用同一份签名。
+export interface StartupState {
+  language: Language
+  settings: AppSettings
+  profiles: Profile[]
+  themes: ThemeDef[]
+  plugins: PluginInfo[]
+}
+
 export interface Api {
+  startup(): Promise<StartupState>
   listProfiles(): Promise<Profile[]>
   getLanguage(): Promise<Language>
   onLanguage(callback: (language: Language) => void): () => void
