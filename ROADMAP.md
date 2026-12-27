@@ -8,7 +8,7 @@
 | Alpha 2 | Reviewed community index, opt-in browsing and verified downloads / 社区索引审核、按需联网浏览与下载校验 |
 | Alpha 3 | Author tooling, local debugging and publishing templates / 开发工具、调试与发布模板 |
 | Beta 1 | Diff Viewer and Project Tasks / 差异查看器与项目任务 |
-| Beta 2 · planned / 计划 | Project workspaces / 项目工作区 |
+| Beta 2 | Project workspaces / 项目工作区 |
 
 Alpha 1 works offline. A signature shows continuity of the signing key. Check its fingerprint with the publisher before trusting a new plugin. Alpha 2 adds user-selected HTTPS catalogs. Key rotation is future work.
 

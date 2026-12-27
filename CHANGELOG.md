@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.2.0-beta.2 — 2026-12-27
+
+- Save whole local tabs under the active directory or copy a project template to another checkout without its startup command.
+- 按当前目录保存完整的本地标签，或将项目模板复制到其他检出目录，自动移除启动命令。
+
 ## 1.2.0-beta.1 — 2026-12-27
 
 - Add Diff Viewer and Project Tasks to the offline catalog. Both read only files selected by the user.

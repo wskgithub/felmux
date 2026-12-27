@@ -110,6 +110,47 @@ function validate(w: Workspace, imported: boolean): Workspace {
     command: !localOnly && plain(w.command, 500) ? w.command : '' }
 }
 
+// Compare complete segments. Never turn a relative or parent path from a template
+// into an absolute directory under a different project.
+function projectPath(path: string) {
+  return plain(path,4096) && path.startsWith('/') && path.slice(1).split('/').every(p => p && p!=='.' && p!=='..')
+}
+function localTab(t: SavedTab) {
+  return shell(t.tab.profileId) && t.directories.every((d,i)=>projectPath(d)&&shell(t.profiles?.[i]??t.tab.profileId))
+}
+
+export function projectRoot(w: Workspace): string | undefined {
+  if (!w.tabs.length || !w.tabs.every(localTab)) return
+  const parts=w.tabs[0].directories[0].split('/')
+  let size=parts.length
+  for(const tab of w.tabs) for(const dir of tab.directories) {
+    const next=dir.split('/')
+    let i=1
+    while(i<size && parts[i]===next[i]) i++
+    if(i===1)return
+    size=i
+  }
+  return parts.slice(0,size).join('/')
+}
+
+export function activeProject(w: Workspace): Workspace {
+  const active=w.tabs.find(t=>t.tab.id===w.active)
+  const root=active?.directories[active.active]
+  if (!root || !projectPath(root)) throw Error(tr('项目目录无效，请使用非根绝对路径。'))
+  const tabs=w.tabs.filter(t=>localTab(t)&&t.directories.every(d=>d===root||d.startsWith(root+'/')))
+  if (!active||!tabs.includes(active)) throw Error(tr('当前标签含项目外的窗格或非本地 Shell。'))
+  const used=new Set(tabs.map(t=>t.tab.groupId))
+  return validate({...w,tabs,groups:w.groups.filter(g=>used.has(g.id))},true)
+}
+
+export function copyProject(w: Workspace, name: string, destination: string): Workspace {
+  const root=projectRoot(w)
+  const target=destination.replace(/\/$/,'')
+  if(!root||!projectPath(target))throw Error(tr('项目目录无效，请使用非根绝对路径。'))
+  const tabs=w.tabs.map(t=>({...t,directories:t.directories.map(d=>target+d.slice(root.length))}))
+  return validate({...w,tabs,name},true)
+}
+
 export function portable(w: Workspace) {
   return JSON.stringify({ version: 1, workspace: validate(w, true) }, null, 2)
 }

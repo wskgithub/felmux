@@ -1,9 +1,9 @@
 import { tr } from '../../shared/i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useEffect, useRef, useState } from 'react'
 import { api, type AppSettings, type UnparkedTab } from './api'
 
 import { WorkspacePreview, selection } from './WorkspacePreview'
-import { capture, load, portable, readFile, shell, snapshots, store,
+import { activeProject, copyProject, projectRoot, capture, load, portable, readFile, shell, snapshots, store,
   type WindowState, type Workspace, type SavedTab } from './workspaceData'
 
 interface Props extends WindowState {
@@ -27,6 +27,9 @@ export function Workspaces(props: Props) {
   const [name, setName] = useState('')
   const [command, setCommand] = useState('')
   const [selected, select] = useState<Workspace | undefined>(props.initial)
+  const root = useMemo(() => selected && projectRoot(selected), [selected])
+  const [target, setTarget] = useState('')
+  const [copyName, setCopyName] = useState('')
   const [excluded, exclude] = useState(new Set<string>())
   // 同一次恢复中，先跳过、后重试的标签仍应加入第一次创建的分组。
   const restoredGroups = useRef(new Map<string, string>())
@@ -62,6 +65,8 @@ export function Workspaces(props: Props) {
     setRetries([])
     setRetry(undefined)
     setInfo('')
+    setTarget('')
+    setCopyName('')
     select(entry)
     setRun(false)
     setError('')
@@ -80,13 +85,30 @@ export function Workspaces(props: Props) {
     catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
-  const save = async () => {
+  const save = async (project = false) => {
     if (!name.trim() || list.some((w) => w.name === name.trim())) throw Error(tr('请输入未被使用的名称'))
-    const entry = await capture(props, name.trim(), command)
+    const windowState = await capture(props, name.trim(), project ? '' : command)
+    const entry = project ? activeProject(windowState) : windowState
     persist([entry, ...list])
     choose(entry)
+    if (project) setInfo(tr('项目已保存，保留 {0} 个标签，跳过 {1} 个。', entry.tabs.length, windowState.tabs.length-entry.tabs.length))
     setName('')
     setCommand('')
+  }
+  const clone = async () => {
+    if (!selected) return
+    const name=copyName.trim()
+    if (!name || list.some(w=>w.name===name)) throw Error(tr('请输入未被使用的名称'))
+    const entry=copyProject(selected,name,target)
+    const base=projectRoot(entry)!
+    const dirs=[...new Set([base,...entry.tabs.flatMap(t=>t.directories)])]
+    const profiles=[...new Set(entry.tabs.flatMap(t=>t.profiles??[t.tab.profileId]))]
+    const {paths,unavailable}=await api.checkWorkspace(profiles,dirs,true)
+    if (unavailable.length || !paths[0] || paths.some((p,i)=>!p || p!==paths[0]+dirs[i].slice(base.length)))
+      throw Error(tr('请核对目标目录、子目录及本地 Shell。'))
+    persist([entry,...list])
+    choose(entry)
+    setInfo(tr('已保存项目副本。核对路径后可恢复。'))
   }
   const importFile = async (file: File) => {
     const entry = await readFile(file)
@@ -208,6 +230,9 @@ export function Workspaces(props: Props) {
             }}
             onChange={(e) => setName(e.target.value)} />
           <button className="perm-btn primary" disabled={busy || !name.trim()}>{tr('保存当前窗口')}</button>
+          <button type="button" className="perm-btn" disabled={busy || !name.trim()} data-project-save
+            title={tr('仅保留所有窗格都在活动目录内的本地标签，忽略启动命令。')}
+            onClick={()=>void action(()=>save(true))}>{tr('仅保存当前项目')}</button>
         </div>
         <input aria-label={tr('启动命令')} placeholder={tr('可选启动命令 · 首个本地 Shell · 明文保存，请勿填写密钥')}
           maxLength={500} value={command} onChange={(e) => setCommand(e.target.value)} />
@@ -241,6 +266,16 @@ export function Workspaces(props: Props) {
         </button>)}
       </div>}
       {selected && <>
+        {root && !retry && !invalid.length && !summary && !excluded.size &&
+          <details className="project-copy" key={selected.name}>
+            <summary>{tr('复制到其他项目')}</summary>
+            <p>{tr('将 {0} 替换为新项目目录。保留相对子目录与分屏，不复制文件和启动命令。',root)}</p>
+            <div className="utility-row">
+              <input data-project-name maxLength={60} disabled={busy} value={copyName} placeholder={tr('新模板名称')} aria-label={tr('新模板名称')} onChange={e=>setCopyName(e.target.value)}/>
+              <input data-project-root maxLength={4096} disabled={busy} value={target} placeholder={tr('新项目目录')} aria-label={tr('新项目目录')} onChange={e=>setTarget(e.target.value)}/>
+              <button data-project-copy className="perm-btn" disabled={busy||!target||!copyName.trim()} onClick={()=>void action(clone)}>{tr('复制项目模板')}</button>
+            </div>
+          </details>}
         <WorkspacePreview tabs={retry ? [retry] : selected.tabs} excluded={excluded} toggle={toggle} />
         {excluded.size > 0 && <p>{tr('仅恢复勾选的窗格，部分布局将平铺。不会执行启动命令。')}</p>}
         {selected.command && !retry && <label><input type="checkbox" disabled={busy || !!excluded.size || !!invalid.length || !!summary} checked={run} onChange={(e) => setRun(e.target.checked)} />{tr('本次执行 ')}<code>{selected.command}</code></label>}

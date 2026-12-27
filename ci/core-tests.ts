@@ -5,7 +5,7 @@ import { KeyModes, setKeyMode } from '../src/shared/keyModes'
 import { connections, sshProfile } from '../src/shared/ssh'
 import { OutputQueue } from '../src/main/outputQueue'
 import { replayScreen } from '../src/main/replayScreen'
-import { clearSnapshots, portable, rotateSnapshot, saveSnapshot, snapshots, type Workspace } from '../src/renderer/src/workspaceData'
+import { activeProject, copyProject, projectRoot, clearSnapshots, portable, rotateSnapshot, saveSnapshot, snapshots, type Workspace } from '../src/renderer/src/workspaceData'
 import { readLine, terminalRows } from '../src/renderer/src/searchRows'
 import { selection } from '../src/renderer/src/WorkspacePreview'
 
@@ -106,6 +106,24 @@ const workspace: Workspace = { name: 'test', tabs: [{ tab: { id: 't', profileId:
   directories: ['/a', '/b'], profiles: ['bash', 'zsh'], captions: ['one', 'two'], active: 1, renamed: true,
   layout: '00ab,80x20,0,0{39x20,0,0,0,40x20,40,0,1}' }],
   active: 't', groups: [], width: 800, height: 500, fontFamily: '', fontSize: 14, command: 'echo omitted' }
+test('project templates retain whole local tabs and map only complete path segments',()=>{
+ const local={...workspace.tabs[0],directories:['/src/app/api','/src/app']}
+ const w={...workspace,tabs:[local,{...local,tab:{...local.tab,id:'other'},directories:['/src/app2','/src/app']}]}
+ const kept=activeProject(w)
+ assert.equal(kept.tabs.length,1)
+ assert.equal(kept.command,'')
+ assert.equal(projectRoot(kept),'/src/app')
+ const other=copyProject(kept,'copy','/new root/')
+ assert.deepEqual(other.tabs[0].directories,['/new root/api','/new root'])
+ assert.deepEqual(kept.tabs[0].directories,local.directories)
+ assert.equal(other.localOnly,true)
+ assert.equal(other.command,'')
+ for(const root of ['/','relative','/foo/../x','/dir//x','/a/./b']) assert.throws(()=>copyProject(kept,'bad',root))
+ assert.equal(projectRoot(w),'/src')
+ assert.equal(projectRoot(workspace),undefined)
+ assert.equal(projectRoot({...kept,tabs:[{...local,profiles:['ssh','bash']}]}),undefined)
+ assert.equal(projectRoot({...kept,tabs:[{...local,directories:['/src/app/../foo','/src/app']}]}),undefined)
+})
 assert.ok(!portable(workspace).includes('echo omitted'))
 const [partial] = selection(workspace.tabs, new Set(['t:0']))
 assert.deepEqual([partial.profiles, partial.directories, partial.captions, partial.active, partial.layout],
