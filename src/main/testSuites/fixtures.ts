@@ -3,6 +3,11 @@ import { chmodSync, mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
 export function prepareFixtures(root: string, suite: string) {
+  if (suite === 'startup') {
+    writeFileSync(join(root, 'home', '.bashrc'), "printf 'BOOT_%050d\\n' {1..6000}\necho BOOT_DONE\n")
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), '{"version":1,"scrollbackLines":8000}')
+  }
+
   // --e2e-profile-refresh 的自备环境，须在 whenReady 的 registry.load() 之前就绪：
   // 隔离 userData 预写 profiles.json（PATH 上不存在的假 shell 条目 + bash），PATH
   // 前插空的「安装目录」——套件运行中写入/删除该目录里的 e2e-fake-sh 即模拟

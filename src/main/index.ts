@@ -106,6 +106,7 @@ ipcMain.on('plugins:panel-keys',(e,keys:unknown)=>{
 // agentId 存在 = 在该目录启动指定 agent（Nautilus 子菜单 / CLI --agent=）
 const pendingOpenDirs: OpenDirRequest[] = []
 let rendererReady = false
+let freshBackend: Promise<boolean> | undefined
 let restoringView = false
 
 // ── tmplug://：代码级插件（L3）的资源协议 ──
@@ -525,7 +526,7 @@ function registerIpc(): void {
     return profiles()
   })
   let firstDocument = true
-  ipcMain.handle('app:startup', (): StartupState => {
+  ipcMain.handle('app:startup', async (): Promise<StartupState> => {
     // The initial scan ran in this same launch. A renderer reload still needs
     // to see changed files, just like opening Settings or the profile menu.
     if (!firstDocument) {
@@ -533,11 +534,36 @@ function registerIpc(): void {
       themes.refresh()
       plugins.refresh()
     }
+    const fresh = firstDocument && freshBackend
     firstDocument = false
-    return {
+    const state: StartupState = {
       language: language(), settings: settingsStore.get(),
       profiles: profiles(), themes: themes.list(), plugins: plugins.list()
     }
+    // Preload runs while Chromium is still parsing the UI. Only overlap an
+    // ordinary local shell with that work. Explicit profiles, external requests,
+    // restored sessions and slow tmux servers use the normal handshake.
+    if (fresh && !pendingOpenDirs.length && !state.settings.defaultProfileId &&
+        !backend.disconnected && !finishing) {
+      const first = state.profiles.find(p => p.available !== false &&
+        !state.settings.connections.some(c => c.id === p.id))
+      if (first && first.command === first.id && ['bash', 'zsh', 'fish', 'sh'].includes(first.id) &&
+          !first.args?.length && !first.cwd && !first.env) {
+        // Never hold up the UI waiting for a slow server. A late start will
+        // be handled by session:restore, including any queued CLI requests.
+        const timeout = new Promise<false>(resolve => { setTimeout(() => resolve(false), 35) })
+        const ready = await Promise.race([fresh, timeout])
+        if (!ready || pendingOpenDirs.length || backend.disconnected || restoringView || finishing || quitPrompting) return state
+        output.beginStartup(() => backend.pauseStartupOutput())
+        try {
+          state.firstTab = await createTerm(first.id)
+        } catch (error) {
+          output.finishStartup(false)
+          state.firstTabError = error instanceof Error ? error.message : String(error)
+        }
+      }
+    }
+    return state
   })
 
   ipcMain.handle('settings:language', () => language())
@@ -835,6 +861,7 @@ function registerIpc(): void {
     // The renderer has subscribed to output. Keep external requests queued
     // through attachment so they cannot race the saved foreground tabs.
     restoringView = false
+    output.finishStartup()
     // 首次附着失败可能早于渲染进程的事件订阅。
     if (backend.disconnected) event.sender.send('term:connection', backend.connectionState)
     if (backendStarted) await backendStarted.catch(() => undefined)
@@ -1104,6 +1131,7 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
       enqueueOpenDir(cliOpenDir, cliAgentId)
       const started = backend.start(attach)
       backendStarted = started
+      if (!attach) freshBackend = started.then(tabs => !tabs.length, () => false)
       // GUI 路径不 await start：这里挂一个兜底 catch 防止 tmux 缺失时
       // unhandledRejection 刷屏；e2e 路径 await started 仍能拿到失败
       started
@@ -1127,6 +1155,7 @@ process.on('unhandledRejection', (e) => console.error('UNHANDLED_REJECTION:', e)
 // 这里只负责把进程退出。隔离测试不弹窗，窗口关掉就终结整个 tmux（含后台），
 // 避免测试残留服务器。真实使用里后台终端只在用户从列表点「结束」时才杀
 app.on('window-all-closed', () => {
+  output.finishStartup(false)
   if (isolatedRun) {
     void backend.dispose().then(() => app.quit())
     return

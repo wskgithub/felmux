@@ -338,6 +338,13 @@ export class TmuxBackend {
     return this.resumeRetry ? 'failed' : this.recovering ? 'connecting' : 'ready'
   }
 
+  // Resume only the original control client, never a replacement connection.
+  pauseStartupOutput(): () => void {
+    const stream = this.proc?.stdout
+    stream?.pause()
+    return () => { stream?.resume() }
+  }
+
   retryConnection(): void { this.resumeRetry?.() }
 
   private waitForRetry(): Promise<void> {

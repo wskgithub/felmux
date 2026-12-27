@@ -13,7 +13,7 @@ run_suite() {
   timeout 120 node_modules/.bin/electron "${TM_ENTRY:-out/main/index.js}" --no-sandbox --e2e-quit "$@"
   tmux -L termmgr-99999999 has-session -t neighbor
 }
-for suite in profile-refresh themes brand language search input cli workflow resilience productivity efficiency recovery workbench protocol scroll ime drop splits zoom links sidebar palette files plugins code-plugins ecosystem plugin-load agents webgl-fallback; do
+for suite in startup profile-refresh themes brand language search input cli workflow resilience productivity efficiency recovery workbench protocol scroll ime drop splits zoom links sidebar palette files plugins code-plugins ecosystem plugin-load agents webgl-fallback; do
   if [[ $suite == ecosystem ]]; then
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext "subjectAltName=IP:127.0.0.1" -keyout "$root/https.key" -out "$root/https.crt" 2>/dev/null
     TM_TEST_HTTPS="$root" NODE_EXTRA_CA_CERTS="$root/https.crt" run_suite "--e2e-$suite"

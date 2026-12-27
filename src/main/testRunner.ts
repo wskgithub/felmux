@@ -16,6 +16,7 @@ import { tmpdir } from 'os'
 import { runE2ESequence } from './testSuites/tabs'
 import {
   runInputSequence,
+  runStartupSequence,
   runScrollSequence,
   runImeSequence,
   runDropSequence,
@@ -57,6 +58,7 @@ export function prepareTests(ctx: TestContext) {
   const { backend, hub, registry } = ctx
   const suites: Record<string, (win: BrowserWindow, ctx: SuiteContext) => Promise<void>> = {
     workbench: runWorkbench,
+    startup: runStartupSequence,
     input: runInputSequence,
     cli: runCliSequence,
     workflow: runWorkflow,

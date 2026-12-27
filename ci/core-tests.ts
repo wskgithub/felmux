@@ -104,6 +104,49 @@ q.reset()
 q.flush()
 assert.equal(events.length, 5)
 
+test('首屏订阅前按顺序保留输出、布局和退出，大块输出只暂停一次', () => {
+  const sent: unknown[][] = []
+  const queue = new OutputQueue((...event) => sent.push(event))
+  let pauses = 0, resumes = 0
+  queue.beginStartup(() => {
+    pauses++
+    return () => { resumes++ }
+  })
+  const burst = 'a'.repeat(256 * 1024)
+  queue.forward('term:data', 'fg', 'first')
+  queue.forward('term:panes', 'fg', [])
+  assert.equal(pauses, 0)
+  queue.forward('term:data', 'fg', burst)
+  queue.forward('term:exit', 'fg', 0)
+  queue.setVisible(['fg'])
+  assert.deepEqual([sent.length, pauses, resumes], [0, 1, 0])
+  queue.finishStartup()
+  queue.finishStartup()
+  assert.deepEqual(sent, [
+    ['term:data', 'fg', 'first'], ['term:panes', 'fg', []],
+    ['term:data', 'fg', burst], ['term:exit', 'fg', 0]
+  ])
+  assert.equal(resumes, 1)
+})
+
+test('首屏中断后丢弃旧消息并恢复读取，新界面可正常接收数据', () => {
+  const sent: unknown[][] = []
+  const queue = new OutputQueue((...event) => sent.push(event))
+  let pauses = 0, resumes = 0
+  queue.beginStartup(() => {
+    pauses++
+    return () => { resumes++ }
+  })
+  for (let i = 0; i < 520; i++) queue.forward('term:panes', 'old', [])
+  queue.reset()
+  queue.finishStartup()
+  queue.beginStartup(() => { throw new Error('small outputs should not pause') })
+  queue.forward('term:data', 'new', 'ok')
+  queue.finishStartup()
+  assert.deepEqual([pauses, resumes], [1, 1])
+  assert.deepEqual(sent, [['term:data', 'new', 'ok']])
+})
+
 // 窄分屏超过 32 行也应查到前 4096 个字符，回滚区顶部可能只剩半行。
 const wrapped = Array.from({ length: 70 }, (_, i) => i === 40 ? 'needle' : 'x'.repeat(64))
 const narrow = { length: wrapped.length, type: 'normal', getLine: (i: number) => i < wrapped.length

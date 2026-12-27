@@ -125,8 +125,8 @@ export default function App({ language, initial }: { language: Language; initial
   useEffect(() => {
     emitTmEvent('language-changed', { language })
   }, [language])
-  const [tabs, setTabs] = useState<TermInfo[]>([])
-  const [activeId, setActiveId] = useState('')
+  const [tabs, setTabs] = useState<TermInfo[]>(() => initial.firstTab ? [initial.firstTab] : [])
+  const [activeId, setActiveId] = useState(initial.firstTab?.id ?? '')
   // 分屏：tabId → 权威 pane 几何（后端 term:panes 推送，tmux 是唯一权威）；
   // 缺失时 PaneLayout 兜底渲染单 pane 满铺（tabId 即首 pane 的 termId）
   const [paneGeoms, setPaneGeoms] = useState<Record<string, PaneGeom[]>>({})
@@ -228,7 +228,7 @@ export default function App({ language, initial }: { language: Language; initial
   // 新建终端失败提示（tmux 死了/profile 失效等），下次成功即清除
   const [pluginNotice,setPluginNotice]=useState('')
   const noticeTimer=useRef<number>()
-  const [createError, setCreateError] = useState('')
+  const [createError, setCreateError] = useState(initial.firstTabError ?? '')
   // 命令面板开关（Ctrl+Shift+P；纯运行时态，不持久化）
   const [paletteOpen, setPaletteOpen] = useState(false)
   // 终端查找框开关（Ctrl+Shift+F；纯运行时态）+ 上次查询词记忆（重开预填）。
@@ -596,11 +596,16 @@ export default function App({ language, initial }: { language: Language; initial
         return next
       })
     })
-    // Subscribe before the main process starts the shell. Early data stays
-    // buffered until the corresponding Terminal is mounted.
-    const session = api.restoreSession(preferredProfileId())
+    // The restore handshake releases any buffered output after subscription.
+    // Never start the default shell twice, even if its first launch failed.
+    const started = initial.firstTab || initial.firstTabError !== undefined
+    const session = api.restoreSession(started ? undefined : preferredProfileId())
     const prompts = loadCodePlugins(pluginInfosRef.current)
     if (prompts.length) setPermPrompts(prompts)
+    if (initial.firstTab) {
+      const { id, profileId } = initial.firstTab
+      emitTmEvent('tab-created', { id, profileId })
+    }
     void session.then(({ dirs, restored, created }) => {
       if (!alive) return
       if (created) {
@@ -650,7 +655,7 @@ export default function App({ language, initial }: { language: Language; initial
       window.cancelIdleCallback(agentScan)
       window.removeEventListener('focus', refreshAgents)
     }
-  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, newTab, refreshAgents])
+  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, initial.firstTab, initial.firstTabError, newTab, refreshAgents])
 
   // 在指定目录（dir，外部指名）或某 pane 的当前工作目录（fromTermId，右键菜单）
   // 新标签启动 AI Agent：与 newTab 同构收尾。解析失败主进程已回退为普通终端标签

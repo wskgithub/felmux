@@ -721,6 +721,8 @@ export interface PersistedSession {
 
 // contextBridge 公开接口。两端共用同一份签名。
 export interface StartupState {
+  firstTab?: TermInfo
+  firstTabError?: string
   language: Language
   settings: AppSettings
   profiles: Profile[]

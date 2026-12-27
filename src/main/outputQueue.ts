@@ -14,7 +14,34 @@ export class OutputQueue {
 
   constructor(private send: (channel: string, ...args: unknown[]) => void) {}
 
+  // The very first shell may emit data before the renderer subscribes.
+  // Preserve control messages in the same FIFO. For a noisy shell, let the
+  // pipe provide backpressure until the renderer has mounted.
+  private startup?: {
+    events: [string, ...unknown[]][]
+    units: number
+    pause: () => () => void
+    resume?: () => void
+  }
+
+  beginStartup(pause: () => () => void) {
+    if (this.startup) throw new Error('Startup output is already buffered')
+    this.startup = { events: [], units: 0, pause }
+  }
+
+  finishStartup(deliver = true) {
+    const startup = this.startup
+    this.startup = undefined
+    if (!startup) return
+    try {
+      if (deliver) for (const event of startup.events) this.forward(...event)
+    } finally {
+      startup.resume?.()
+    }
+  }
+
   reset() {
+    this.finishStartup(false)
     clearTimeout(this.timer)
     this.timer = undefined
     this.waiting.clear()
@@ -31,6 +58,15 @@ export class OutputQueue {
 
   forward(channel: string, ...args: unknown[]) {
     const [id, data] = args
+    const startup = this.startup
+    if (startup) {
+      startup.events.push([channel, ...args])
+      startup.units += typeof data === 'string' ? data.length : 0
+      if (startup.units >= 256 * 1024 || startup.events.length >= 512) {
+        startup.resume ??= startup.pause()
+      }
+      return
+    }
     if (channel !== 'term:data' || typeof id !== 'string' || typeof data !== 'string') {
       if (this.size) this.flush()
       if (channel === 'term:exit' && typeof id === 'string') this.waiting.delete(id)

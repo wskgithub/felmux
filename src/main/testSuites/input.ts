@@ -5,6 +5,30 @@ import { join } from 'path'
 import type { SuiteContext } from './context'
 import { delay, argvFlag, waitUntil, typeChars, pressKey, wheel, argvHas } from './helpers'
 
+// Exercise the real startup path without creating a test tab. Check the parsed
+// xterm buffer, including rows that arrived before React subscribed to IPC.
+export async function runStartupSequence(win: BrowserWindow, { backend }: SuiteContext): Promise<void> {
+  const js = (expr: string) => win.webContents.executeJavaScript(expr, true)
+  const done = await waitUntil(() => js('window.__e2ePaneHas(0, "BOOT_DONE")'), 10000)
+  const rows: { text: string }[] = await js('window.__e2ePaneLinesWith(0, "BOOT_")')
+  const ordered =
+    rows.length === 6001 &&
+    rows.slice(0, -1).every(({ text }, i) => text === 'BOOT_' + String(i + 1).padStart(50, '0'))
+  const tabs = await js('window.__e2eTabIds().length')
+  await typeChars(win, 'echo bootping')
+  await pressKey(win, 'Enter')
+  const echo = await waitUntil(
+    () => js('window.__e2ePaneLinesWith(0, "bootping").some(row => row.text === "bootping")'),
+    4000
+  )
+  const ok = done && ordered && tabs === 1 && echo
+  console.log('E2E_STARTUP_RESULT ' + JSON.stringify({ ok, tabs, done, ordered, rows: rows.length, echo }))
+  if (argvHas('--e2e-quit')) {
+    await backend.dispose()
+    app.exit(ok ? 0 : 1)
+  }
+}
+
 // ── 真实输入链路回归（--e2e-input）──
 // sendInputEvent 派发的是可信事件，走与用户操作相同的输入管线（合成
 // el.click()/dispatchEvent 不触发焦点转移，测不出这类回归）。覆盖三处历史缺陷：

@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import ReactDOM from 'react-dom/client'
 import { setLanguage, type Language } from '../../shared/i18n'
 import { api } from './api'
@@ -18,5 +19,8 @@ void api.startup().then((initial) => {
     root.render(<App language={language} initial={initial} />)
   }
   api.onLanguage(render)
-  render(initial.language)
+  // Mount a ready terminal before the first paint instead of yielding to a
+  // second frame with an empty window. Later language changes stay async.
+  if (initial.firstTab) flushSync(() => render(initial.language))
+  else render(initial.language)
 })
