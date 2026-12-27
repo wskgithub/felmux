@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.2.0-alpha.3 — 2026-12-27
+
+- Preview author projects in an isolated profile, inspect packages and generate review submissions and verified indexes.
+- 支持临时配置调试、检查包内容、生成审核材料和校验社区索引。
+
 ## 1.2.0-alpha.2 — 2026-12-27
 
 - Browse an HTTPS community catalog on request. Check the listing, package digest, author signature and permissions before installing.

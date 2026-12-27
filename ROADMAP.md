@@ -6,7 +6,7 @@
 | --- | --- |
 | Alpha 1 | Signed local packages, permission review, read-only pickers and Test Explorer / 本地签名包、权限中心、只读文件与目录选择、测试报告插件 |
 | Alpha 2 | Reviewed community index, opt-in browsing and verified downloads / 社区索引审核、按需联网浏览与下载校验 |
-| Alpha 3 · planned / 计划 | Author tooling, local debugging and publishing templates / 开发工具、调试与发布模板 |
+| Alpha 3 | Author tooling, local debugging and publishing templates / 开发工具、调试与发布模板 |
 | Beta · planned / 计划 | More official tools and project workspaces / 更多官方工具与项目工作区 |
 
 Alpha 1 works offline. A signature shows continuity of the signing key. Check its fingerprint with the publisher before trusting a new plugin. Alpha 2 adds user-selected HTTPS catalogs. Key rotation is future work.

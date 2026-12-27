@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.2.0-alpha.2",
+  "version": "1.2.0-alpha.3",
   "description": "Linux terminal workspace with persistent tmux sessions, split panes, SSH and AI command-line tools",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -15,6 +15,7 @@
   "desktopName": "term-manager.desktop",
   "license": "MIT",
   "scripts": {
+    "plugin:dev": "bash ci/plugin-dev.sh",
     "plugin": "esbuild ci/plugin-cli.ts --external:typescript --external:esbuild --bundle --platform=node --alias:electron=./ci/electron-stub.ts --outfile=node_modules/.tmp/plugin.cjs && node node_modules/.tmp/plugin.cjs",
     "dev": "electron-vite dev",
     "icons": "bash ci/icons.sh",

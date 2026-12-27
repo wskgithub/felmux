@@ -51,8 +51,23 @@ grep -q 'SyntaxError' "$root/bad"
 node "$cli" create-ts "$root/demo-ts"
 node "$cli" build "$root/demo-ts" "$root/demo-ts.tmplugin"
 node "$cli" check "$root/demo-ts.tmplugin"
+node "$cli" stage "$root/demo-ts" "$root/ts-preview"
+cmp "$root/demo-ts.tmplugin" "$root/ts-preview/plugin-packages/demo-ts.tmplugin"
 printf '\ntermManager.init(42)\n' >> "$root/demo-ts/main.ts"
 if node "$cli" build "$root/demo-ts" "$root/invalid.tmplugin" > "$root/error" 2>&1; then exit 1; fi
 grep -q 'TS2345' "$root/error"
 test ! -e "$root/invalid.tmplugin"
+node "$cli" stage "$root/demo.tmplugin" "$root/preview"
+cmp "$root/demo.tmplugin" "$root/preview/plugin-packages/demo.tmplugin"
+if node "$cli" stage "$root/demo.tmplugin" "$root/preview" 2>/dev/null; then exit 1; fi
+node "$cli" inspect "$root/signed.tmplugin" > "$root/inspect.json"
+node -e 'if(!require(process.argv[1]).signer)process.exit(1)' "$root/inspect.json"
+node "$cli" submit "$root/signed.tmplugin" "$root/submission" MIT
+if node "$cli" submit "$root/demo.tmplugin" "$root/unsigned" MIT 2>/dev/null; then exit 1;fi
+test ! -e "$root/unsigned"
+node "$cli" index "$root/submission" "$root/submission/index.json"
+node -e 'if(require(process.argv[1])[0].id!=="demo")process.exit(1)' "$root/submission/index.json"
+printf ' ' >> "$root/submission/demo.tmplugin"
+if node "$cli" index "$root/submission" "$root/stale.json" 2>/dev/null; then exit 1;fi
+test ! -e "$root/stale.json"
 echo PLUGIN_TOOLS_OK

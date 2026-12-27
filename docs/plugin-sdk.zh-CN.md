@@ -110,3 +110,18 @@ npm run plugin -- check "$work/my-panel.tmplugin"
 ## 与社区分享
 
 可以在自己的仓库发布包、源码和许可证，独立公布 SHA-256，再通过 [GitHub 议题](https://github.com/wskgithub/term-manager/issues)介绍用途、支持版本、所需权限、数据保存位置和复现步骤。贡献示例时请附中英文说明，并验证拒绝权限、重复启停和窄窗口。示例包的作者名称和摘要都不能证明发布者身份，只安装可信来源的代码。当前没有在线商店或自动更新。
+## 调试与社区目录
+
+运行 `npm run plugin:dev -- "$work/my-panel"`。JS 目录、TypeScript 项目和包都可以在单独的临时配置中预览。通过命令面板打开插件，在设置的运行页查看错误。修改后退出并重新运行。日志和配置保留在终端显示的临时目录。请仅调试信任的项目，隔离配置无法限制已授权的主机操作。
+
+用前面签好的包生成审核材料。这里的 MIT 仅适用于采用该许可的示例。
+
+```bash
+npm run plugin -- inspect "$work/my-panel-signed.tmplugin"
+npm run plugin -- submit "$work/my-panel-signed.tmplugin" "$work/review" MIT
+npm run plugin -- index "$work/review" "$work/review/index.json"
+```
+
+作者补全 REVIEW.md 中的源码版本、授权说明和复测步骤。审核者独立核对指纹，检查代码、资源、许可证、升级与回退。将通过审核的各对 `<id>.tmplugin` 和 `<id>.tmplugin.json` 放入一个目录，再运行 index。它复核签名与元数据并生成新文件，不会替代人工审核。仅将 index.json 和对应的包放到同一 HTTPS 目录，私钥永远不要上传。
+
+在「设置 → 插件 → 发现」填写 index.json 的完整地址，手动加载。可按作者或名称搜索，更新页仅显示同一密钥的更高版本。下载预览会核验摘要、签名和元数据，请核对权限后再安装。应用只记住上次成功的地址，不自动连接。点击「清除地址」删除记录。禁止重定向、查询参数和凭据。索引最多 200 条、256 KiB，单包最多 2 MiB，单次请求上限 12 秒。

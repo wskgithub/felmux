@@ -109,3 +109,18 @@ Existing declarative profiles, commands and themes use the [folder format](plugi
 ## Share with the community
 
 Publish the package, source and license in your repository, post the SHA-256 independently and share an [issue](https://github.com/wskgithub/term-manager/issues) describing supported versions, permissions, storage and steps to try it. For example contributions, include both UI languages and test permission denial, repeated activation and narrow panels. Author names are self-reported and hashes verify file contents. Install only trusted code. Distribution is offline, without a hosted store or automatic updates.
+## Preview and submit
+
+Run `npm run plugin:dev -- "$work/my-panel"` to preview a JS folder, TypeScript project or package in a temporary profile. Open the panel from the command palette and inspect errors under Runtime. Quit and rerun after editing. The terminal prints the temporary profile and log location. Use trusted projects only. Profile isolation does not restrict host operations you grant.
+
+Generate a review submission using the signed package above. Choose the actual license for your plugin.
+
+```bash
+npm run plugin -- inspect "$work/my-panel-signed.tmplugin"
+npm run plugin -- submit "$work/my-panel-signed.tmplugin" "$work/review" MIT
+npm run plugin -- index "$work/review" "$work/review/index.json"
+```
+
+Fill in REVIEW.md with source revision, rationale for permissions and reproduction steps. Reviewers independently verify the fingerprint, source, resources, license, upgrade and rollback. Place approved pairs of `<id>.tmplugin` and `<id>.tmplugin.json` into one directory. The index command validates signatures and metadata and writes a new file. Human review is still required. Publish only index.json and the matching packages together over HTTPS. Keep keys private.
+
+Enter the full index.json URL under Settings → Plugins → Discover and click Load catalog. Search by author or name. Updates lists newer versions signed by the same key. Verify permissions before installing a downloaded preview. Only the last successful URL is saved. Loading is manual. Use Forget URL to remove it. Redirects, credentials and query strings are rejected. Limits are 200 entries and 256 KiB per catalog, 2 MiB per package and 12 seconds per request.

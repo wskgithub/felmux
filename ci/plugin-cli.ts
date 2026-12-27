@@ -1,16 +1,32 @@
-import { mkdirSync, writeFileSync, readFileSync, lstatSync } from 'node:fs'
+import { readdirSync, existsSync, mkdirSync, writeFileSync, readFileSync, lstatSync } from 'node:fs'
 import { join, basename, resolve } from 'node:path'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
+import { listing, parseIndex } from '../src/main/pluginMarket'
 import { signingBytes } from '../src/main/pluginSignature'
-import { bundleDirectory, parsePackage } from '../src/main/pluginPackages'
+import { PluginPackages, bundleDirectory, parsePackage, summary } from '../src/main/pluginPackages'
 
 import { writeSdk, compile } from './plugin-sdk'
 
 const [action, input, destination, output] = process.argv.slice(2)
 function run() {
-  if (!input || !['create', 'create-ts', 'build', 'check', 'pack', 'keygen', 'sign'].includes(action))
+  if (
+    !input ||
+    ![
+      'create',
+      'create-ts',
+      'build',
+      'check',
+      'pack',
+      'keygen',
+      'sign',
+      'stage',
+      'inspect',
+      'submit',
+      'index'
+    ].includes(action)
+  )
     throw Error(
-      'npm run plugin -- create|create-ts <folder> | build <folder> [output] | check <folder|package> | pack <folder> [output] | keygen <key.pem> | sign <package> <key.pem> <signed.tmplugin>'
+      'npm run plugin -- create|create-ts <folder> | build <folder> [output] | check <folder|package> | pack <folder> [output] | keygen <key.pem> | sign <package> <key.pem> <signed.tmplugin> | stage <folder|package> <new-profile> | inspect <package> | submit <signed.tmplugin> <new-folder> <license> | index <reviewed-folder> <new-index.json>'
     )
   const path = resolve(input)
   if (action === 'keygen') {
@@ -62,8 +78,37 @@ function run() {
   if (st.isSymbolicLink()) throw Error('Select the original file or folder, not a symbolic link')
   if (!st.isDirectory() && (!st.isFile() || st.size > 2_097_152))
     throw Error('Package must be a file up to 2 MiB')
+  if (action === 'index') {
+    if (!st.isDirectory() || !destination) throw Error('Choose a reviewed folder and a new index file')
+    const files = readdirSync(path)
+      .filter((f) => f.endsWith('.tmplugin'))
+      .sort()
+    if (!files.length || files.length > 200) throw Error('Expected 1 to 200 packages')
+    const entries = files.map((file) => {
+      const pkg = join(path, file)
+      const release = pkg + '.json'
+      for (const name of [pkg, release]) {
+        const info = lstatSync(name)
+        if (!info.isFile() || info.size > (name === pkg ? 2097152 : 8192)) throw Error('Invalid release file')
+      }
+      const meta = JSON.parse(readFileSync(release, 'utf8'))
+      const actual = listing(readFileSync(pkg, 'utf8'), meta.license)
+      if (
+        file !== actual.id + '.tmplugin' ||
+        Object.keys(meta).length !== Object.keys(actual).length ||
+        Object.entries(actual).some(([k, v]) => v !== meta[k])
+      )
+        throw Error('Review metadata mismatch ' + file)
+      return actual
+    })
+    const json = JSON.stringify(entries, null, 2) + '\n'
+    parseIndex(json)
+    writeFileSync(destination, json, { flag: 'wx' })
+    console.log('Reviewed packages', entries.length)
+    return
+  }
   let raw = st.isDirectory() ? bundleDirectory(path) : readFileSync(path, 'utf8')
-  if (action === 'build') {
+  if (action === 'build' || (action === 'stage' && st.isDirectory() && existsSync(join(path, 'main.ts')))) {
     if (!st.isDirectory()) throw Error('Expected project folder')
     const bundle = JSON.parse(raw)
     const entry = JSON.parse(bundle.files['manifest.json']).entry
@@ -87,6 +132,51 @@ function run() {
     })
   }
   const pkg = parsePackage(raw)
+  if (action === 'submit') {
+    if (!st.isFile() || !destination || !output)
+      throw Error('Choose a signed package, new folder and license')
+    const entry = listing(raw, output)
+    mkdirSync(destination)
+    const target = join(destination, pkg.id + '.tmplugin')
+    writeFileSync(target, raw, { flag: 'wx' })
+    writeFileSync(target + '.json', JSON.stringify(entry, null, 2) + '\n', { flag: 'wx' })
+    const review = [
+      '# ' + pkg.id + ' ' + pkg.version,
+      '',
+      '- License ' + entry.license,
+      '- SHA-256 ' + entry.digest,
+      '- Ed25519 ' + entry.signer,
+      '- Source URL and revision …',
+      '- Test instructions …',
+      '- Permissions and justification …',
+      '',
+      '~~~json',
+      JSON.stringify(pkg.permissions ?? {}, null, 2),
+      '~~~',
+      '',
+      '- [ ] Verify author fingerprint independently',
+      '- [ ] Compare the package with reviewed sources',
+      '- [ ] Verify permission denial, update and rollback',
+      '- [ ] Check the license and remove secrets',
+      ''
+    ]
+    writeFileSync(join(destination, 'REVIEW.md'), review.join('\n'), { flag: 'wx' })
+    return
+  }
+  if (action === 'inspect') {
+    console.log(
+      JSON.stringify({ ...summary(pkg), digest: pkg.digest, files: Object.keys(pkg.files).sort() }, null, 2)
+    )
+    return
+  }
+  if (action === 'stage') {
+    if (!destination) throw Error('Choose a new profile directory')
+    mkdirSync(destination, { mode: 0o700 })
+    const store = new PluginPackages(join(destination, 'plugin-packages'))
+    store.install(store.preview(raw).digest)
+    writeFileSync(join(destination, 'plugin-state.json'), JSON.stringify({ version: 1, disabled: ['files'] }))
+    console.log('Preview profile', destination)
+  }
   if (pkg.signer) console.log('Ed25519', pkg.signer)
   if (action === 'sign') writeFileSync(output, raw, { flag: 'wx' })
   console.log('OK', pkg.id, pkg.version, pkg.activation, pkg.digest)
