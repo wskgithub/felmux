@@ -5,6 +5,13 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.3.0-rc.5 — 2026-12-27
+
+- Avoid rebuilding software WebGL while switching tabs after reading history. Release background software contexts and resume acceleration on fresh output or full-screen use.
+- 软件渲染环境中，回看后切换标签不再定时重建 WebGL。隐藏窗格释放软件图形缓冲，快速输出和全屏应用可重新触发加速。
+- Paint the terminal before eager GPU initialization, load optional Unicode grapheme support when needed, and verify heartbeat coverage during long tests.
+- 先绘制终端再初始化常驻加速，按需加载 Unicode 字素支持，长测增加心跳连续性检查。
+
 ## 1.3.0-rc.4 — 2026-12-27
 
 - Fix a lost first wheel movement after leaving a full-screen program on fractional-scale displays.

@@ -4,9 +4,14 @@ import { join } from 'path'
 
 export function prepareFixtures(root: string, suite: string) {
   if (suite === 'startup') {
+    const graphemes = process.argv.includes('--saved-graphemes')
     writeFileSync(join(root, 'home', '.bash_profile'), 'echo login >> "$HOME/extra-login"\n')
-    writeFileSync(join(root, 'home', '.bashrc'), "printf 'BOOT_%050d\\n' {1..6000}\necho BOOT_DONE\n")
-    writeFileSync(join(app.getPath('userData'), 'settings.json'), '{"version":1,"scrollbackLines":8000}')
+    const first = graphemes ? "printf '\\033[2J\\033[H👩‍💻A中B\\n'\n" : ''
+    writeFileSync(join(root, 'home', '.bashrc'), first + "printf 'BOOT_%050d\\n' {1..6000}\necho BOOT_DONE\n")
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ version: 1, scrollbackLines: 8000, graphemes })
+    )
   }
 
   // --e2e-profile-refresh 的自备环境，须在 whenReady 的 registry.load() 之前就绪：

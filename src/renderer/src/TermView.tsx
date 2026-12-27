@@ -2,12 +2,11 @@ import { releaseRoundedScroll } from './viewportScroll'
 import { activeDialog } from './useShortcuts'
 import { skipEmptySelectionRefresh } from './selectionRefresh'
 import { tr } from '../../shared/i18n'
-import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { softwareRenderer, watchGpuDemand, watchHistory } from './gpuDemand'
+import { softwareRenderer, watchGpuDemand, watchSoftwareActivity } from './gpuDemand'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ThemeDef } from './api'
@@ -219,7 +218,6 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     })
     const fit = new FitAddon()
     term.loadAddon(new Unicode11Addon())
-    term.loadAddon(new UnicodeGraphemesAddon())
     term.unicode.activeVersion = '11'
     term.loadAddon(fit)
     const container = ref.current!
@@ -460,24 +458,18 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   // stay warm when hidden, but hidden output must never allocate one.
   const [accelerated, setAccelerated] = useState<string>()
   const visible = !!layoutSize
-  const wantsGl = gpu && (!gpuOnDemand || accelerated === termId)
   const [software, setSoftware] = useState(false)
-  const [reading, setReading] = useState(false)
-  const useGl = wantsGl && !(gpuOnDemand && software && reading)
+  const useGl = gpu && (!gpuOnDemand || accelerated === termId)
   useEffect(() => {
     const term = termRef.current
-    setReading(false)
-    if (term && wantsGl && gpuOnDemand && software) return watchHistory(term, setReading)
-  }, [termId, wantsGl, gpuOnDemand, software])
-  useEffect(() => {
-    if (!gpu || !gpuOnDemand) {
+    if (!gpu || !gpuOnDemand || (software && !visible)) {
       setAccelerated(undefined)
       return
     }
-    const term = termRef.current
-    if (!term || !visible || wantsGl) return
-    return watchGpuDemand(term, () => setAccelerated(termId))
-  }, [termId, gpu, gpuOnDemand, visible, wantsGl])
+    if (!term || !visible) return
+    if (!useGl) return watchGpuDemand(term, () => setAccelerated(termId), software)
+    if (software) return watchSoftwareActivity(term, () => setAccelerated(undefined))
+  }, [termId, gpu, gpuOnDemand, visible, useGl, software])
 
   // The terminal accepts input before the optional GPU renderer loads.
   // xterm disposes the addon on teardown. On eviction, release its drawing
@@ -487,7 +479,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     if (!term || !useGl) return
     let cancelled = false
     let release: (() => void) | undefined
-    void import('@xterm/addon-webgl').then(({ WebglAddon }) => {
+    const load = () => import('@xterm/addon-webgl').then(({ WebglAddon }) => {
       if (cancelled || termRef.current !== term) return
       const addon = new WebglAddon()
       addon.onContextLoss(() => addon.dispose())
@@ -506,11 +498,19 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
         term.element?.querySelectorAll('canvas').forEach((c) => c.remove())
       }
     }).catch((error) => console.warn('[term] WebGL unavailable', error))
+    // In eager mode the first GL setup can monopolize the renderer before
+    // the prompt is painted. Allow a complete frame before loading the addon.
+    let frame = 0
+    if (gpuOnDemand) void load()
+    else frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => void load())
+    })
     return () => {
       cancelled = true
+      cancelAnimationFrame(frame)
       release?.()
     }
-  }, [termId, useGl])
+  }, [termId, useGl, gpuOnDemand])
 
   return (
     // 显隐由外层 .pane-box / .tab-view 的 display 控制（分屏后「标签可见」与

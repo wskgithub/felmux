@@ -22,9 +22,12 @@ export async function runStartupSequence(win: BrowserWindow, { backend }: SuiteC
     4000
   )
   const extraLogin = existsSync(join(app.getPath('home'), 'extra-login'))
-  const ok = done && ordered && tabs === 1 && echo && !extraLogin
+  const graphemes = argvHas('--saved-graphemes')
+  const widths = await js('window.__e2eWidths(window.__e2eIds()[0]).slice(0, 6).join()')
+  const ok = done && ordered && tabs === 1 && echo && !extraLogin && (!graphemes || widths === '2,0,1,2,0,1')
   console.log(
-    'E2E_STARTUP_RESULT ' + JSON.stringify({ ok, tabs, done, ordered, rows: rows.length, echo, extraLogin })
+    'E2E_STARTUP_RESULT ' +
+      JSON.stringify({ ok, tabs, done, ordered, rows: rows.length, echo, extraLogin, graphemes, widths })
   )
   if (argvHas('--e2e-quit')) {
     await backend.dispose()

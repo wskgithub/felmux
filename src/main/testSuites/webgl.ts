@@ -125,20 +125,44 @@ export async function runWebglSequence(win: BrowserWindow, ctx: SuiteContext): P
     await js('window.__e2eReadHistory(true)')
     check('software-history-dom', await waitUntil(noCanvas, 4000))
     await js('window.__e2eReadHistory(false)')
-    check('software-history-return', (await promoted()) && (await paneHas(1, 'GPU_42')))
+    // Returning to a quiet prompt must not recreate software WebGL in the
+    // middle of a tab switch. A new burst still requires acceleration.
+    await delay(400)
+    check('software-history-idle', (await noCanvas()) && (await paneHas(1, 'GPU_42')))
+    backend.write(idle[1].id, 'seq 1 32; echo AGAIN_$((40+2))\r')
+    check('software-burst-return', (await promoted()) && (await paneHas(1, 'AGAIN_42')))
+    await pressKey(win, 'Tab', ['ctrl'])
+    check('software-hidden-release', await waitUntil(noCanvas, 3000))
+    await pressKey(win, 'Tab', ['ctrl'])
+    await delay(400)
+    check('software-switch-idle', (await noCanvas()) && (await paneHas(1, 'AGAIN_42')))
   }
   check('pause-acceleration', (await setGpu(false)) && (await noCanvas()))
   check('quiet-again', (await setGpu(true)) && (await noCanvas()))
   await js('window.__e2eScrollTimes()')
-  check('scroll-promotes', await promoted())
+  if (software) {
+    await delay(350)
+    check('software-history-stays-light', await noCanvas())
+  } else check('scroll-promotes', await promoted())
   check('reset-demand', (await setGpu(false)) && (await setGpu(true)) && (await noCanvas()))
   backend.write(idle[1].id, "printf '\\033[?1049h'\r")
   check('alternate-promotes', await promoted())
+  if (software) {
+    await delay(1750)
+    check(
+      'software-alternate-retained',
+      (await renderState()).some((pane) => pane.canvas)
+    )
+  }
   backend.write(idle[1].id, "printf '\\033[?1049l'; echo RESTORED_$((6*7))\r")
   check(
     'preserve-output',
     (await waitUntil(() => paneHas(1, 'RESTORED_42'), 4000)) && (await paneHas(1, 'GPU_42'))
   )
+  if (software) {
+    check('software-normal-idle-release', await waitUntil(noCanvas, 4500))
+    check('software-idle-keeps-text', await paneHas(1, 'RESTORED_42'))
+  }
   // 原有主动加速路径仍可切换，继续覆盖开关、同屏预算和回收。
   check('eager-mode', (await setGpu(false, 'gpuOnDemand')) && (await waitUntil(allCanvas, 4000)))
   const rs0 = await renderState()

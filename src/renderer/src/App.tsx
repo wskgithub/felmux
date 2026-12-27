@@ -1,3 +1,4 @@
+import { prepareGraphemes, selectUnicode } from './unicode'
 import { useGpuPanes } from './gpuPanes'
 import { terminalWrites } from './terminalWrites'
 import { tr, type Language } from '../../shared/i18n'
@@ -107,7 +108,10 @@ function takeTabOut(ts: TermInfo[], id: string): { list: TermInfo[]; tab: TermIn
   return { list, tab, insertAt }
 }
 
-const SettingsPage = lazy(() => import('./SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })))
+const SettingsPage = lazy(async () => {
+  const [{ SettingsPage }] = await Promise.all([import('./SettingsPage'), prepareGraphemes()])
+  return { default: SettingsPage }
+})
 const CommandHistory = lazy(() => import('./CommandHistory').then(({ CommandHistory }) => ({ default: CommandHistory })))
 const Workspaces = lazy(() => import('./Workspaces').then(({ Workspaces }) => ({ default: Workspaces })))
 const TabPicker = lazy(() => import('./TabPicker').then(({ TabPicker }) => ({ default: TabPicker })))
@@ -285,7 +289,7 @@ export default function App({ language, initial }: { language: Language; initial
   useAutoSnapshot(currentWindow, disconnected, settings, setCreateError)
   // 单点分发：所有终端实例注册在这里，一个 onData 订阅服务全部标签
   useEffect(() => {
-    for (const t of terms.current.values()) t.unicode.activeVersion = settings.graphemes ? '15-graphemes' : '11'
+    for (const t of terms.current.values()) selectUnicode(t, settings.graphemes)
   }, [settings.graphemes])
   const pendingHit = useRef<Hit>()
   // Search is optional. A resumed pane may reuse its id with a new Terminal.
@@ -1271,7 +1275,7 @@ export default function App({ language, initial }: { language: Language; initial
 
   const registerTerminal = (id: string, t: Terminal | null) => {
     if (t) {
-      t.unicode.activeVersion = settingsRef.current.graphemes ? '15-graphemes' : '11'
+      selectUnicode(t, settingsRef.current.graphemes)
       terms.current.set(id, t)
       replaying.current.add(id)
       const tab = tabOfPane(id) ?? id

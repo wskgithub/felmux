@@ -1,3 +1,4 @@
+import { prepareGraphemes } from './unicode'
 import { flushSync } from 'react-dom'
 import ReactDOM from 'react-dom/client'
 import { setLanguage, type Language } from '../../shared/i18n'
@@ -12,7 +13,8 @@ preapplyTheme()
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 // Keep the same React root and component identity across changes. In particular,
 // no terminal, plugin iframe or active job should be recreated for a translation.
-void api.startup().then((initial) => {
+void api.startup().then(async (initial) => {
+  if (initial.settings.graphemes) await prepareGraphemes()
   function render(language: Language) {
     setLanguage(language)
     document.documentElement.lang = language

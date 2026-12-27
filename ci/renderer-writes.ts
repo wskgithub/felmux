@@ -178,3 +178,46 @@ test('分数缩放只释放像素舍入遗留的滚动锁，保留程序滚动�
   Object.freeze(viewport)
   check(true)
 })
+
+test('软件渲染回看和切换无需重建画布，回到底部后新输出和全屏模式仍触发加速', async () => {
+  const { watchGpuDemand, watchSoftwareActivity } = await import('../src/renderer/src/gpuDemand')
+  const normal = { type: 'normal', baseY: 500, viewportY: 500, cursorY: 1 }
+  const events = new Map<string, () => void>()
+  const on = (name: string) => (fn: () => void) => {
+    events.set(name, fn)
+    return { dispose: () => events.delete(name) }
+  }
+  const buffer = { normal, active: normal, onBufferChange: on('change') }
+  const term = { buffer, onWriteParsed: on('output'), onScroll: on('scroll') } as unknown as Terminal
+  let releases = 0
+  let promotions = 0
+  const stop = watchSoftwareActivity(term, () => releases++)
+  normal.viewportY -= 2
+  events.get('scroll')!()
+  assert.equal(releases, 0)
+  normal.viewportY--
+  events.get('scroll')!()
+  assert.equal(releases, 1)
+  stop()
+  const demand = watchGpuDemand(term, () => promotions++, true)
+  normal.baseY += 100
+  events.get('output')!()
+  normal.viewportY = normal.baseY
+  events.get('scroll')!()
+  assert.equal(promotions, 0)
+  normal.baseY += 10
+  normal.viewportY = normal.baseY
+  events.get('output')!()
+  assert.equal(promotions, 1)
+  demand?.()
+  assert.equal(events.size, 0)
+  normal.viewportY -= 100
+  watchGpuDemand(term, () => promotions++, false)
+  assert.equal(promotions, 2)
+  const alternate = watchGpuDemand(term, () => promotions++, true)
+  buffer.active = { ...normal, type: 'alternate' }
+  events.get('change')!()
+  assert.equal(promotions, 3)
+  alternate?.()
+  assert.equal(events.size, 0)
+})

@@ -19,11 +19,11 @@ export class OutputBurst {
   }
 }
 
-export function watchGpuDemand(term: Terminal, promote: () => void) {
+export function watchGpuDemand(term: Terminal, promote: () => void, software = false) {
   const buffer = term.buffer
   const row = () => buffer.normal.baseY + buffer.normal.cursorY
   const burst = new OutputBurst(row())
-  const demanding = () => buffer.active.type === 'alternate' || buffer.normal.viewportY < buffer.normal.baseY
+  const demanding = () => buffer.active.type === 'alternate' || (!software && buffer.normal.viewportY < buffer.normal.baseY)
   if (demanding()) {
     promote()
     return
@@ -34,7 +34,7 @@ export function watchGpuDemand(term: Terminal, promote: () => void) {
   const change = buffer.onBufferChange(check)
   const scroll = term.onScroll(check)
   const parsed = term.onWriteParsed(() => {
-    if (burst.update(performance.now(), row())) promote()
+    if (burst.update(performance.now(), row()) && (!software || buffer.normal.viewportY === buffer.normal.baseY)) promote()
   })
   return () => {
     change.dispose()
@@ -51,35 +51,50 @@ export function softwareRenderer(gl: WebGL2RenderingContext) {
   return !!info && /swiftshader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
 }
 
-export function watchHistory(term: Terminal, setReading: (reading: boolean) => void) {
-  let reading = false
+// Return to the normal demand policy after reading history. Rebuilding the
+// software GL context on a timer would stall the next tab switch, even when
+// the prompt stays idle. A new burst or full-screen program can promote again.
+export function watchSoftwareActivity(term: Terminal, release: () => void) {
+  const quietMs = 1500
+  let lastWrite = performance.now()
   let timer: number | undefined
-  const update = () => {
-    const buffer = term.buffer.active
-    const distance = buffer.type === 'normal' ? buffer.baseY - buffer.viewportY : 0
-    if (distance > 0) {
-      window.clearTimeout(timer)
-      timer = undefined
-      // A one-line adjustment or transient resize need not swap renderers.
-      if (!reading && distance >= 3) {
-        reading = true
-        setReading(true)
-      }
-    } else if (reading && timer === undefined) {
-      // Do not restart the timer for each incoming line at the bottom.
-      timer = window.setTimeout(() => {
-        timer = undefined
-        reading = false
-        setReading(false)
-      }, 200)
-    }
-  }
-  const scroll = term.onScroll(update)
-  const change = term.buffer.onBufferChange(update)
-  update()
-  return () => {
+  let released = false
+  const stop = () => {
     window.clearTimeout(timer)
+    timer = undefined
+  }
+  const drop = () => {
+    if (released) return
+    released = true
+    stop()
+    release()
+  }
+  const checkIdle = () => {
+    timer = undefined
+    if (released || term.buffer.active.type !== 'normal') return
+    const remaining = quietMs - (performance.now() - lastWrite)
+    if (remaining > 0) timer = window.setTimeout(checkIdle, Math.ceil(remaining))
+    else drop()
+  }
+  const checkPosition = () => {
+    const b = term.buffer.active
+    if (b.type === 'normal' && b.baseY - b.viewportY >= 3) drop()
+  }
+  const reset = () => {
+    stop()
+    lastWrite = performance.now()
+    checkPosition()
+    checkIdle()
+  }
+  // One timer per visible software context, even at thousands of writes/s.
+  const parsed = term.onWriteParsed(() => { lastWrite = performance.now() })
+  const scroll = term.onScroll(checkPosition)
+  const change = term.buffer.onBufferChange(reset)
+  reset()
+  return () => {
+    stop()
     scroll.dispose()
     change.dispose()
+    parsed.dispose()
   }
 }

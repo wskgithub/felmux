@@ -1,6 +1,6 @@
 # Roadmap / 路线图
 
-## 1.3.0-rc.4 · Terminal performance / 终端性能
+## 1.3.0-rc.5 · Terminal performance / 终端性能
 
 | Candidate | Scope / 范围 |
 | --- | --- |
@@ -8,6 +8,7 @@
 | RC2 | Scrollbar and software rendering improvements / 滚动条和软件渲染优化 |
 | RC3 | Login script isolation, deferred dialogs and performance comparisons / 避免重复执行登录脚本，延迟加载对话框，增加性能对照 |
 | RC4 | Hardware rendering checks, input and recovery regressions / 硬件渲染验证、输入与恢复回归 |
+| RC5 | Tab switching after scrollback, memory, first input and 24-hour soak checks / 回看后标签切换、内存、首次输入与 24 小时长测验证 |
 
 
 - Native output batches with a TypeScript fallback, shorter input waits and fewer hidden layout updates.

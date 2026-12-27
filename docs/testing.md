@@ -32,6 +32,10 @@ Also run `--force-device-scale-factor=1.5 --e2e-scroll` to check that the first 
 
 Build the test app with `npm run build:native && npm run build`. Run `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` for an isolated 24-hour soak. Every sample checks plugin heartbeats, terminal output and new native bytes. Require `PASSED` and at least 86,400,000 ms in `report.json`.
 
+The RC5 checks also validate sample order, the final heartbeat, the installed and active counts and the selected Rust transport when required. An interval longer than the sampling period plus 15 seconds fails validation. A RUNNING file alone cannot prove continued progress. Check that the sample number and elapsed time in `console.log` keep increasing.
+
+The startup suite runs twice. The second run uses `--e2e-startup --saved-graphemes` to check the widths of a joined emoji and a Chinese character in the first shell output, followed by 6,000 numbered rows. The cold-start test isolates the user font cache. A system font cache with an incompatible version can still require a scan before application code loads.
+
 ## Cold starts and idle memory
 
 Substitute two trusted Linux builds. The Python 3 script runs them in alternating order with xdotool on a private Xvfb display, using `--no-sandbox` for testing. Each launch gets a fresh process, profile, home directory and tmux directory.

@@ -32,6 +32,10 @@ node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.lo
 
 用 `npm run build:native && npm run build` 构建测试版，执行 `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` 开始 24 小时隔离长测。每轮检查插件心跳、终端回显以及新增的原生解码字节。只有状态为 `PASSED` 且 `report.json` 的耗时不低于 86,400,000 毫秒才算完成。
 
+RC5 还校验采样顺序、末次心跳覆盖时长、安装和活跃数量。要求原生传输时，检查 Rust 路径和每一轮新增字节。采样间隔超过预定周期加 15 秒时验证失败。运行中的测试需查看 `console.log` 里的样本号和耗时是否持续增长。
+
+启动回归执行两次，其中 `--e2e-startup --saved-graphemes` 读取已启用字素支持的配置，核对首行组合 emoji 和中文的列宽，再验证 6,000 行编号输出。空字体缓存测试隔离用户字体缓存。系统字体缓存格式与 Electron 不匹配时，应用代码加载前仍会扫描字体。
+
 ## 冷启动与空闲内存
 
 将路径替换为两个可信的 Linux 构建。脚本使用 Python 3、独立 Xvfb、xdotool 和测试专用的 `--no-sandbox`，交替启动两个版本。每轮使用新的进程、配置、HOME 与 tmux 目录。

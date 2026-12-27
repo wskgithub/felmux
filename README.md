@@ -24,7 +24,7 @@ on the same machine to reconnect to the processes still running in tmux.
 
 ## 1.3.0 · Type while your builds run
 
-This branch is **1.3.0-rc.4**. Choose **Only under memory pressure** in **Settings → Terminal** to release idle display buffers while keeping processes alive. This option is off by default.
+This branch is **1.3.0-rc.5**. Choose **Only under memory pressure** in **Settings → Terminal** to release idle display buffers while keeping processes alive. This option is off by default.
 
 Interactive input uses a shorter batching window while logs stream in other panes. A bundled Rust module handles batches of tmux output. Hidden tabs skip redundant layout work and keep their live terminals. Existing sessions and plugins carry over. No Rust installation is required.
 
