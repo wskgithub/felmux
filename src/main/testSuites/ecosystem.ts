@@ -1,5 +1,7 @@
 import { app, type BrowserWindow } from 'electron'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:https'
+import { listing } from '../pluginMarket'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { signingBytes } from '../pluginSignature'
@@ -50,6 +52,7 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   await snap('center')
   const pair = generateKeyPairSync('ed25519')
   const publicKey = pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
+  let signedSample = ''
   for (const version of ['1.0.0', '1.1.0']) {
     const manifest = {
       id: 'signed-test',
@@ -70,6 +73,7 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
       payload,
       signature: sign(null, signingBytes(payload), pair.privateKey).toString('base64')
     })
+    signedSample = raw
     const p = ctx.plugins.packages.preview(raw)
     ctx.plugins.packages.install(p.digest)
   }
@@ -103,6 +107,56 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
     "!!document.querySelector('[data-key=sample-test-explorer]') && document.querySelectorAll('.sample-tile').length===3"
   )
   await snap('discover')
+  const certDir = process.env.TM_TEST_HTTPS
+  if (certDir) {
+    let requests = 0
+    const server = createServer(
+      { key: readFileSync(join(certDir, 'https.key')), cert: readFileSync(join(certDir, 'https.crt')) },
+      (req, res) => {
+        requests++
+        if (req.url === '/index.json') res.end(JSON.stringify([listing(signedSample, 'MIT')]))
+        else if (req.url === '/signed-test.tmplugin')
+          res.end(requests === 2 ? signedSample + ' ' : signedSample)
+        else res.writeHead(404).end()
+      }
+    )
+    await new Promise<void>((ok, fail) => {
+      server.once('error', fail)
+      server.listen(0, '127.0.0.1', ok)
+    })
+    try {
+      const addr = server.address()
+      if (!addr || typeof addr === 'string') throw Error('market fixture')
+      await js(
+        `{const el=document.querySelector('[data-key=market-url]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'https://127.0.0.1:${addr.port}/index.json');el.dispatchEvent(new Event('input',{bubbles:true}))}`
+      )
+      await check(
+        'market-manual',
+        async () => requests === 0 && js("!!document.querySelector('[data-key=market-load]:enabled')")
+      )
+      await click('[data-key=market-load]')
+      await check('market-index', "!!document.querySelector('[data-key=remote-signed-test]')")
+      await click('[data-key=remote-signed-test]')
+      await check(
+        'market-reject',
+        "!!document.querySelector('.plugin-center [role=alert]')&&!document.querySelector('[data-key=plugin-preview]')"
+      )
+      await click('[data-key=remote-signed-test]')
+      await check(
+        'market-fingerprint',
+        `document.querySelector('.plugin-preview [data-key=plugin-signer]')?.textContent.includes('${fingerprint}')`
+      )
+      if (requests !== 3) throw Error('unexpected market request')
+      await click('[data-key=plugin-install]')
+      await check('market-install', "!!document.querySelector('[data-plugin=signed-test]')")
+      await click('[data-plugin=signed-test] [data-key=plugin-remove]')
+      await click('[data-key=plugin-remove-confirm]')
+      await check('market-remove', "!document.querySelector('[data-plugin=signed-test]')")
+      await click('[data-key=plugin-discover]')
+    } finally {
+      server.close()
+    }
+  }
   await click('[data-key=sample-text-stats]')
   await check(
     'second-preview',

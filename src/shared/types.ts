@@ -121,6 +121,16 @@ export interface PluginSummary {
   entry?: string
 }
 
+export interface MarketItem {
+  id:string
+  name:string
+  version:string
+  author:string
+  description:string
+  license:string
+  signer:string
+  digest:string
+}
 export interface PackagePreview extends PluginSummary {
   digest: string
   previous?: string
@@ -713,6 +723,8 @@ export interface Api {
   listPlugins(): Promise<PluginInfo[]>
   pluginInsight(id:string,request:string,pane:string,kind:'git'|'system'):Promise<GitSnapshot|SystemSnapshot>
   pluginIssues():Promise<PluginIssue[]>
+  marketLoad(source:string):Promise<MarketItem[]>
+  marketPreview(id:string,digest:string):Promise<PackagePreview>
   pluginCatalog():Promise<{samples:(PackagePreview & {license:string})[],safe:boolean}>
   previewPlugin(example?:boolean|string):Promise<PackagePreview|null>
   reviewPrevious(id:string,digest:string):Promise<PackagePreview>

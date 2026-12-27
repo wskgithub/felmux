@@ -1,4 +1,13 @@
 {
+  "无法读取目录。请核对 HTTPS 地址、网络和索引格式。": "Cannot load catalog. Check the HTTPS address, connection and index format.",
+  "下载或校验失败。请刷新目录后重试。": "Download or verification failed. Refresh the catalog and try again.",
+  "内置目录可离线浏览。仅在手动加载目录或下载预览时联网，请核实目录来源和作者指纹。": "Bundled plugins work offline. Only loading a catalog or downloading a preview connects to the network. Verify the source and author fingerprint.",
+  "社区目录地址": "Community catalog URL",
+  "加载社区目录": "Load catalog",
+  "清除地址": "Forget URL",
+  "已加载 {0} 个社区插件": "Loaded {0} community plugins",
+  "搜索名称、作者或描述": "Search name, author or description",
+  "下载并预览": "Download & preview",
   "权限中心": "Permissions",
   "仅本次": "Session only",
   "已撤销权限": "Access revoked",

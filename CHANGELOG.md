@@ -5,6 +5,11 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.2.0-alpha.2 — 2026-12-27
+
+- Browse an HTTPS community catalog on request. Check the listing, package digest, author signature and permissions before installing.
+- 按需浏览 HTTPS 社区目录，安装前核对条目、包摘要、作者签名和权限。
+
 ## 1.2.0-alpha.1 — 2026-12-27
 
 ### Review plugin access

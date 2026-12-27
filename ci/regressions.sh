@@ -14,7 +14,12 @@ run_suite() {
   tmux -L termmgr-99999999 has-session -t neighbor
 }
 for suite in profile-refresh themes brand language search input cli workflow resilience productivity efficiency recovery workbench protocol scroll ime drop splits zoom links sidebar palette files plugins code-plugins ecosystem plugin-load agents webgl-fallback; do
-  run_suite "--e2e-$suite"
+  if [[ $suite == ecosystem ]]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext "subjectAltName=IP:127.0.0.1" -keyout "$root/https.key" -out "$root/https.crt" 2>/dev/null
+    TM_TEST_HTTPS="$root" NODE_EXTRA_CA_CERTS="$root/https.crt" run_suite "--e2e-$suite"
+  else
+    run_suite "--e2e-$suite"
+  fi
 done
 run_suite --use-angle=swiftshader --enable-unsafe-swiftshader --e2e-webgl
 run_suite --e2e-park=ui --e2e-user-data="$root/park"

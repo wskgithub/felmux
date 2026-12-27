@@ -15,6 +15,7 @@ import { agentName, listAgents, resolveAgent } from './agents'
 import { SessionStore } from './session'
 import { ThemeRegistry } from './themes'
 import {parsePackage,summary as packageSummary} from './pluginPackages'
+import {PluginMarket} from './pluginMarket'
 import catalog from '../../examples/catalog.json'
 import testExplorer from '../../examples/test-explorer.tmplugin?raw'
 import textSample from '../../examples/text-stats.tmplugin?raw'
@@ -547,6 +548,20 @@ function registerIpc(): void {
     if(!raw)return []
     const pkg=parsePackage(raw)
     return pkg.id===id&&pkg.digest===sha256?[{...packageSummary(pkg),license,digest:sha256}]:[]
+  })
+  const market=new PluginMarket()
+  const checkMarket=(e: Electron.IpcMainInvokeEvent)=>{
+    if(process.argv.includes('--safe-plugins')||e.sender!==mainWindow?.webContents||e.senderFrame!==e.sender.mainFrame)throw Error('safe')
+  }
+  ipcMain.handle('plugins:market',async(e,source:string)=>{
+    checkMarket(e)
+    try{return await market.load(source)}catch{throw Error('market-index')}
+  })
+  ipcMain.handle('plugins:download',async(e,id:string,digest:string)=>{
+    checkMarket(e)
+    const raw=await market.download(id,digest).catch(()=>{throw Error('market-package')})
+    plugins.refresh()
+    return plugins.packages.preview(raw)
   })
   ipcMain.handle('plugins:catalog',()=>({samples,safe:process.argv.includes('--safe-plugins')}))
   ipcMain.handle('plugins:preview',async(_event,example:unknown)=>{

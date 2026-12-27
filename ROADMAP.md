@@ -5,13 +5,13 @@
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
 | Alpha 1 | Signed local packages, permission review, read-only pickers and Test Explorer / 本地签名包、权限中心、只读文件与目录选择、测试报告插件 |
-| Alpha 2 · planned / 计划 | Reviewed community index, opt-in browsing and verified downloads / 社区索引审核、按需联网浏览与下载校验 |
+| Alpha 2 | Reviewed community index, opt-in browsing and verified downloads / 社区索引审核、按需联网浏览与下载校验 |
 | Alpha 3 · planned / 计划 | Author tooling, local debugging and publishing templates / 开发工具、调试与发布模板 |
 | Beta · planned / 计划 | More official tools and project workspaces / 更多官方工具与项目工作区 |
 
-Alpha 1 works offline. A signature shows continuity of the signing key. Check its fingerprint with the publisher before trusting a new plugin. Online catalog delivery and key rotation are future work.
+Alpha 1 works offline. A signature shows continuity of the signing key. Check its fingerprint with the publisher before trusting a new plugin. Alpha 2 adds user-selected HTTPS catalogs. Key rotation is future work.
 
-Alpha 1 离线运行。签名用于核对密钥是否一致，首次信任前请向发布者确认指纹。在线目录分发和密钥轮换仍在规划中。
+Alpha 1 离线运行。签名用于核对密钥是否一致，首次信任前请向发布者确认指纹。Alpha 2 支持手动指定 HTTPS 目录。密钥轮换仍在规划中。
 
 ## 1.1.0-rc.4 · Plugin Center / 插件中心
 

@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { tr, type Message } from '../../shared/i18n'
 import { compareVersions, pluginLabel } from '../../shared/pluginRuntime'
-import type { PackagePreview, PluginIssue, PluginSummary, PluginInfo } from '../../shared/types'
+import type { MarketItem, PackagePreview, PluginIssue, PluginSummary, PluginInfo } from '../../shared/types'
 import { api } from './api'
 import { restartPlugin, suspendPanel, type HostSnapshot } from './pluginHost'
 import { terminalText } from './PluginPermissionModal'
@@ -101,6 +101,8 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
     samples: [],
     safe: false
   })
+  const [source, setSource] = useState(() => localStorage.getItem('term-manager.market.url') ?? '')
+  const [remote, setRemote] = useState<MarketItem[]>()
   const [section, setSection] = useState('installed')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -130,6 +132,9 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
       await action()
       if (message) setNote(tr(message))
     } catch (e) {
+      if (String(e).includes('market-index'))
+        return setError(tr('无法读取目录。请核对 HTTPS 地址、网络和索引格式。'))
+      if (String(e).includes('market-package')) return setError(tr('下载或校验失败。请刷新目录后重试。'))
       if (String(e).includes('publisher')) return setError(tr('签名来源不同，无法替换此插件。'))
       if (String(e).includes('signature')) return setError(tr(reasons.signature))
       setError(
@@ -189,7 +194,11 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
         .includes(query.trim().toLowerCase())
   )
   const running = Object.values(runtime).filter((p) => p.state === 'running').length
-  const updates = catalog.samples.filter((pkg) =>
+  const entries = [
+    ...catalog.samples.map((p) => ({ ...p, online: false })),
+    ...(remote ?? []).map((p) => ({ ...p, online: true }))
+  ]
+  const updates = entries.filter((pkg) =>
     infos.some(
       (p) =>
         p.id === pkg.id &&
@@ -261,35 +270,120 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
       {(section === 'discover' || section === 'updates') && (
         <>
           <p className="settings-note">
-            {tr('离线索引随应用更新。社区作者独立维护的作品可在 GitHub 查看。')}
+            {tr('内置目录可离线浏览。仅在手动加载目录或下载预览时联网，请核实目录来源和作者指纹。')}
           </p>
-          <div className="sample-grid">
-            {(section === 'discover' ? catalog.samples : updates).map((p) => {
-              const view = pluginLabel(p),
-                installed = infos.find((info) => info.id === p.id)
-              return (
-                <article className="sample-tile" key={p.id}>
-                  <strong>{view.name}</strong>
-                  <div className="plugin-meta">
-                    {p.author} · {p.license} · v{p.version}
-                  </div>
-                  <p>{view.description}</p>
+          {!catalog.safe && (
+            <>
+              <div className="plugin-toolbar">
+                <input
+                  type="url"
+                  className="plugin-filter"
+                  data-key="market-url"
+                  aria-label={tr('社区目录地址')}
+                  disabled={busy}
+                  placeholder="https://…/index.json"
+                  value={source}
+                  maxLength={1024}
+                  onChange={(e) => {
+                    setSource(e.target.value)
+                    setRemote(undefined)
+                    setPreview(null)
+                  }}
+                />
+                <button
+                  className="plugin-btn"
+                  data-key="market-load"
+                  disabled={busy || !source.trim()}
+                  onClick={() =>
+                    void run(async () => {
+                      setPreview(null)
+                      setRemote(undefined)
+                      const rows = await api.marketLoad(source.trim())
+                      setRemote(rows)
+                      localStorage.setItem('term-manager.market.url', source.trim())
+                    })
+                  }
+                >
+                  {tr('加载社区目录')}
+                </button>
+                {source && (
                   <button
-                    data-key={'sample-' + p.id}
-                    className="plugin-btn primary"
-                    disabled={
-                      busy ||
-                      catalog.safe ||
-                      installed?.packageDigest === p.digest ||
-                      (!!installed && (!installed.packageDigest || installed.signer !== p.signer))
-                    }
-                    onClick={() => void pick(p.id)}
+                    className="plugin-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      localStorage.removeItem('term-manager.market.url')
+                      setSource('')
+                      setRemote(undefined)
+                      setPreview(null)
+                      setError('')
+                    }}
                   >
-                    {installed?.packageDigest === p.digest ? tr('已安装') : tr('查看安装预览')}
+                    {tr('清除地址')}
                   </button>
-                </article>
+                )}
+              </div>
+              {remote && (
+                <p className="settings-note" data-key="market-count">
+                  {tr('已加载 {0} 个社区插件', remote.length)}
+                </p>
+              )}
+            </>
+          )}
+          <div className="plugin-toolbar">
+            <input
+              className="plugin-filter"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={tr('搜索名称、作者或描述')}
+              aria-label={tr('搜索名称、作者或描述')}
+            />
+          </div>
+          <div className="sample-grid">
+            {(section === 'discover' ? entries : updates)
+              .filter((p) =>
+                [p.id, p.name, p.description, p.author, pluginLabel(p).name, pluginLabel(p).description]
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(query.trim().toLowerCase())
               )
-            })}
+              .map((p) => {
+                const view = pluginLabel(p),
+                  installed = infos.find((info) => info.id === p.id)
+                return (
+                  <article className="sample-tile" key={(p.online ? 'remote-' : 'sample-') + p.id}>
+                    <strong>{view.name}</strong>
+                    {p.online && <span className="plugin-badge">{tr('社区')}</span>}
+                    <div className="plugin-meta">
+                      {p.author} · {p.license} · v{p.version}
+                    </div>
+                    <p>{view.description}</p>
+                    <button
+                      data-key={(p.online ? 'remote-' : 'sample-') + p.id}
+                      className="plugin-btn primary"
+                      disabled={
+                        busy ||
+                        catalog.safe ||
+                        installed?.packageDigest === p.digest ||
+                        (!!installed && (!installed.packageDigest || installed.signer !== p.signer))
+                      }
+                      onClick={() =>
+                        p.online
+                          ? void run(async () => {
+                              setPreview(null)
+                              setPreview(await api.marketPreview(p.id, p.digest))
+                            })
+                          : void pick(p.id)
+                      }
+                    >
+                      {installed?.packageDigest === p.digest
+                        ? tr('已安装')
+                        : p.online
+                          ? tr('下载并预览')
+                          : tr('查看安装预览')}
+                    </button>
+                  </article>
+                )
+              })}
           </div>
           {section === 'updates' && !updates.length && <p>{tr('索引中没有可用更新。')}</p>}
           <div className="plugin-actions">
