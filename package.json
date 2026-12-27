@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.2.0-rc.1",
+  "version": "1.3.0",
   "description": "Linux terminal workspace with persistent tmux sessions, split panes, SSH and AI command-line tools",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -34,8 +34,11 @@
     "rebuild": "electron-rebuild",
     "postinstall": "electron-rebuild",
     "smoke": "electron-vite build && electron out/main/index.js --smoke --no-sandbox",
-    "dist": "install-electron && TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" electron-builder --linux --publish never",
-    "dist:dir": "install-electron && TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" electron-builder --linux --dir --publish never"
+    "dist": "npm run build:native && install-electron && TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" electron-builder --linux --publish never",
+    "dist:dir": "npm run build:native && install-electron && TERM_MGR_E2E=0 electron-vite build && ELECTRON_BUILDER_CACHE=\"$PWD/.cache/electron-builder\" electron-builder --linux --dir --publish never",
+    "build:native": "bash ci/build-native.sh",
+    "test:native": "cargo test --manifest-path native/Cargo.toml --locked --release --lib && npm run build:native && TERM_MANAGER_CORE=rust npm run test:unit && TERM_MANAGER_CORE=typescript npm run test:unit",
+    "bench:terminal": "npm run build:native && npm run build && TM_PERF=1 TM_STRESS_PLUGINS=1 xvfb-run -a bash ci/stress.sh 100"
   },
   "build": {
     "appId": "io.github.wskgithub.term-manager",
@@ -51,6 +54,10 @@
       {
         "from": "plugins-builtin",
         "to": "plugins"
+      },
+      {
+        "from": "native/target/release/term_transport.node",
+        "to": "term_transport.node"
       }
     ],
     "linux": {

@@ -112,8 +112,10 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   // 故隐藏原生滚动条，按 xterm 视口的 DOM 滚动几何自绘细圆角滑块（见 index.css）。
   // 用 DOM 滚动量而不是 buffer 行号：滚轮/拖拽/程序滚动都会更新它，且必然触发 scroll 事件
   const [away, setAway] = useState(false)
+  const visibleRef = useRef(!!layoutSize)
+  visibleRef.current = !!layoutSize
   const syncScrollbar = useCallback(() => {
-    if (rafRef.current) return
+    if (!visibleRef.current || rafRef.current) return
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = 0
       const vp = viewportRef.current

@@ -2,6 +2,26 @@
 
 [Home](../README.md) · [简体中文](testing.zh-CN.md)
 
+## Transport and performance comparisons
+
+On Linux x86-64, install Rust, Cargo, Node.js, tmux, Xvfb, xauth, xdotool and Bash. Run `npm ci` first.
+
+```sh
+npm run test:native
+TERM_MANAGER_CORE=typescript npm run bench:transport
+TERM_MANAGER_CORE=rust npm run bench:transport
+TERM_MANAGER_CORE=rust npm run bench:terminal
+TERM_MANAGER_CORE=typescript npm run bench:terminal
+```
+
+The deterministic comparison replays 1,000 rounds of fragmented frames and checks text, ordering, modes and replies. Microbenchmarks cover plain output, colored logs and interleaved panes. The 100-tab benchmark installs 50 fixture plugins, activates 10, and verifies the order and destination of 600,000 rows per background pane across two panes. Real X11 input is checked separately. Alternate runs on the same machine.
+
+- `E2E_STRESS.echo` reports 1,000 xterm input-to-parsed-echo samples in milliseconds. `nativeBytes` counts protocol bytes consumed by Rust.
+- `E2E_PERF` measures tab creation through receipt of a token assembled by the shell. The first switch and 40 warm switches end at the animation frame following focus. Scroll intervals cover 60 programmatic scroll steps. Physical display latency is outside these measures.
+- `mainCpuMs` counts main process CPU time during the background workload. `electronPssMiB` sums proportional memory across Electron processes, excluding tmux and shells. The load is paced, so elapsed time does not measure peak throughput.
+
+Build the test app with `npm run build:native && npm run build`. Run `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` for an isolated 24-hour soak. Every sample checks plugin heartbeats, terminal output and new native bytes. Require `PASSED` and at least 86,400,000 ms in `report.json`.
+
 ## Local checks
 
 Run `npm run check` without a display. The standalone `npm run test:unit`

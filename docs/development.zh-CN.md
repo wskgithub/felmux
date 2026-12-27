@@ -12,6 +12,14 @@
 - 后端：`tmux -C` 控制模式（私有 socket，每标签一个 tmux 窗口，输入走 `send-keys`，输出走 `%output` 事件流）
 - profile 存储为 JSON（首次启动生成于 `~/.config/term-manager/profiles.json`），应用设置存于同目录 `settings.json`
 
+## 传输模块
+
+源码开发可以只用 TypeScript。编译原生模块和打包需要 Rust 1.75+、Cargo 和系统链接器。运行 `npm run build:native`，然后重新启动应用。更改 Rust 代码后重新执行这一步。打包命令自动执行它，并将 `term_transport.node` 放在安装目录的 `resources` 下。
+
+`TERM_MANAGER_CORE` 支持 `auto`（默认）、`rust`、`typescript`。自动模式在模块缺失或自检失败时回退。强制 Rust 模式在加载失败时终止，便于 CI 识别打包错误。插件 API 保持不变。
+
+`native/src/lib.rs` 每次同步处理一次管道读取中的连续完整输出帧，原地还原八进制转义，按窗格合并，返回最多 128 组偏移和模式提示。小于 512 字节的剩余输入、跨块帧和命令回执继续走 TypeScript。跨块 UTF-8、控制状态、重连和回放只有一份实现。传给原生模块的可写字节和描述符必须独占且互不重叠。
+
 ## 目录结构
 
 ```
@@ -62,7 +70,7 @@ npm run build      # 构建到 out/
 npm run check      # 类型、静态与格式检查、单元和核心测试、文档
 npm run audit:deps # 审计含 Electron 及打包工具的完整依赖树
 npm run smoke      # 无窗口冒烟：真实 shell 回显往返验证后端链路
-npm run rebuild    # 重编译原生模块（当前无原生依赖，空操作）
+npm run build:native # 编译并检查 Rust 传输模块
 npm run dist       # 构建全部三格式安装包：deb + AppImage + rpm，落 dist/
 npm run dist:dir   # 只产出 dist/linux-unpacked/（不打包，快速检查内容）
 ```

@@ -1,3 +1,4 @@
+import { nativeTransport, type TransportCodec } from './nativeTransport'
 import { tr } from '../shared/i18n'
 import { replayScreen } from './replayScreen'
 import { KeyModes } from '../shared/keyModes'
@@ -96,9 +97,15 @@ function unescapeBytes(buf: Buffer): Buffer {
 }
 
 const CMD_TIMEOUT_MS = 8000
-const FLUSH_DEBOUNCE_MS = 5
+const PASTE_DEBOUNCE_MS = 5
 const FLUSH_CHUNK = 2048
 const HEX_DIGITS = Buffer.from('0123456789abcdef')
+// Reinterpret the same four bytes on both sides, including on big-endian machines.
+const OCTAL_WORDS = new Uint32Array(256)
+const octets = new Uint8Array(OCTAL_WORDS.buffer)
+for (let b = 0; b < 256; b++) {
+  octets.set([0x5c, 0x30 + (b >> 6), 0x30 + ((b >> 3) & 7), 0x30 + (b & 7)], b * 4)
+}
 const RESIZE_DEBOUNCE_MS = 120
 // %layout-change 合并对账的防抖：拖拽与连锁重排会连发事件
 const PANE_SYNC_DEBOUNCE_MS = 150
@@ -157,6 +164,9 @@ export class TmuxBackend {
   /** 行帧缓冲（字节级）：tmux 负载含未经转义的原样 UTF-8，先按 0x0A 分行再谈解码
       （多字节字符的组成字节均 ≥0x80，不可能与帧分隔符混淆） */
   private frameParts: Buffer[] = []
+  private readonly runs = new Uint32Array(4 * 128)
+  nativeBytes = 0
+  get transport() { return this.codec ? 'rust' : 'typescript' }
   private session = ''
   private sessionName = ''
   private socketName = ''
@@ -215,7 +225,8 @@ export class TmuxBackend {
         history-limit 下发的单一来源，由 index.ts 注入 settingsStore getter */
     private getScrollback: () => number,
     private shellSettings: () => { shellIntegration: boolean; commandHistory: boolean },
-    private isPluginProfile: (profile: Profile) => boolean
+    private isPluginProfile: (profile: Profile) => boolean,
+    private codec: TransportCodec | null = nativeTransport ?? null
   ) {}
 
   /**
@@ -735,16 +746,41 @@ export class TmuxBackend {
     // 「按 pane 重组后的负载」两个安全位置发生）
     // 合并同一读取批次中连续的同窗格输出，控制帧、窗格切换均先冲刷。
     let pane = ''
+    let inspectModes = false
     const parts: Buffer[] = []
     const flush = () => {
       if (!parts.length) return
-      this.emitOutput(pane, parts.length === 1 ? parts[0] : Buffer.concat(parts))
+      this.emitOutput(pane, parts.length === 1 ? parts[0] : Buffer.concat(parts), inspectModes)
+      inspectModes = false
       parts.length = 0
     }
     // 长帧跨多次读取时只扫描新字节，到换行再拼一次，避免反复复制和扫描整个前缀。
     let start = 0
     let idx: number
-    while ((idx = chunk.indexOf(0x0a, start)) >= 0) {
+    while (start < chunk.length) {
+      // Rust consumes only complete %output runs. Replies (including capture-pane text
+      // resembling protocol frames), cut frames and short reads use the reference path.
+      if (this.codec && !this.pending[0]?.inBlock && !this.frameParts.length &&
+          chunk.length - start >= 512 && chunk[start] === 37) {
+        const input = start === 0 ? chunk : chunk.subarray(start)
+        const count = this.codec.decode(input, this.runs)
+        if (count) {
+          let offset = 0
+          for (let i = 0; i < count * 4; i += 4) {
+            const next = '%' + this.runs[i]
+            if (pane !== next) flush()
+            pane = next
+            inspectModes ||= !!this.runs[i + 3]
+            parts.push(input.subarray(offset, offset + this.runs[i + 2]))
+            offset = this.runs[i + 1]
+          }
+          start += offset
+          this.nativeBytes += offset
+          continue
+        }
+      }
+      idx = chunk.indexOf(0x0a, start)
+      if (idx < 0) break
       let lineBytes = chunk.subarray(start, idx)
       start = idx + 1
       if (this.frameParts.length) {
@@ -760,6 +796,7 @@ export class TmuxBackend {
           const next = rest.subarray(0, sp).toString()
           if (pane !== next) flush()
           pane = next
+          inspectModes = true
           parts.push(unescapeBytes(rest.subarray(sp + 1)))
         }
       } else {
@@ -774,13 +811,13 @@ export class TmuxBackend {
 
   /** pane 级负载解码：StringDecoder 把不完整的多字节序列留到下一个 %output
       事件，重组 tmux 按事件边界拆开的字符 */
-  private emitOutput(pane: string, payload: Buffer): void {
+  private emitOutput(pane: string, payload: Buffer, inspectModes = true): void {
     if (payload.length === 0) return
     const id = this.paneToTerm.get(pane)
     if (id) {
       const rec = this.paneRecords.get(id)
       this.traffic.set(pane, (this.traffic.get(pane) ?? 0) + payload.byteLength)
-      if (payload.includes(27) || this.modeTail.has(id)) this.trackModes(id, pane, payload)
+      if ((inspectModes && payload.includes(27)) || this.modeTail.has(id)) this.trackModes(id, pane, payload)
       // 后台标签的输出丢掉：拉回前台时 capture-pane 会覆盖停泊期间的屏幕
       if (rec && this.parked.has(rec.tabId)) return
     }
@@ -1300,7 +1337,8 @@ export class TmuxBackend {
     if (!this.inputTimers.has(id)) {
       this.inputTimers.set(
         id,
-        setTimeout(() => this.flushInput(id), FLUSH_DEBOUNCE_MS)
+        // Coalesce a burst while avoiding a full paste window for interactive keys.
+        setTimeout(() => this.flushInput(id), data.length < 128 ? 1 : PASTE_DEBOUNCE_MS)
       )
     }
   }
@@ -1322,19 +1360,15 @@ export class TmuxBackend {
     const bytes = data.length === 1 && Buffer.isBuffer(data[0]) ? data[0] : Buffer.concat(data)
     // 一次粘贴复用一个分块，避免为每个字节分配正则匹配项和短字符串。
     const encoded = Buffer.allocUnsafe(Math.min(bytes.length, FLUSH_CHUNK) * 4)
+    const words = bytes.length >= 128 ? new Uint32Array(encoded.buffer, encoded.byteOffset, encoded.length / 4) : undefined
     for (let i = 0; i < bytes.length; i += FLUSH_CHUNK) {
       let n = 0
       const end = Math.min(bytes.length, i + FLUSH_CHUNK)
       // -H 每个字节是一个 tmux 参数。长块改用一个 -l 参数，内容全部编码成
       // 固定三位八进制，避免命令分隔、引号和变量展开。NUL 会截断字符串，仍用 -H。
-      if (end - i >= 128 && !bytes.subarray(i, end).includes(0)) {
-        for (let j = i; j < end; j++) {
-          const b = bytes[j]
-          encoded[n++] = 0x5c
-          encoded[n++] = 0x30 + (b >> 6)
-          encoded[n++] = 0x30 + ((b >> 3) & 7)
-          encoded[n++] = 0x30 + (b & 7)
-        }
+      if (words && end - i >= 128 && !bytes.subarray(i, end).includes(0)) {
+        for (let j = i; j < end; j++) words[j - i] = OCTAL_WORDS[bytes[j]]
+        n = (end - i) * 4
         this.fire('send-keys -t ' + rec.pane + ' -l -- "' + encoded.toString('ascii', 0, n) + '"')
       } else {
         for (let j = i; j < end; j++) {

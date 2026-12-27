@@ -749,6 +749,7 @@ function registerIpc(): void {
       session: process.env.XDG_SESSION_TYPE ?? 'unknown',
       scaleFactors: screen.getAllDisplays().map((d) => d.scaleFactor),
       gpuRequested: settingsStore.get().gpuRendering, scrollback: settingsStore.get().scrollbackLines,
+      transport: backend.transport, nativeBytes: backend.nativeBytes,
       scrollbackBudget: settingsStore.get().scrollbackBudget, dataChunks: output.received, dataMessages: output.sent,
       panes: panes.length, parkedPanes: panes.filter((p) => p.parked).length
     }, null, 2)

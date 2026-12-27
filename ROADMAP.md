@@ -1,5 +1,11 @@
 # Roadmap / 路线图
 
+## 1.3.0 · Terminal performance / 终端性能
+
+- Native output batches with a TypeScript fallback, shorter input waits and fewer hidden layout updates.
+- Rust 批量处理输出，保留 TypeScript 回退，缩短按键等待并减少隐藏布局更新。
+- [Reproduce the measurements](docs/testing.md) · [性能对照方法](docs/testing.zh-CN.md)
+
 ## 1.2.0-rc.1 · Community plugins and project workflows / 社区插件与项目工作流
 
 | Stage / 阶段 | Scope / 范围 |

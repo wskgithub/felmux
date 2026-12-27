@@ -38,7 +38,8 @@ for format in deb rpm image; do
   echo "All built-in plugins verified for $format"
   echo "Files translations verified for $format"
   cmp "$app/resources/app.asar" "$dir/linux-unpacked/resources/app.asar"
-  timeout 90 xvfb-run -a bash ci/check-release.sh "$app"
+  cmp native/target/release/term_transport.node "$app/resources/term_transport.node"
+  TERM_MANAGER_CORE=rust timeout 90 xvfb-run -a bash ci/check-release.sh "$app"
   rm -rf -- "$root/$format"
 done
 

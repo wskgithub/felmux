@@ -22,7 +22,13 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-## 1.2.0 RC1 · From changed lines to failing tests
+## 1.3.0 · Type while your builds run
+
+Interactive input uses a shorter batching window while logs stream in other panes. A bundled Rust module handles batches of tmux output. Hidden tabs skip redundant layout work and keep their live terminals. Existing sessions and plugins carry over. No Rust installation is required.
+
+Check `transport` in diagnostics. To troubleshoot, fully quit and launch with `TERM_MANAGER_CORE=typescript term-manager` to use the alternative decoder. [Reproduce the performance tests](docs/testing.md).
+
+## From changed lines to failing tests
 
 **Keep your layout when you switch repositories.** Press `Ctrl+Shift+O`, enter a name and choose **Save current project**. Select the template and choose **Reuse in another project**. Splits and relative directories carry over. Startup commands are dropped. Existing templates and processes stay in place.
 
@@ -32,7 +38,7 @@ Open **Settings → Plugins → Discover** and install [Test Explorer](examples/
 
 Under **Permissions**, search by plugin or capability, filter session-only choices and revoke access. The preview highlights permission changes and shows the signing key fingerprint for signed packages. [Learn how to sign a package](docs/plugin-sdk.md).
 
-Teams can [host an HTTPS plugin catalog](docs/plugin-sdk.md). Enter the URL in Discover and load it on demand. Downloaded previews are checked against the listing, signature and digest. You confirm each installation. This candidate ships without a default public online source.
+Teams can [host an HTTPS plugin catalog](docs/plugin-sdk.md). Enter the URL in Discover and load it on demand. Downloaded previews are checked against the listing, signature and digest. You confirm each installation. Term Manager ships without a default public online source.
 
 ## Plugin Center
 
@@ -52,21 +58,21 @@ Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on de
 Browse the offline examples in **Settings → Plugins → Discover**. Review individual permissions, inspect startup times and subscriptions, or roll back a package update.
 [Build and share your own panel](docs/plugin-sdk.md).
 
-## Install v1.0.0 on Linux x86-64
+## Install v1.3.0 on Linux x86-64
 
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). These downloads are for the stable release. Build this branch to try 1.2.0 RC1.
+[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). The links below become available when v1.3.0 is published. Until then, build from this branch.
 
-Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS) into an empty directory.
+Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
 
 | Download | Install or run |
 | --- | --- |
-| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager_1.0.0_amd64.deb) | `sudo apt install ./term-manager_1.0.0_amd64.deb` |
-| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.0.0.x86_64.rpm` |
-| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.AppImage) | Install `tmux` first, then run `chmod +x term-manager-1.0.0.AppImage && ./term-manager-1.0.0.AppImage` |
+| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager_1.3.0_amd64.deb) | `sudo apt install ./term-manager_1.3.0_amd64.deb` |
+| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager-1.3.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.3.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/term-manager-1.3.0.AppImage) | Install `tmux` first, then run `chmod +x term-manager-1.3.0.AppImage && ./term-manager-1.3.0.AppImage` |
 
 Launch **Term Manager** from the desktop or run `term-manager` after installing a deb or rpm.
-Without FUSE, try `./term-manager-1.0.0.AppImage --appimage-extract-and-run`.
+Without FUSE, try `./term-manager-1.3.0.AppImage --appimage-extract-and-run`.
 If the desktop blocks the Chromium sandbox, use the native package.
 
 Press `Ctrl+,` and choose **Appearance → Language** to switch between English, 简体中文 and System.

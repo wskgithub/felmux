@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { nativeTransport, type TransportCodec } from '../src/main/nativeTransport'
 import { TmuxBackend } from '../src/main/tmux'
 import { PASTE } from '../src/main/terminalModes'
 
 // 仅替换与子进程交互的边界，逐字节检查协议、回放与定时器，不依赖操作系统的实际分包。
-function fixture() {
+function fixture(codec?: TransportCodec | null) {
   const sent: string[] = []
   const received: string[] = []
   const backend = new TmuxBackend(
@@ -13,12 +14,15 @@ function fixture() {
     },
     () => 100,
     () => ({ shellIntegration: false, commandHistory: false }),
-    () => false
+    () => false,
+    codec
   )
   const driver = backend as unknown as {
     proc: object
     tabs: Map<string, unknown>
     modes: Map<string, number>
+    modeTail: Map<string, string>
+    pending: { inBlock: boolean; seq: string; lines: string[] }[]
     registerPane(id: string, tab: string, pane: string): void
     onData(chunk: Buffer): void
     resetProtocol(): void
@@ -234,5 +238,86 @@ if (process.env.TM_BENCH_TRANSPORT === '1') {
           sent === input.length * 3 + chunks * 'send-keys -t %1 -H\n'.length
       )
     })
+  })
+}
+
+if (process.env.TM_BENCH_TRANSPORT === '1') {
+  test('混合终端负载经过实际分帧、转义、模式跟踪和文本分发', () => {
+    const { driver, received } = fixture()
+    // Real control-mode framing with SGR, OSC, split UTF-8, interleaved panes and cursor movement.
+    for (const [name, data] of [
+      ['ansi', '%output %1 ' + '\\033[38;5;33m日志🙂 \\033[0m progress\\015\\012'.repeat(64) + '\n'],
+      [
+        'panes',
+        '%output %1 \\033[?25l\\033[2K\\015任务\\033[?25h\n%output %2 \\033]133;C\\007\\033[31mOK\\033[0m\\015\\012\n'
+      ],
+      ['plain', '%output %2 ' + 'A'.repeat(2048) + '\\015\\012\n']
+    ]) {
+      const wire = Buffer.from(data.repeat(Math.ceil(1048576 / Buffer.byteLength(data))))
+      const samples: number[] = []
+      for (let n = 0; n < 16; n++) {
+        received.length = 0
+        const bytes = Buffer.from(wire)
+        const start = performance.now()
+        for (let i = 0; i < bytes.length; i += 32768) driver.onData(bytes.subarray(i, i + 32768))
+        if (n >= 5) samples.push(performance.now() - start)
+        assert.ok(received.length > 0 && !received.join('').includes('\ufffd'))
+      }
+      console.log('BENCH_TRANSPORT', name, 'median', samples.sort((a, b) => a - b)[5].toFixed(3), 'ms')
+    }
+  })
+}
+
+if (nativeTransport) {
+  test('原生与 TypeScript 通路对分片、控制回执、窗格切换和键盘状态逐批一致', () => {
+    const reference = fixture(null)
+    const actual = fixture(nativeTransport)
+    const inputs = [
+      '\\033[?25l text \\033[?25h',
+      '\\033[?2004h',
+      '\\033[?1004l',
+      '\\033[?1049h',
+      '\\033[>1u',
+      '\\033[?1049l',
+      '\\033c',
+      '\\033[?20',
+      '04l',
+      '\\033',
+      '\\033[32m中文🙂\\033[0m',
+      '\\033k新标题\\033\\134',
+      '\\377\\000\\015\\012',
+      '\\9\\1\\',
+      '\\033]133;D;17\\007',
+      'a'.repeat(300),
+      '\\344\\270',
+      '\\255'
+    ]
+    let seed = 12345
+    const next = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0)
+    for (let n = 0; n < 1000; n++) {
+      const input = Buffer.from(
+        Array.from({ length: n % 10 === 0 ? 300 : 30 }, (_, i) =>
+          i % 71 === 70
+            ? '%noop\n'
+            : '%output %' + (1 + ((next() >>> 16) % 2)) + ' ' + inputs[next() % inputs.length] + '\n'
+        ).join('')
+      )
+      const width = 1 + (next() % 8192)
+      for (let at = 0; at < input.length; at += width) {
+        const wire = input.subarray(at, at + width)
+        for (const { driver } of [actual, reference]) driver.onData(Buffer.from(wire))
+      }
+      assert.deepEqual(actual.received.splice(0), reference.received.splice(0))
+      assert.deepEqual(actual.sent.splice(0), reference.sent.splice(0))
+      assert.deepEqual(actual.driver.modes, reference.driver.modes)
+      assert.deepEqual(actual.driver.modeTail, reference.driver.modeTail)
+    }
+    assert.ok(actual.backend.nativeBytes > 1000000)
+    const reply = '%output %1 ' + 'x'.repeat(1024)
+    const block = { inBlock: false, seq: '', lines: [] }
+    actual.driver.pending.push(block)
+    actual.driver.onData(Buffer.from('%begin 1 1 1\n' + reply + '\n'))
+    assert.deepEqual(block.lines, [reply])
+    assert.deepEqual(actual.received, [])
   })
 }

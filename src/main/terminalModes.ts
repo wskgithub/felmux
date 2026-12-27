@@ -25,7 +25,9 @@ export function readModes(
   let editor = false
   const sequences =
     /\x1b(?:c|\[\?([\d;]{1,64})([hl])|\]133;([CD])(?:;([^\x00-\x1f]{0,120}))?(?:\x07|\x1b\\)|\[([<>=])(\d{0,8})(?:;(\d{1,3}))?u)/g
-  for (const [, modes, action, event, value, prefix, code, operation] of data.matchAll(sequences)) {
+  let match: RegExpExecArray | null
+  while ((match = sequences.exec(data))) {
+    const [, modes, action, event, value, prefix, code, operation] = match
     if (prefix) {
       keys ??= new KeyModes()
       setKeyMode(mask & ALTERNATE ? keys.alternate : keys.normal, prefix, Number(code), Number(operation))

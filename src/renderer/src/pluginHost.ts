@@ -298,6 +298,13 @@ function notify() {
   queueMicrotask(() => {
     scheduled = false
     if (!changeCb) return
+    // Count subscriptions once per snapshot instead of rescanning both registries for each frame.
+    const listeners = new Map<string, number>()
+    for (const registry of [eventReg, dataReg]) {
+      for (const subs of registry.values()) {
+        for (const { pluginId } of subs) listeners.set(pluginId, (listeners.get(pluginId) ?? 0) + 1)
+      }
+    }
     const runtime: HostSnapshot['runtime'] = Object.create(null)
     for (const p of catalog) {
       const frame = frames.get(p.id)
@@ -311,7 +318,7 @@ function notify() {
               : 'loading'
             : activationState(p, requested.has(p.id)),
         loadMs: frame?.loadMs,
-        listeners: frame ? countOwnedEventSubs(p.id) + countOwnedDataSubs(p.id) : undefined,
+        listeners: frame ? (listeners.get(p.id) ?? 0) : undefined,
         error
       }
     }

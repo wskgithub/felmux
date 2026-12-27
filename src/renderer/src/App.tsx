@@ -109,6 +109,16 @@ function takeTabOut(ts: TermInfo[], id: string): { list: TermInfo[]; tab: TermIn
   return { list, tab, insertAt }
 }
 
+const emptyPanes: PaneGeom[] = []
+const noGpu = new Set<string>()
+
+// Memoized layouts must still use the latest broadcast, paste and permission state.
+function usePaneEvent<A extends unknown[]>(fn: (...args: A) => void) {
+  const latest = useRef(fn)
+  latest.current = fn
+  return useCallback((...args: A) => latest.current(...args), [])
+}
+
 export default function App({ language }: { language: Language }) {
   useEffect(() => {
     emitTmEvent('language-changed', { language })
@@ -158,7 +168,7 @@ export default function App({ language }: { language: Language }) {
     const zoom = currentPanes?.find((p) => p.zoomed)
     api.visiblePanes(zoom ? [zoom.id] : currentPanes?.map((p) => p.id) ?? [activeId])
   }, [activeId, currentPanes])
-  const gpuPanes = settings.gpuRendering ? recentPanes : new Set<string>()
+  const gpuPanes = settings.gpuRendering ? recentPanes : noGpu
   const [paste, setPaste] = useState<Paste | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
   const [interruption, setInterruption] = useState<{ attached: number; missing: string[] }>()
@@ -311,12 +321,13 @@ export default function App({ language }: { language: Language }) {
   const paneOwners = useRef(new Map<string, string>())
   paneOwners.current = useMemo(() => {
     const owners = new Map<string, string>()
+    for (const tab of tabs) owners.set(tab.id, tab.id)
     for (const [tab, panes] of Object.entries(paneGeoms)) {
       for (const p of panes) owners.set(p.id, tab)
     }
     return owners
-  }, [paneGeoms])
-  const tabOfPane = (id: string) => paneOwners.current.get(id) ?? tabsRef.current.find((t) => t.id === id)?.id
+  }, [paneGeoms, tabs])
+  const tabOfPane = (id: string) => paneOwners.current.get(id)
   const activePaneOf = useCallback((tabId: string) =>
     activePane(tabId, paneGeomsRef.current[tabId], activePanesRef.current[tabId]), [])
   const resolveActiveTermId = useCallback(() => activePaneOf(activeRef.current), [activePaneOf])
@@ -1526,8 +1537,23 @@ export default function App({ language }: { language: Language }) {
       ? tabs.filter((t) => t.groupId === activeGid).length
       : 0
 
+  const shortcutContext = useMemo(() => ({ keys: shortcuts, open: setTool }), [shortcuts])
+  const gpuTabs = new Set([...gpuPanes].map((id) => tabOfPane(id)))
+  const paneEvents = {
+    shellTitle: usePaneEvent(shellTitle),
+    registerTerminal: usePaneEvent(registerTerminal),
+    registerSearchAddon: usePaneEvent(registerSearchAddon),
+    openTermContextMenu: usePaneEvent(openTermContextMenu),
+    sendInput: usePaneEvent(sendInput),
+    pasteText: usePaneEvent(pasteText),
+    focusPane: usePaneEvent(focusPane),
+    swapPanes: usePaneEvent(swapPanes),
+    transfer: usePaneEvent(transfer),
+    mergeTab: usePaneEvent(mergeTab)
+  }
+
   return (
-    <ShortcutContext.Provider value={{ keys: shortcuts, open: setTool }}>
+    <ShortcutContext.Provider value={shortcutContext}>
     <div className="app">
       {/* 分组侧栏与标签栏互斥呈现（同一份数据的两个视图），避免双份信息占空间 */}
       {settings.sidebarVisible && (
@@ -1617,27 +1643,28 @@ export default function App({ language }: { language: Language }) {
           {tabs.map((t) => dormant.has(t.id) ? null : (
             <PaneLayout
               key={t.id}
+              language={language}
               tabId={t.id}
               visible={t.id === activeId}
-              panes={paneGeoms[t.id] ?? []}
+              panes={paneGeoms[t.id] ?? emptyPanes}
               activePaneId={activePaneOf(t.id)}
               fontFamily={settings.fontFamily}
               fontSize={settings.fontSize}
               scrollback={budget(t.id)}
-              gpuPanes={gpuPanes}
+              gpuPanes={gpuTabs.has(t.id) ? gpuPanes : noGpu}
               osc52={settings.osc52Copy}
               scheme={scheme}
-              onTitle={shellTitle}
-              onTerminal={registerTerminal}
-              onSearchAddon={registerSearchAddon}
-              onContextMenu={openTermContextMenu}
-              onInput={sendInput}
-              onPasteText={pasteText}
-              onPaneFocus={focusPane}
-              onSwap={swapPanes}
+              onTitle={paneEvents.shellTitle}
+              onTerminal={paneEvents.registerTerminal}
+              onSearchAddon={paneEvents.registerSearchAddon}
+              onContextMenu={paneEvents.openTermContextMenu}
+              onInput={paneEvents.sendInput}
+              onPasteText={paneEvents.pasteText}
+              onPaneFocus={paneEvents.focusPane}
+              onSwap={paneEvents.swapPanes}
               names={paneNames}
-              onDetach={transfer}
-              onMerge={mergeTab}
+              onDetach={paneEvents.transfer}
+              onMerge={paneEvents.mergeTab}
             />
           ))}
           {(locked(focusedId) || paused.has(focusedId)) && <div className="reader-actions">

@@ -25,6 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run test:native
       - run: npm run check
       - run: npm run audit:deps
 
@@ -47,17 +48,18 @@ jobs:
           sudo apt-get install -y tmux xvfb xauth xdotool weston zsh fish vim htop fonts-noto-cjk
           tmux -V
       - run: npm ci
-      - run: xvfb-run -a npm run smoke
+      - run: npm run build:native
+      - run: TERM_MANAGER_CORE=rust xvfb-run -a npm run smoke
       - name: Test Wayland startup, clipboard and links
         run: xvfb-run -a bash ci/wayland.sh
       - name: Test Vim, htop and nested tmux
         run: timeout 90 xvfb-run -a bash ci/real-cli.sh
       - name: Exercise terminal, plugins and session recovery
-        run: xvfb-run -a bash ci/regressions.sh
+        run: TERM_MANAGER_CORE=rust xvfb-run -a bash ci/regressions.sh
       - name: Test foreground input under background load
-        run: timeout 240 xvfb-run -a bash ci/stress.sh 20
+        run: TERM_MANAGER_CORE=typescript timeout 240 xvfb-run -a bash ci/stress.sh 20
       - name: Repeat with 50 installed plugins and 10 active
-        run: TM_STRESS_PLUGINS=1 timeout 240 xvfb-run -a bash ci/stress.sh 20
+        run: TERM_MANAGER_CORE=rust TM_STRESS_PLUGINS=1 timeout 240 xvfb-run -a bash ci/stress.sh 20
 
   package:
     runs-on: ubuntu-24.04

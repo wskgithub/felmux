@@ -12,6 +12,8 @@ Follow the [author guide](docs/plugin-sdk.md) to create, validate and package a 
 
 ## Development setup
 
+Native builds and distribution packages require Rust 1.75+, Cargo and a system linker. Run `npm run test:native` to verify both decoders.
+
 Use Linux x86-64, Node.js 22.13+ with npm, and a desktop or Xvfb. Fork the repository
 and create a topic branch from `master`. The following commands use Ubuntu.
 

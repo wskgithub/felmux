@@ -5,6 +5,13 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.3.0 — 2026-12-27
+
+- Batch tmux output in a bundled Rust module with automatic TypeScript fallback. Shorten interactive input batching, speed up large pastes and avoid redundant updates in hidden tabs and plugin diagnostics. Check the active transport in diagnostics.
+- 随包提供 Rust 模块批量处理 tmux 输出，加载失败自动回退 TypeScript。缩短交互输入等待，加速大文本粘贴，减少隐藏标签和插件诊断的重复计算。诊断信息可查看当前传输实现。
+- Add deterministic comparisons of both decoders and a repeatable 100-tab test with 1,000 foreground echo samples under concurrent output. Package builds now require Cargo. Installed users need no additional runtime.
+- 增加双实现差异测试和可复现的百标签压测，后台并发输出时采集 1,000 次前台回显。源码打包新增 Cargo 依赖，安装包用户无需额外安装运行库。
+
 ## 1.2.0-rc.1 — 2026-12-27
 
 - First release candidate for community plugins and project workspaces. Keep palette, settings, plugin panel, workspace and quit shortcuts active in plugin frames. Verify Linux packages one at a time to reduce temporary disk usage.

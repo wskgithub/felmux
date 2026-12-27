@@ -2,6 +2,26 @@
 
 [首页](../README.zh-CN.md) · [English](testing.md)
 
+## 传输与性能对照
+
+在 Linux x86-64 上准备 Rust、Cargo、Node.js、tmux、Xvfb、xauth、xdotool 和 Bash，先执行 `npm ci`。
+
+```sh
+npm run test:native
+TERM_MANAGER_CORE=typescript npm run bench:transport
+TERM_MANAGER_CORE=rust npm run bench:transport
+TERM_MANAGER_CORE=rust npm run bench:terminal
+TERM_MANAGER_CORE=typescript npm run bench:terminal
+```
+
+双实现测试用固定种子回放 1,000 轮分片，对比文本、顺序、模式和回执。微基准包含纯文本、彩色日志和交错窗格。百标签测试安装 50 个样例插件，激活 10 个，两个后台窗格各输出 60 万行，校验每一行的序号和归属。真实 X11 输入独立检查。性能对比应在同一机器交替重复执行。
+
+- `E2E_STRESS.echo` 记录 1,000 次 xterm 输入到回显解析的延迟（毫秒）。`nativeBytes` 是原生解码器消费的协议字节数。
+- `E2E_PERF` 的新标签耗时从请求创建到收到 Shell 拼接出的唯一标记。首次切换和后续 40 次切换分别计时，终点是焦点到达后的下一动画帧。滚动统计 60 次程序滚动的帧间隔。以上均不代表物理显示器延迟。
+- `mainCpuMs` 统计主进程在后台负载阶段消耗的 CPU 时间，`electronPssMiB` 统计 Electron 进程按比例分摊的实占内存，不含 tmux 和 Shell。负载含固定间隔，整轮耗时不能当作峰值吞吐量。
+
+用 `npm run build:native && npm run build` 构建测试版，执行 `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` 开始 24 小时隔离长测。每轮检查插件心跳、终端回显以及新增的原生解码字节。只有状态为 `PASSED` 且 `report.json` 的耗时不低于 86,400,000 毫秒才算完成。
+
 ## 本地检查
 
 无需显示环境即可运行 `npm run check`。`npm run test:unit` 验证 CSI、OSC、UTF-8 和 tmux 分片、窗格隔离、回放和待发送输入。

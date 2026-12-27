@@ -28,7 +28,7 @@ for n in "$@"; do
     sleep .1
   done
   wait "$pid" || { tail -14 "$log"; exit 1; }
-  grep -E '^E2E_(RESULT|STRESS|SOAK|TAB_MENU)' "$log"
+  grep -E '^E2E_(RESULT|STRESS|SOAK|PERF|TAB_MENU)' "$log"
   if [[ ${TM_STRESS_PLUGINS:-0} == 1 ]]; then
     grep -Eq '^E2E_STRESS .*"plugins":\{"installed":50,"active":10\}' "$log" || {
       echo 'Missing plugin load during terminal stress test' >&2

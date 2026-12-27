@@ -14,6 +14,14 @@ Start with the [development setup](../CONTRIBUTING.md).
 - Profiles are stored as JSON (`~/.config/term-manager/profiles.json`, generated on first
   launch); app settings live in `settings.json` in the same directory
 
+## Transport
+
+TypeScript development works without a native build. Compiling the addon and packaging require Rust 1.75+, Cargo and a system linker. Run `npm run build:native` and restart the application after editing Rust. Packaging builds the addon automatically and places `term_transport.node` under `resources`.
+
+`TERM_MANAGER_CORE` accepts `auto` (default), `rust` and `typescript`. Auto falls back if the module is missing or fails its startup probe. Forced Rust mode fails on load errors so CI can detect packaging mistakes. The plugin API stays unchanged.
+
+`native/src/lib.rs` synchronously decodes a run of complete output frames from a pipe read. It unescapes octal bytes in place, coalesces adjacent output by pane and reports up to 128 offset records with mode hints. Short remainders below 512 bytes, split frames and command replies follow the TypeScript path. Both paths share UTF-8 streaming, terminal state, reconnect and replay. Supply exclusive, non-overlapping input and descriptor storage.
+
 ## Directory layout
 
 ```
@@ -64,7 +72,7 @@ npm run build      # build to out/
 npm run check      # types, lint, formatting, unit and core tests, docs
 npm run audit:deps # full lockfile, including Electron and packaging tools
 npm run smoke      # windowless smoke: real shell echo round-trip validates the backend path
-npm run rebuild    # rebuild native modules (currently none — no-op)
+npm run build:native # compile and probe the Rust transport
 npm run dist       # build all three packages: deb + AppImage + rpm into dist/
 npm run dist:dir   # produce dist/linux-unpacked/ only (no package, quick content check)
 ```

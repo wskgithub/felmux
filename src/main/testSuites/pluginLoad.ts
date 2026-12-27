@@ -33,7 +33,7 @@ export function seedLoad(data: string) {
 }
 
 // Summing all working sets counts shared Electron libraries repeatedly.
-async function pssMiB() {
+export async function pssMiB() {
   try {
     const pages = await Promise.all(
       app.getAppMetrics().map(async ({ pid }) => {
@@ -87,14 +87,22 @@ export async function runPluginLoad(win: BrowserWindow, ctx: SuiteContext) {
   const started = performance.now()
   let n = 0,
     peak = 0
-  console.log('PLUGIN_LOAD_START', JSON.stringify({ installed, startupMs, count }))
+  const transport = process.env.TM_SOAK_TRANSPORT === '1'
+  console.log(
+    'PLUGIN_LOAD_START',
+    JSON.stringify({ installed, startupMs, count, transport: ctx.backend.transport })
+  )
   for (;;) {
     const marker = 'ALIVE-' + ++n
-    ctx.backend.write(pane, 'echo ALIVE-""' + n + '\r')
+    const before = ctx.backend.nativeBytes
+    const load = transport ? "printf '\\033[32m%08192d\\033[0m\\n' 1; " : ''
+    ctx.backend.write(pane, load + 'echo ALIVE-""' + n + '\r')
     if (!(await waitUntil(() => js("window.__e2ePaneHas(0,'" + marker + "')"), 6000, 50)))
       throw Error('terminal unresponsive')
     await verifyLoad(win, ctx, safe)
-    const metrics = { ...snapshotMetrics(), pssMiB: await pssMiB() }
+    const nativeBytes = ctx.backend.nativeBytes - before
+    if (transport && ctx.backend.transport === 'rust' && !nativeBytes) throw Error('native transport idle')
+    const metrics = { ...snapshotMetrics(), pssMiB: await pssMiB(), nativeBytes }
     peak = Math.max(peak, metrics.memMb)
     const elapsed = Math.round(performance.now() - started)
     console.log('PLUGIN_LOAD_SAMPLE', JSON.stringify({ n, elapsed, ...metrics }))

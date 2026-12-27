@@ -5,6 +5,7 @@ import { quotePath, setDropPathOverride } from './dropPaths'
 interface E2EState {
   created: number
   latencies: number[]
+  tabReady: number[]
   errors: string[]
   done: boolean
   activeId: string
@@ -40,7 +41,7 @@ interface E2ECtx {
  */
 export function setupE2E(ctx: E2ECtx): void {
   const w = window as unknown as Record<string, unknown>
-  const state: E2EState = { created: 0, latencies: [], errors: [], done: true, activeId: '' }
+  const state: E2EState = { created: 0, latencies: [], tabReady: [], errors: [], done: true, activeId: '' }
   w.__e2e = state
 
   w.__e2eHeld = () => [...ctx.terms.current.values()].some((t) => t.buffer.normal.viewportY < t.buffer.normal.baseY)
@@ -75,6 +76,7 @@ export function setupE2E(ctx: E2ECtx): void {
       state.done = false
       state.created = 0
       state.latencies = []
+      state.tabReady = []
       state.errors = []
       const profiles: Profile[] = ctx.getProfiles()
       if (!profiles.length) {
@@ -84,6 +86,7 @@ export function setupE2E(ctx: E2ECtx): void {
       }
       for (let i = 0; i < n; i++) {
         try {
+          const requested = performance.now()
           const info = (await ctx.createTab()) as TermInfo | undefined
           if (!info) throw new Error('createTab returned nothing')
           state.activeId = info.id
@@ -94,18 +97,21 @@ export function setupE2E(ctx: E2ECtx): void {
             let buf = ''
             const off = api.onData((id, d) => {
               if (id !== info.id) return
-              buf += d
+              buf = (buf + d).slice(-4096)
               if (buf.includes(marker)) {
                 off()
+                clearTimeout(timer)
                 resolve(performance.now() - t0)
               }
             })
-            api.write(info.id, `echo ${marker}\r`)
-            setTimeout(() => {
+            const timer = setTimeout(() => {
               off()
               reject(new Error('marker timeout'))
             }, 3000)
+            // Split the token so echoing the command itself cannot satisfy the probe.
+            api.write(info.id, `printf '%s%s\\n' BM ${marker.slice(2)}\r`)
           })
+          state.tabReady.push(performance.now() - requested)
           state.latencies.push(lat)
         } catch (e) {
           state.errors.push(String(e))
@@ -141,7 +147,7 @@ export function setupE2E(ctx: E2ECtx): void {
   }
 
   // 持续输出期间，从 xterm 输入到同一 xterm 解析出回显后的往返延迟。
-  w.__e2eLatency = async (id: string, count: number) => {
+  w.__e2eLatency = async (id: string, count: number, pause = 50) => {
     const term = ctx.terms.current.get(id)!
     const samples: number[] = []
     for (let i = 0; i < count; i++) {
@@ -163,9 +169,45 @@ export function setupE2E(ctx: E2ECtx): void {
         })
         term.input('echo ' + text + '\r', true)
       })
-      await new Promise((r) => void setTimeout(r, 50))
+      if (pause) await new Promise((r) => void setTimeout(r, pause))
     }
     return samples
+  }
+
+  // Activation to focus and the following animation frame. This is not GPU presentation time.
+  w.__e2eSwitchTimes = async () => {
+    const ids = ctx.getTabs().map((t) => t.id)
+    const times = []
+    const frame = () => new Promise<void>((resolve) => void requestAnimationFrame(() => resolve()))
+    for (let i = 0; i < 42; i++) {
+      const idx = i % 2 ? ids.length - 1 : 0
+      const t = ctx.terms.current.get(ids[idx])!
+      const start = performance.now()
+      document.querySelectorAll<HTMLElement>('.tab')[idx].click()
+      do {
+        await frame()
+        if (performance.now() - start > 3000) throw Error('tab focus timeout')
+      } while (!t.textarea || t.textarea !== document.activeElement)
+      await frame()
+      times.push(performance.now() - start)
+    }
+    return { first: times[0], warm: times.slice(2) }
+  }
+
+  w.__e2eScrollTimes = async () => {
+    const term = ctx.terms.current.get(state.activeId)!
+    const buffer = term.buffer.active
+    if (buffer.baseY < 60) throw Error('missing foreground scrollback')
+    const times = []
+    for (let i = 0; i < 60; i++) {
+      const start = performance.now()
+      term.scrollLines(-1)
+      await new Promise<void>((resolve) => void requestAnimationFrame(() => resolve()))
+      times.push(performance.now() - start)
+    }
+    if (buffer.viewportY === buffer.baseY) throw Error('scroll did not move')
+    term.scrollToBottom()
+    return times
   }
 
   w.__e2eFocus = () => {

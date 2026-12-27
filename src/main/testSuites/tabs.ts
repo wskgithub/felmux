@@ -1,6 +1,7 @@
-import { verifyLoad } from './pluginLoad'
+import { pssMiB, verifyLoad } from './pluginLoad'
 import { runSoak } from '../soakTest'
 import { app, BrowserWindow } from 'electron'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { randomUUID } from 'crypto'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
@@ -10,6 +11,7 @@ import { delay, snapshotMetrics, argvFlag, waitUntil, argvHas } from './helpers'
 interface E2EState {
   created: number
   latencies: number[]
+  tabReady: number[]
   errors: string[]
   done: boolean
   activeId: string
@@ -59,8 +61,13 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
     JSON.parse(await win.webContents.executeJavaScript('window.api.diagnostics()'))
   const pluginStress = stress && process.env.TM_STRESS_PLUGINS === '1'
   if (pluginStress) await verifyLoad(win, ctx)
+  const extended = stress && process.env.TM_PERF === '1'
+  const rounds = extended ? 600 : 100
   const before = stress ? await diagnostics() : null
   const began = Date.now()
+  const cpu = process.cpuUsage()
+  const loop = extended ? monitorEventLoopDelay({ resolution: 5 }) : undefined
+  loop?.enable()
   if (stress) {
     const ids = (await win.webContents.executeJavaScript('window.__e2eTabIds()')) as string[]
     if (ids.length !== n + 1) throw Error('压力测试标签数不符')
@@ -71,8 +78,10 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
       backend.write(
         id,
         // 独立起行，避免 shell 的 bracketed paste 结束序列与第一条数据共享一行。
-        `printf '\\n'; for i in {0..99}; do seq -f 'LOAD_${index}_%06.0f____________________________________' ` +
-          "$((i*1000+1)) $((i*1000+1000)); sleep 0.025; done; printf 'LOAD_DONE_%d\\n' 100000\r"
+        `printf '\\n'; for i in {0..${rounds - 1}}; do seq -f 'LOAD_${index}_%06.0f____________________________________' ` +
+          "$((i*1000+1)) $((i*1000+1000)); sleep 0.025; done; printf 'LOAD_DONE_%d\\n' " +
+          rounds * 1000 +
+          '\r'
       )
     }
   }
@@ -112,16 +121,23 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
 
   if (stress) {
     const samples: number[] = await win.webContents.executeJavaScript(
-      'window.__e2eLatency(' + JSON.stringify(st.activeId) + ',32)'
+      'window.__e2eLatency(' + JSON.stringify(st.activeId) + (extended ? ',1000,0)' : ',32)')
     )
     const echo = {
       count: samples.length,
       p50: percentile(samples, 50),
       p95: percentile(samples, 95),
+      ...(extended ? { p99: percentile(samples, 99), above50: samples.filter((v) => v > 50).length } : {}),
       max: Math.max(...samples)
     }
+    const inputCpu = process.cpuUsage(cpu)
+    const inputMs = Date.now() - began
+    loop?.disable()
     const finished = await waitUntil(
-      () => win.webContents.executeJavaScript("[0,1].every(i => window.__e2ePaneHas(i,'LOAD_DONE_100000'))"),
+      () =>
+        win.webContents.executeJavaScript(
+          `[0,1].every(i => window.__e2ePaneHas(i,'LOAD_DONE_${rounds * 1000}'))`
+        ),
       60000,
       100
     )
@@ -136,6 +152,7 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
       JSON.stringify({
         tabs: n + 1,
         plugins: pluginStress ? await verifyLoad(win, ctx) : undefined,
+        nativeBytes: backend.nativeBytes,
         lines,
         streams,
         echo,
@@ -145,10 +162,32 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
         finished
       })
     )
-    if (streams.length !== 2 || streams.some((s) => s.rows !== 100000 || s.errors !== 0))
+    if (streams.length !== 2 || streams.some((s) => s.rows !== rounds * 1000 || s.errors !== 0))
       throw Error('后台输出数量、顺序或目标窗格异常')
     if (!finished || messages >= chunks || guiMethod !== 'xtest')
       throw Error('压力测试未完成或 X11 输入未到达')
+    if (process.env.TERM_MANAGER_CORE === 'rust' && !backend.nativeBytes) throw Error('native codec idle')
+    if (extended && loop) {
+      const cpuTotal = process.cpuUsage(cpu)
+      const scroll: number[] = await win.webContents.executeJavaScript('window.__e2eScrollTimes()')
+      const switching: { first: number; warm: number[] } =
+        await win.webContents.executeJavaScript('window.__e2eSwitchTimes()')
+      console.log(
+        'E2E_PERF',
+        JSON.stringify({
+          firstSwitch: switching.first,
+          warmSwitchP95: percentile(switching.warm, 95),
+          scrollFrameP95: percentile(scroll, 95),
+          mainCpuMs: (cpuTotal.user + cpuTotal.system) / 1000,
+          inputMs,
+          inputMainCpuMs: (inputCpu.user + inputCpu.system) / 1000,
+          mainLoopMaxMs: loop.max / 1e6,
+          mainLoopP99Ms: loop.percentile(99) / 1e6,
+          tabReadyP95: percentile(st.tabReady, 95),
+          electronPssMiB: await pssMiB()
+        })
+      )
+    }
     const seconds = Number(argvFlag('--soak-seconds') ?? 0)
     if (!Number.isSafeInteger(seconds) || seconds < 0) throw Error('invalid soak duration')
     if (seconds) await runSoak(win, backend, st.activeId, n + 1, seconds, snapshotMetrics)
@@ -239,6 +278,7 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
       p95: percentile(st.latencies, 95),
       max: st.latencies.length ? Math.max(...st.latencies) : 0
     },
+    tabReadyP95: percentile(st.tabReady, 95),
     guiKeystrokeOk: xdoOk,
     guiMethod,
     metrics,

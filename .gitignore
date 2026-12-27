@@ -8,3 +8,5 @@ dist/
 .mimosa/
 .zcode/
 __pycache__/
+
+/native/target/

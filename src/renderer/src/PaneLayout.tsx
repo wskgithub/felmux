@@ -1,6 +1,6 @@
 import { tr } from '../../shared/i18n'
 import { useShortcutHints } from './useShortcuts'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import type { SearchAddon } from '@xterm/addon-search'
 import { api, type PaneGeom, type ThemeDef } from './api'
@@ -18,6 +18,7 @@ interface Grip {
 }
 
 interface Props {
+  language: string
   tabId: string
   // 标签显隐（display 控制；隐藏时内部 pane 全部 0 尺寸，TermView 的 fit 守卫拦住）
   visible: boolean
@@ -45,7 +46,7 @@ interface Props {
   onSwap: (from: string, to: string) => void
 }
 
-export function PaneLayout({
+export const PaneLayout = memo(function PaneLayout({
   tabId,
   visible,
   panes,
@@ -117,8 +118,12 @@ export function PaneLayout({
   // 容器尺寸（布局换算与 window 总尺寸上报的输入）
   useEffect(() => {
     const el = hostRef.current
-    if (!el) return
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight })
+    if (!el || !visible) return
+    const measure = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (w && h) setSize((old) => old.w === w && old.h === h ? old : { w, h })
+    }
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     measure()
@@ -133,7 +138,7 @@ export function PaneLayout({
   // pane 几何全部听 server 的 %layout-change 推送）。cell/容器尺寸任一就绪
   // 变化都重算一次目标（防抖合并交给后端 resize 的 120ms 定时器）
   useEffect(() => {
-    if (!cell || size.w <= 0 || size.h <= 0) return
+    if (!visible || !cell || size.w <= 0 || size.h <= 0) return
     const cols = Math.floor(size.w / cell.w)
     const rows = Math.floor(size.h / cell.h)
     if (cols <= 0 || rows <= 0) return
@@ -141,7 +146,7 @@ export function PaneLayout({
     if (prev && prev.cols === cols && prev.rows === rows) return
     reportedRef.current = { cols, rows }
     api.resize(tabId, cols, rows)
-  }, [cell, size, tabId])
+  }, [cell, size, tabId, visible])
 
   // TermView 的 fit 实测上报 → cell 估算（容器像素 ÷ cols，略大于真实 cell，
   // 余量由布局的边缘对齐吃掉）。抖动过滤：<2% 视为取整噪声不更新（字体真实
@@ -448,4 +453,4 @@ export function PaneLayout({
       )}
     </div>
   )
-}
+})
