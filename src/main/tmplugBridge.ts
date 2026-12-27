@@ -39,7 +39,7 @@ export const BRIDGE_BODY = `
       // 回执超时：宿主重载/帧被摘除时别让插件永久挂起
       var timeout = setTimeout(function () {
         if (pending.delete(rid)) reject(new Error('tmplug rpc timeout: ' + method))
-      }, 15000)
+      }, method === 'fs.pickText' || method === 'fs.pickFolder' ? 300000 : 15000)
       pending.set(rid, { resolve: resolve, reject: reject, timeout: timeout })
     })
   }
@@ -205,6 +205,9 @@ export const BRIDGE_BODY = `
     fs: {
       list: function (path) { return fsCall('list', [path]) },
       stat: function (path) { return fsCall('stat', [path]) },
+      pickFolder: function () { return fsCall('pickFolder', []) },
+      readFolderText: function (token, name) { return fsCall('readFolderText', [token, name]) },
+      pickText: function () { return fsCall('pickText', []) },
       readText: function (path) { return fsCall('readText', [path]) },
       readBase64: function (path) { return fsCall('readBase64', [path]) },
       create: function (path) { return fsCall('create', [path]) },

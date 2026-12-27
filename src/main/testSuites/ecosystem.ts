@@ -1,6 +1,8 @@
 import { app, type BrowserWindow } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { signingBytes } from '../pluginSignature'
 import type { SuiteContext } from './context'
 import { argvFlag, delay, waitUntil } from './helpers'
 
@@ -46,14 +48,67 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
   )
   await check('builtins', "document.querySelectorAll('.plugin-card').length===8")
   await snap('center')
+  const pair = generateKeyPairSync('ed25519')
+  const publicKey = pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
+  for (const version of ['1.0.0', '1.1.0']) {
+    const manifest = {
+      id: 'signed-test',
+      name: 'Signed test',
+      apiVersion: 2,
+      version,
+      entry: 'main.js',
+      panel: { title: 'Test' },
+      permissions: { terminal: version === '1.0.0' ? ['input'] : [], fs: version === '1.0.0' ? [] : ['read'] }
+    }
+    const payload = JSON.stringify({
+      format: 1,
+      files: { 'manifest.json': JSON.stringify(manifest), 'main.js': "termManager.init('signed-test')" }
+    })
+    const raw = JSON.stringify({
+      format: 2,
+      publicKey,
+      payload,
+      signature: sign(null, signingBytes(payload), pair.privateKey).toString('base64')
+    })
+    const p = ctx.plugins.packages.preview(raw)
+    ctx.plugins.packages.install(p.digest)
+  }
+  await click('[data-key=plugin-rescan]')
+  const fingerprint = ctx.plugins.packages.list().find((p) => p.id === 'signed-test')!.signer!
+  await check(
+    'signed-card',
+    `document.querySelector('[data-plugin=signed-test] [data-key=plugin-signer]')?.textContent.includes('${fingerprint}')`
+  )
+  await click('[data-plugin=signed-test] [data-key=plugin-rollback]')
+  await check(
+    'signed-review',
+    `document.querySelector('.plugin-preview [data-key=plugin-signer]')?.textContent.includes('${fingerprint}')`
+  )
+  await check(
+    'compare-permissions',
+    "!!document.querySelector('.plugin-preview [data-key=added-permissions]') && !!document.querySelector('.plugin-preview [data-key=removed-permissions]')"
+  )
+  await snap('signature')
+  await click('[data-key=plugin-install]')
+  await check(
+    'signed-downgrade',
+    "document.querySelector('[data-plugin=signed-test] .plugin-version')?.textContent==='v1.0.0'"
+  )
+  await click('[data-plugin=signed-test] [data-key=plugin-remove]')
+  await click('[data-key=plugin-remove-confirm]')
+  await check('signed-remove', "!document.querySelector('[data-plugin=signed-test]')")
   await click('[data-key=plugin-discover]')
-  await check('discover', "document.querySelectorAll('.sample-tile').length===2")
+  await check(
+    'discover',
+    "!!document.querySelector('[data-key=sample-test-explorer]') && document.querySelectorAll('.sample-tile').length===3"
+  )
   await snap('discover')
   await click('[data-key=sample-text-stats]')
   await check(
     'second-preview',
     "document.querySelector('[data-key=plugin-preview]')?.textContent.includes('text-stats')"
   )
+  await check('unsigned-review', "!!document.querySelector('.plugin-preview [data-key=unsigned]')")
   await click('[data-key=plugin-installed]')
   win.setContentSize(720, 480)
   await check('narrow', 'window.innerWidth<=720')
@@ -448,9 +503,114 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'
     if (id === 'system-monitor')
       await check('stop-hidden', () => inside(id, "document.body.dataset.polling==='false'"))
   }
+  await click('[data-key=plugin-discover]')
+  await click('[data-key=sample-test-explorer]')
+  await check('report-preview', "!!document.querySelector('[data-key=plugin-install]:enabled')")
+  await click('[data-key=plugin-install]')
+  await check('report-installed', "!!document.querySelector('[data-plugin=test-explorer]')")
+  await select('test-explorer')
+  await check(
+    'pick-only',
+    "!!document.querySelector('[data-scope=pick]') && !document.querySelector('[data-scope=read]')"
+  )
+  await click('[data-key=perm-allow]')
+  const report = join(app.getPath('userData'), 'reports.xml')
+  const folderPicker = ctx.fsDeps.selectFolder
+  const folder = join(app.getPath('userData'), 'reports')
+  mkdirSync(folder)
+  ctx.fsDeps.selectFolder = async () => folder
+  const picker = ctx.fsDeps.selectTextFile
+  ctx.fsDeps.selectTextFile = async () => report
+  try {
+    const openReport = () => inside('test-explorer', "document.querySelector('#open').click()")
+    await check('report-ready', () => inside('test-explorer', "!!document.querySelector('#open')"))
+    await check('report-no-disk', () =>
+      inside(
+        'test-explorer',
+        `termManager.init('test-explorer').fs.readText(${JSON.stringify(report)}).then(()=>false,()=>true)`
+      )
+    )
+    writeFileSync(
+      report,
+      '<testsuites><testsuite name="math"><testcase name="addition"/><testcase name="division" time="0.02"><failure message="expected 0">&lt;button&gt;trace&lt;/button&gt;</failure></testcase><testcase name="skip"><skipped/></testcase></testsuite></testsuites>'
+    )
+    await openReport()
+    await check('report-loaded', () =>
+      inside(
+        'test-explorer',
+        `document.querySelectorAll('details').length===3 && document.querySelector('pre')?.textContent.includes('<button>trace</button>') && !document.querySelector('pre button')`
+      )
+    )
+    await inside('test-explorer', "document.querySelector('#failed').click()")
+    await check('report-filtered', () =>
+      inside(
+        'test-explorer',
+        `document.querySelectorAll('details').length===1 && document.querySelector('summary').textContent.includes('division')`
+      )
+    )
+    await snap('report')
+    writeFileSync(report, '<invalid/>')
+    await openReport()
+    await check('report-invalid', () =>
+      inside(
+        'test-explorer',
+        `!!document.querySelector('output.warn') && document.querySelectorAll('details').length===1`
+      )
+    )
+    writeFileSync(join(folder, 'a.xml'), '<testsuite><testcase name="from-directory"/></testsuite>')
+    writeFileSync(join(folder, 'b.xml'), '<testsuite><testcase name="second-report"/></testsuite>')
+    writeFileSync(join(folder, 'notes.txt'), 'not xml')
+    await check('folder-button', () => inside('test-explorer', "!!document.querySelector('#folder')"))
+    await inside('test-explorer', "document.querySelector('#folder').click()")
+    await check('reports-list', () =>
+      inside(
+        'test-explorer',
+        "document.querySelectorAll('select option').length===3 && !document.querySelector('select').textContent.includes('notes.txt')"
+      )
+    )
+    await inside(
+      'test-explorer',
+      "{const s=document.querySelector('select');s.value='b.xml';s.dispatchEvent(new Event('change'))}"
+    )
+    await check('reports-switch', () =>
+      inside('test-explorer', "document.querySelector('summary')?.textContent.includes('second-report')")
+    )
+    await snap('folder')
+  } finally {
+    ctx.fsDeps.selectTextFile = picker
+    ctx.fsDeps.selectFolder = folderPicker
+  }
+  await settings()
   await click('[data-key=plugin-runtime]')
   await check('diagnostics', "document.querySelectorAll('[data-state=running]').length>=3")
   await snap('diagnostics')
+  await check('permissions-tab', "!!document.querySelector('[data-key=plugin-permissions]')")
+  await click('[data-key=plugin-permissions]')
+  await check(
+    'permission-list',
+    "!!document.querySelector('[data-plugin=test-explorer] [data-key=plugin-revoke]') && !document.querySelector('[data-plugin=json-lab]')"
+  )
+  await click('[data-key=filter-session]')
+  await check(
+    'permission-session',
+    "!!document.querySelector('[data-plugin=task-notes]') && !document.querySelector('[data-plugin=test-explorer]')"
+  )
+  await snap('permissions')
+  await click('[data-plugin=task-notes] [data-key=plugin-revoke]')
+  await check(
+    'revoked-session',
+    async () =>
+      !frame('task-notes') &&
+      (await js("window.api.listPlugins().then(ps=>ps.find(p=>p.id==='task-notes').permDecision.denied)"))
+  )
+  await click('[data-key=filter-all]')
+  await click('[data-plugin=test-explorer] [data-key=plugin-revoke]')
+  await check('revoked-pick', () =>
+    inside('test-explorer', `termManager.init('test-explorer').fs.pickText().then(()=>false,()=>true)`)
+  )
+  await check('revoked-pick-main', () =>
+    Promise.resolve(ctx.plugins.effectiveFs('test-explorer').length === 0)
+  )
   console.log('E2E_ECOSYSTEM_RESULT ok')
   if (ctx.argvHas('--e2e-quit')) {
     await ctx.backend.dispose()

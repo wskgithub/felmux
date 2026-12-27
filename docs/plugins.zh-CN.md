@@ -128,7 +128,8 @@ EOF
 `fs.find`；`write` 涵盖 `fs.create` / `fs.write` / `fs.mkdir` / `fs.rename` / `fs.trash` /
 `fs.copy` / `fs.move`）：
 
-- 文件权限适用于当前用户可访问的路径。`fs.write` 可以覆盖文件。删除走系统回收站，`rename` 拒绝覆盖，`copy` 和 `move` 的覆盖需要显式指定 `overwrite: true`。
+- API 2 面板可申请 `pick` 或 `folder`，只读[用户选择的文件或目录](plugin-sdk.zh-CN.md#12-文件选择接口)。在「设置 → 插件 → 权限中心」可查看和撤销授权。
+- 全局 `read` 和 `write` 权限适用于当前用户可访问的路径。`fs.write` 可以覆盖文件。删除走系统回收站，`rename` 拒绝覆盖，`copy` 和 `move` 的覆盖需要显式指定 `overwrite: true`。
 - API 2 支持逐项取消勾选，还可选择仅本次运行有效。拒绝终端权限后脚本不会运行。API 2 插件若只请求文件或网络权限，拒绝后仍能在受限模式运行。
 - 决策绑定弹窗显示的插件、来源目录、入口和声明集合。任一项变化时旧点击失效，
   需要重新确认。升级前的记录缺少来源，首次加载会再询问一次。

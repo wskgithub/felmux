@@ -1,4 +1,4 @@
-# 为 Term Manager 1.1 编写插件
+# 为 Term Manager 1.2 编写插件
 
 [English](plugin-sdk.md) · [完整接口参考](plugins.zh-CN.md) · [计时器源码](../examples/focus-timer/main.js)
 
@@ -19,6 +19,20 @@ echo "$work"
 切换应用语言，问候语会即时更新。打包工具拒绝覆盖已有文件。迭代时请换一个输出文件名，更新版本后再次导入。同 ID 新包会显示旧版和新版，支持手动回到以前保存的包。
 
 日常开发也可以把源码目录放进「开发者目录」。修改后点「重新扫描」。重载会移除旧帧、计时器、运行期命令和订阅，面板中未保存的输入可能丢失。不要同时用两种方式安装同一插件。
+
+## 本地签名
+
+完成上面的示例后，可以用一次性测试密钥练习签名。
+
+```bash
+npm run plugin -- keygen "$work/publisher.pem"
+npm run plugin -- sign "$work/my-panel.tmplugin" "$work/publisher.pem" "$work/my-panel-signed.tmplugin"
+npm run plugin -- check "$work/my-panel-signed.tmplugin"
+```
+
+三条命令输出的 `Ed25519` 密钥指纹应相同。签名后 `OK` 行里的包摘要会变化。格式 2 包含原始格式 1 文本、公钥和签名，外层文件仍须小于等于 2 MiB。私钥为未加密 PEM 文件，创建权限为 0600，命令不会覆盖已有文件。正式使用时将私钥放在仓库和插件目录之外，安全备份并在后续版本中复用。
+
+首次安装前，请通过独立渠道向发布者核对指纹。签名本身不能确认密钥持有人的真实身份。更新和回退须使用同一密钥，卸载后密钥绑定与本地数据一起保留。暂不支持密钥轮换。签名包与未签名包不能直接互相覆盖。其他发布者或开发分支请使用新的插件 ID。
 
 ## TypeScript 与调试
 
@@ -69,7 +83,7 @@ npm run plugin -- check "$work/my-panel.tmplugin"
 | terminal.tasks | `tm.on('task-completed', cb)` 提供标签 ID、退出码和耗时，需要 OSC 133 |
 | terminal.git | `tm.insights.git()` 读取当前仓库状态、最近 12 条提交和代码差异 |
 | terminal.system | `tm.insights.system()` 读取 CPU、内存、根分区和负载 |
-| fs | 数组 `read`、`write`，按用户权限访问整个文件系统 |
+| fs | 数组。可选 `pick` 单文件、`folder` 所选目录，或 `read` 和 `write` 全局文件权限 |
 | connect | 最多 8 个 HTTPS 来源，HTTP 仅支持 localhost 和 127.0.0.1 |
 
 订阅返回取消函数。API 2 按插件和标签合并约 40 ms 内的输出，每批保留最后 65,536 个 UTF-16 码元，第二个参数表示本批丢弃的码元数。适用于实时观察，不适合无损存档。关闭面板会保留帧，使用 `panel-visibility` 在隐藏时停止耗时工作。[日志观察器](../plugins-builtin/log-lens/main.js)展示订阅方法和停止逻辑。
@@ -82,8 +96,17 @@ npm run plugin -- check "$work/my-panel.tmplugin"
 - `tm.storage` 与 `tm.settings` 各有自己的键空间，均提供同步 `get`、`set` 和 `remove`。键名最多 96 个字符，序列化后单值最多 65,536 个 UTF-16 码元。数据保存在当前插件来源的 localStorage，请勿保存凭据。
 - `await tm.i18n.text('中文','English')` 根据应用语言选文案。`tm.commands.execute(id)` 执行本插件注册的命令。`tm.notifications.show(text)` 显示应用内提示，每个插件至少间隔三秒。
 - 面板清单可设置整数 `suspendAfter`（1 到 86400 秒）。隐藏超时后销毁沙箱帧，重新打开时重新加载。默认保留。界面也支持手动休眠。请先持久化需要恢复的输入。
-- 使用「拒绝」将阻止请求终端权限的脚本启动。选择部分权限时脚本仍会运行，未授权的调用会失败或被忽略。文件权限仍覆盖当前用户可访问的路径。
+- 使用「拒绝」将阻止请求终端权限的脚本启动。选择部分权限时脚本仍会运行，未授权的调用会失败或被忽略。全局 `read` 和 `write` 权限覆盖当前用户可访问的路径。
+
+## 1.2 文件选择接口
+
+[测试报告源码](../examples/test-explorer/main.js)使用 `"permissions": {"fs":["pick","folder"]}`。只申请实际需要的权限。请在可见面板的点击事件里调用选择器，处理取消（返回 `null`）和拒绝授权等错误。
+
+- `await tm.fs.pickText()` 返回 `{name, text}`，不提供完整路径。
+- `await tm.fs.pickFolder()` 返回 `{name, files, token, truncated}`。只检查目录第一层的前 2,000 项，列出其中的普通文件。该授权可以读取所列的全部文本文件，包括隐藏文件。
+- `await tm.fs.readFolderText(token, name)` 读取列表中的文件。跳过符号链接和子目录。重新选择目录、撤销授权、禁用插件或退出应用后令牌失效。请勿保存令牌。
+- 两种方式只读取不超过 2,000,000 字节的 UTF-8 文本，均不授予写权限。旧版 API 2 宿主不支持这两个档位和签名包。
 
 ## 与社区分享
 
-可以在自己的仓库发布包、源码和许可证，独立公布 SHA-256，再通过 [GitHub 议题](https://github.com/wskgithub/term-manager/issues)介绍用途、支持版本、所需权限、数据保存位置和复现步骤。贡献示例时请附中英文说明，并验证拒绝权限、重复启停和窄窗口。示例包的作者名称和摘要都不能证明发布者身份，只安装可信来源的代码。当前没有在线商店、自动更新或签名认证。
+可以在自己的仓库发布包、源码和许可证，独立公布 SHA-256，再通过 [GitHub 议题](https://github.com/wskgithub/term-manager/issues)介绍用途、支持版本、所需权限、数据保存位置和复现步骤。贡献示例时请附中英文说明，并验证拒绝权限、重复启停和窄窗口。示例包的作者名称和摘要都不能证明发布者身份，只安装可信来源的代码。当前没有在线商店或自动更新。

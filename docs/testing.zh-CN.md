@@ -14,7 +14,7 @@
 
 ## 插件回归
 
-运行 `TM_BENCH_PLUGINS=1 npm run test:unit` 可分别测量 24 个开发目录和 24 个托管包的重复扫描。每个脚本约 64 KB，预热一次后记录 30 轮，查看 `PLUGIN_REFRESH_MS`。该指标仅包含注册表刷新与列表生成。
+运行 `TM_BENCH_PLUGINS=1 npm run test:unit` 可分别测量 24 个开发目录、24 个未签名包和 24 个签名包的重复扫描，并验证 1,000 轮签名包安装、升级、回退和移除。每个脚本约 64 KB，预热一次后记录 30 轮，查看 `PLUGIN_REFRESH_MS`。该指标仅包含注册表刷新与列表生成。
 
 `npm run test:plugins` 创建和打包临时插件，验证内置插件及示例，检查脚本语法错误和示例包与源码的一致性。
 构建后运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-ecosystem --e2e-quit`。

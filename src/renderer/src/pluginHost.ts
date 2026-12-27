@@ -511,6 +511,9 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
     // write 第二参为内容、rename 第二参为目标，其余单路径参数
     'fs.list': (path) => fsPassthrough(id, 'list', [path]),
     'fs.stat': (path) => fsPassthrough(id, 'stat', [path]),
+    'fs.pickText': () => chooseForPanel(id, 'pickText'),
+    'fs.pickFolder': () => chooseForPanel(id, 'pickFolder'),
+    'fs.readFolderText': (token, name) => fsPassthrough(id, 'readFolderText', [token, name]),
     'fs.readText': (path) => fsPassthrough(id, 'readText', [path]),
     'fs.readBase64': (path) => fsPassthrough(id, 'readBase64', [path]),
     'fs.create': (path) => fsPassthrough(id, 'create', [path]),
@@ -543,6 +546,12 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
       notifyStatus()
     }
   }
+}
+
+function chooseForPanel(id: string, action: 'pickText' | 'pickFolder') {
+  if (visible !== id || !navigator.userActivation.isActive)
+    throw Error('Click in the visible panel to open the picker')
+  return fsPassthrough(id, action, [])
 }
 
 function countOwnedEventSubs(pid: string): number {

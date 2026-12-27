@@ -136,7 +136,8 @@ scopes):
 `fs.find`; `write` covers `fs.create` / `fs.write` / `fs.mkdir` / `fs.rename` / `fs.trash` / `fs.copy` /
 `fs.move`):
 
-- filesystem permissions cover paths accessible to your account. `fs.write` can overwrite files. Deletion uses the system trash. `rename` refuses to overwrite, while `copy` and `move` require explicit `overwrite: true` to do so.
+- API 2 panels can request `pick` or `folder` for read-only access through a [user selection](plugin-sdk.md#file-pickers-in-12). Review or revoke grants under Settings → Plugins → Permissions.
+- The broad `read` and `write` permissions cover paths accessible to your account. `fs.write` can overwrite files. Deletion uses the system trash. `rename` refuses to overwrite, while `copy` and `move` require explicit `overwrite: true` to do so.
 - API 2 allows individual permissions and session-only decisions. Denying terminal access stops activation. API 2 scripts requesting only file or network access can still run in restricted mode.
 - the decision applies to the displayed plugin, its source directory, entry and
   declared permissions. If any of these changes, the app discards pending clicks

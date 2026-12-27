@@ -20,6 +20,8 @@ export const terminalText: Record<string, Message> = {
   create: '新建终端并启动配置的程序'
 }
 const FS_SCOPE_TEXT: Record<string, Message> = {
+  folder: '选择一个目录（仅读取该层文件名和文本，不含子目录）',
+  pick: '每次只读取你选中的一个文本文件（不提供路径）',
   read: '读取文件系统（浏览目录、读取文件内容与图片预览）',
   write: '写入文件系统（新建/修改文件、重命名、移入回收站）'
 }

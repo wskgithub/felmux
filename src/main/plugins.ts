@@ -448,6 +448,10 @@ export class PluginRegistry {
             continue
           }
           p.builtin = root === this.builtinDir
+          if (!p.builtin && /^[a-z]/.test(p.id) && this.packages.publisher(p.id)) {
+            issues.push({ source, reason: 'publisher' })
+            continue
+          }
           found.push(p)
         } catch (e) {
           issues.push({
@@ -619,11 +623,30 @@ export class PluginRegistry {
     return true
   }
 
+  revoke(id: string, requestId: string): boolean {
+    this.refresh()
+    const p = this.plugins.find((item) => item.id === id)
+    const previous = this.perms?.get(id, requestId)
+    if (!this.perms || !previous || previous.denied || !p?.entry || requestId !== p.requestId) return false
+    this.perms.decide(id, requestId, previous.declared, previous.declaredFs, false, {
+      session: !!previous.session,
+      omit: []
+    })
+    return true
+  }
+
   effectiveConnect(id: string): string[] {
     const p = this.plugins.find((p) => p.id === id)
     const d = this.perms?.get(id, p?.requestId)
     if (!p?.entry || this.state?.isDisabled(id) || !d || d.denied) return []
     return d.connect.filter((o) => p.permissions?.connect?.includes(o))
+  }
+
+  fileGrant(id: string): object | undefined {
+    const p = this.plugins.find((p) => p.id === id)
+    if (!p?.entry || this.disabled(p)) return
+    const d = this.perms?.get(id, p.requestId)
+    return d?.denied ? undefined : d
   }
 
   effectiveFs(id: string): PluginFsScope[] {

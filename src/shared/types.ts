@@ -105,6 +105,8 @@ export interface PluginChoice { omit:string[]; session:boolean }
 export type TerminalScope = 'git'|'system'|'selection'|'tasks'|'tabs' | 'output' | 'input' | 'create'
 
 export interface PluginSummary {
+  /** SHA-256 of the verified Ed25519 public key, independent of the author label. */
+  signer?: string
   id: string
   name: string
   author?: string
@@ -125,7 +127,7 @@ export interface PackagePreview extends PluginSummary {
   previousAuthor?:string
   previousPermissions?:PluginPermissions
 }
-export interface PluginIssue { source: string; reason: 'invalid' | 'duplicate' | 'limit' | 'unsupported' | 'preferences' }
+export interface PluginIssue { source: string; reason: 'invalid' | 'duplicate' | 'limit' | 'unsupported' | 'preferences' | 'publisher' | 'signature' }
 
 export interface PluginInfo extends PluginSummary {
   // Only reviewed, single-file packages can be removed by the manager.
@@ -145,7 +147,7 @@ export interface PluginPermissions {
   terminal?:TerminalScope[]
   /** fetch/XHR/WebSocket 可达的 origin 白名单（https 任意主机；http 仅 localhost） */
   connect?: string[]
-  /** 本地文件系统访问档位：read（列目录/读内容）与 write（写/建/改名/入回收站） */
+  /** pick 每次由用户指定单个文本文件。read、write 是独立的全局档位。 */
   fs?: PluginFsScope[]
 }
 
@@ -153,7 +155,7 @@ export interface PluginPermissions {
 // create/write/mkdir/rename/trash/copy/move。文件管理器类插件需要全盘寻址（跟随终端 cwd），
 // 授权粒度是档位而非目录白名单——删除只走回收站（可逆）是对 write 档位的
 // 固定收敛，不提供真删
-export type PluginFsScope = 'read' | 'write'
+export type PluginFsScope = 'read' | 'write' | 'pick' | 'folder'
 
 // manifest 的面板声明（已校验）
 export interface PluginPanelDef {
@@ -362,6 +364,11 @@ export interface TmScopedApi {
     stat(path: string): Promise<FsStat>
     /** 读文本（≤2MB 截断；前 8KB 含 NUL 判二进制拒绝） */
     readText(path: string): Promise<FsTextResult>
+    /** 仅显示中的面板可请求。用户取消时返回 null，不提供绝对路径。 */
+    pickText(): Promise<{ name: string; text: string } | null>
+    /** 返回所选目录的直接文件名，令牌只在当前授权与会话中有效。 */
+    pickFolder(): Promise<{ name:string; token:string; files:string[]; truncated:boolean } | null>
+    readFolderText(token:string, name:string): Promise<string>
     /** 读二进制为 base64（≤8MB 截断；图片预览用） */
     readBase64(path: string): Promise<FsBlobResult>
     /** 排他创建空文件，已有同名目录项时拒绝 */
@@ -742,6 +749,7 @@ export interface Api {
   // 管理 UI：禁用开关（禁用 = 贡献清空 + 代码帧拆除，plugin-state.json 持久化）
   setPluginEnabled(id: string, enabled: boolean): Promise<void>
   // 管理 UI：清除权限决策（「重新询问」），下次扫描重新弹批准框
+  revokePluginPermission(id: string, requestId: string): Promise<void>
   resetPluginPermission(id: string): Promise<void>
   // 管理 UI：在文件管理器打开插件根目录，返回 {path, error?}
   openPluginsDir(): Promise<{ path: string; error?: string }>

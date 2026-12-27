@@ -86,6 +86,8 @@ const api = {
   setPluginEnabled: (id: string, enabled: boolean): Promise<void> =>
     ipcRenderer.invoke('plugins:set-enabled', id, enabled),
   // 管理 UI：清除权限决策（「重新询问」），下次扫描重新弹批准框
+  revokePluginPermission: (id: string, requestId: string): Promise<void> =>
+    ipcRenderer.invoke('plugins:revoke', id, requestId),
   resetPluginPermission: (id: string): Promise<void> =>
     ipcRenderer.invoke('plugins:reset-perm', id),
   // 管理 UI：在文件管理器打开插件根目录，返回 {path, error?}

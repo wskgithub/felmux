@@ -22,6 +22,8 @@ const states: Record<string, Message> = {
   denied: '已拒绝'
 }
 const reasons: Record<PluginIssue['reason'], Message> = {
+  publisher: '签名密钥与已绑定的来源不符，已阻止加载。',
+  signature: '插件包签名无效。',
   preferences: '插件配置无法读取，相关插件已暂停。请修复文件后重启应用。',
   invalid: '无效清单或资源',
   unsupported: '不支持的接口版本',
@@ -32,9 +34,64 @@ function claims(p: PluginSummary) {
   const r = p.permissions
   return [
     ...(r?.terminal ?? []).map((s) => tr(terminalText[s])),
-    ...(r?.fs ?? []).map((s) => (s === 'read' ? tr('文件读取') : tr('文件写入'))),
+    ...(r?.fs ?? []).map((s) =>
+      s === 'folder'
+        ? tr('选择只读目录')
+        : s === 'pick'
+          ? tr('选择单个文本文件')
+          : s === 'read'
+            ? tr('文件读取')
+            : tr('文件写入')
+    ),
     ...(r?.connect ?? [])
   ]
+}
+
+function PermissionChanges({ pkg }: { pkg: PackagePreview }) {
+  const before = claims({ ...pkg, permissions: pkg.previousPermissions })
+  const after = claims(pkg)
+  const added = after.filter((name) => !before.includes(name))
+  const removed = before.filter((name) => !after.includes(name))
+  return (
+    <>
+      {!!added.length && (
+        <p className="plugin-warning" data-key="added-permissions">
+          + {tr('新增权限')} · {added.join(' · ')}
+        </p>
+      )}
+      {!!removed.length && (
+        <p data-key="removed-permissions">
+          − {tr('移除权限')} · {removed.join(' · ')}
+        </p>
+      )}
+    </>
+  )
+}
+
+function Fingerprint({ signer }: { signer: string }) {
+  return (
+    <div className="plugin-key" data-key="plugin-signer">
+      <span>{tr('签名密钥指纹')} · Ed25519</span>
+      <code>{signer}</code>
+    </div>
+  )
+}
+
+function matchesPermissionFilter(p: PluginInfo, filter: string) {
+  const d = p.permDecision
+  if (!d) return false
+  switch (filter) {
+    case 'granted':
+      return d.decided && !d.denied
+    case 'session':
+      return !!d.session
+    case 'denied':
+      return !!d.denied
+    case 'pending':
+      return !d.decided
+    default:
+      return true
+  }
 }
 
 export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
@@ -73,6 +130,8 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
       await action()
       if (message) setNote(tr(message))
     } catch (e) {
+      if (String(e).includes('publisher')) return setError(tr('签名来源不同，无法替换此插件。'))
+      if (String(e).includes('signature')) return setError(tr(reasons.signature))
       setError(
         String(e).includes('identical')
           ? tr('插件包已安装，内容相同。')
@@ -101,12 +160,30 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
       setSection('installed')
       setFilter('community')
     }, '插件已安装')
+  const permissions = section === 'permissions'
+  const searchHint = permissions ? tr('按插件或权限搜索') : tr('按名称、作者或 ID 搜索')
+  const choices = permissions
+    ? ['all', 'granted', 'session', 'denied', 'pending']
+    : ['all', 'builtin', 'community']
+  const labels = permissions
+    ? [tr('全部'), tr('已授权'), tr('仅本次'), tr('已拒绝'), tr('未授权')]
+    : [tr('全部'), tr('官方内置'), tr('社区')]
   const matches = infos.filter(
     (p) =>
       (section !== 'runtime' ||
         (!!p.entry && !!runtime[p.id] && !['idle', 'disabled'].includes(runtime[p.id].state))) &&
-      (filter === 'all' || (filter === 'builtin') === !!p.builtin) &&
-      [p.id, p.author, p.name, p.locale?.name, p.description, p.locale?.description]
+      (permissions
+        ? matchesPermissionFilter(p, filter)
+        : filter === 'all' || (filter === 'builtin') === !!p.builtin) &&
+      [
+        p.id,
+        p.author,
+        p.name,
+        p.locale?.name,
+        p.description,
+        p.locale?.description,
+        ...(permissions ? claims(p) : [])
+      ]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase())
@@ -117,6 +194,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
       (p) =>
         p.id === pkg.id &&
         p.packageDigest &&
+        p.signer === pkg.signer &&
         p.packageDigest !== pkg.digest &&
         compareVersions(p.version, pkg.version) < 0
     )
@@ -142,7 +220,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
         </button>
       </div>
       <div className="plugin-tabs">
-        {['installed', 'discover', 'updates', 'runtime'].map((key, i) => (
+        {['installed', 'discover', 'updates', 'runtime', 'permissions'].map((key, i) => (
           <button
             key={key}
             className="plugin-btn"
@@ -158,7 +236,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
               setNote('')
             }}
           >
-            {[tr('已安装'), tr('发现'), tr('可用更新'), tr('运行诊断')][i]}{' '}
+            {[tr('已安装'), tr('发现'), tr('可用更新'), tr('运行诊断'), tr('权限中心')][i]}{' '}
             {i === 0 ? infos.length : i === 2 ? updates.length : i === 3 ? running : ''}
           </button>
         ))}
@@ -203,7 +281,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
                       busy ||
                       catalog.safe ||
                       installed?.packageDigest === p.digest ||
-                      (!!installed && !installed.packageDigest)
+                      (!!installed && (!installed.packageDigest || installed.signer !== p.signer))
                     }
                     onClick={() => void pick(p.id)}
                   >
@@ -257,21 +335,32 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
           </div>
           <p>{pluginLabel(preview).description}</p>
           <p>
-            {preview.id} · {preview.author} · API {preview.apiVersion} ·{' '}
+            {[preview.id, preview.author, 'API ' + preview.apiVersion].filter(Boolean).join(' · ')} ·{' '}
             {preview.activation === 'panel' ? tr('按需加载') : tr('启动时加载')}
           </p>
           <p>{claims(preview).join(' · ') || tr('无需额外权限')}</p>
           {preview.previous && (
             <div className="plugin-warning">
-              {tr('当前版本权限')} ·{' '}
-              {claims({ ...preview, permissions: preview.previousPermissions }).join(' · ') ||
-                tr('无需额外权限')}
+              <PermissionChanges pkg={preview} />
               {preview.previousAuthor !== preview.author && <p>{tr('作者已更改，更新前请核对来源。')}</p>}
               <p>{tr('替换后可恢复上一个版本，插件数据不会回退。')}</p>
             </div>
           )}
           <code className="plugin-meta">SHA-256 {preview.digest}</code>
-          <p>{tr('请仅安装可信来源的插件。作者信息由插件自行声明。')}</p>
+          {preview.signer ? (
+            <>
+              <Fingerprint signer={preview.signer} />
+              <p>
+                {preview.previous
+                  ? tr('签名与已安装版本一致')
+                  : tr('签名有效，请向发布者核对密钥指纹。首次安装将绑定此密钥。')}
+              </p>
+            </>
+          ) : (
+            <p data-key="unsigned">
+              <strong>{tr('未签名')}</strong> · {tr('请仅安装可信来源的插件。作者信息由插件自行声明。')}
+            </p>
+          )}
           <div className="plugin-actions">
             <button className="plugin-btn" disabled={busy} onClick={() => setPreview(null)}>
               {tr('取消')}
@@ -293,8 +382,11 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
           </div>
         </div>
       )}
-      {(section === 'installed' || section === 'runtime') && (
+      {(section === 'installed' || section === 'runtime' || permissions) && (
         <>
+          {permissions && (
+            <p className="settings-note">{tr('撤销会立即收回该插件的所有授权，部分面板将重新加载。')}</p>
+          )}
           {section === 'runtime' && (
             <p className="settings-note">
               {tr('查看运行状态、启动耗时与订阅。休眠会释放脚本，重新打开时恢复加载。')}
@@ -304,19 +396,20 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
             <input
               type="search"
               className="plugin-filter"
-              placeholder={tr('按名称、作者或 ID 搜索')}
-              aria-label={tr('按名称、作者或 ID 搜索')}
+              placeholder={searchHint}
+              aria-label={searchHint}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            {(['all', 'builtin', 'community'] as const).map((key, i) => (
+            {choices.map((key, i) => (
               <button
                 key={key}
                 className="plugin-btn"
+                data-key={'filter-' + key}
                 aria-pressed={filter === key}
                 onClick={() => setFilter(key)}
               >
-                {[tr('全部'), tr('官方内置'), tr('社区')][i]}
+                {labels[i]}
               </button>
             ))}
           </div>
@@ -379,7 +472,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
                     <span className="switch" aria-hidden="true" />
                   </label>
                 </div>
-                {view.description && <p className="plugin-summary">{view.description}</p>}
+                {!permissions && view.description && <p className="plugin-summary">{view.description}</p>}
                 <div className="plugin-meta">
                   {[
                     p.author,
@@ -396,7 +489,8 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
-                {live?.loadMs !== undefined && (
+                {!permissions && p.signer && <Fingerprint signer={p.signer} />}
+                {!permissions && live?.loadMs !== undefined && (
                   <div className="plugin-meta">
                     {tr('启动 {0} ms · {1} 个订阅', live.loadMs, live.listeners)}{' '}
                     {p.activation === 'panel' && (
@@ -412,47 +506,49 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
                   </div>
                 )}
                 {live?.error && <p className="plugin-warning">{live.error}</p>}
-                <div className="plugin-actions">
-                  {state && <span className="plugin-state">{tr(states[state])}</span>}
-                  {!p.disabled && p.panel && (
-                    <button className="plugin-btn" data-key="plugin-show" onClick={() => onOpen(p.id)}>
-                      {tr('打开面板')}
-                    </button>
-                  )}
-                  {!p.disabled && p.entry && (
-                    <button className="plugin-btn" disabled={busy} onClick={() => void restart(false)}>
-                      {tr('重新加载')}
-                    </button>
-                  )}
-                  {p.canRollback && (
-                    <button
-                      className="plugin-btn"
-                      data-key="plugin-rollback"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          setPreview(null)
-                          setRemoving('')
-                          setPreview(await api.reviewPrevious(p.id, p.packageDigest!))
-                        })
-                      }
-                    >
-                      {tr('回退到上一版')}
-                    </button>
-                  )}
-                  {p.packageDigest && (
-                    <button
-                      className="plugin-btn danger"
-                      data-key="plugin-remove"
-                      disabled={busy}
-                      onClick={() => setRemoving(p.id)}
-                    >
-                      {tr('移除')}
-                    </button>
-                  )}
-                </div>
+                {!permissions && (
+                  <div className="plugin-actions">
+                    {state && <span className="plugin-state">{tr(states[state])}</span>}
+                    {!p.disabled && p.panel && (
+                      <button className="plugin-btn" data-key="plugin-show" onClick={() => onOpen(p.id)}>
+                        {tr('打开面板')}
+                      </button>
+                    )}
+                    {!p.disabled && p.entry && (
+                      <button className="plugin-btn" disabled={busy} onClick={() => void restart(false)}>
+                        {tr('重新加载')}
+                      </button>
+                    )}
+                    {p.canRollback && (
+                      <button
+                        className="plugin-btn"
+                        data-key="plugin-rollback"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            setPreview(null)
+                            setRemoving('')
+                            setPreview(await api.reviewPrevious(p.id, p.packageDigest!))
+                          })
+                        }
+                      >
+                        {tr('回退到上一版')}
+                      </button>
+                    )}
+                    {p.packageDigest && (
+                      <button
+                        className="plugin-btn danger"
+                        data-key="plugin-remove"
+                        disabled={busy}
+                        onClick={() => setRemoving(p.id)}
+                      >
+                        {tr('移除')}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {perm && (
-                  <details className="plugin-perm" open={!!perm.denied}>
+                  <details className="plugin-perm" open={permissions || !!perm.denied}>
                     <summary>
                       {tr('授权管理')} · {claims(p).length} · {perm.session && tr('仅本次运行有效')}{' '}
                       {granted
@@ -475,21 +571,42 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
                         <code>{s}</code>
                       </div>
                     ))}
-                    {!p.disabled && (
-                      <button
-                        className="plugin-btn"
-                        data-key="plugin-reset-perm"
-                        disabled={busy}
-                        onClick={() => void restart(true)}
-                      >
-                        {tr('重新询问权限')}
-                      </button>
-                    )}
+                    <div className="plugin-actions">
+                      {permissions && granted && p.requestId && (
+                        <button
+                          className="plugin-btn danger"
+                          disabled={busy}
+                          data-key="plugin-revoke"
+                          onClick={() =>
+                            void run(async () => {
+                              await api.revokePluginPermission(p.id, p.requestId!)
+                              await onChanged()
+                            }, '已撤销权限')
+                          }
+                        >
+                          {tr('撤销授权')}
+                        </button>
+                      )}
+                      {!p.disabled && (
+                        <button
+                          className="plugin-btn"
+                          data-key="plugin-reset-perm"
+                          disabled={busy}
+                          onClick={() => void restart(true)}
+                        >
+                          {tr('重新询问权限')}
+                        </button>
+                      )}
+                    </div>
                   </details>
                 )}
                 {removing === p.id && (
                   <div className="plugin-actions">
-                    <span>{tr('保留本地数据，移除后需重新授权。')}</span>
+                    <span>
+                      {p.signer
+                        ? tr('移除后仍保留密钥绑定和本地数据。')
+                        : tr('保留本地数据，移除后需重新授权。')}
+                    </span>
                     <button className="plugin-btn" onClick={() => setRemoving('')}>
                       {tr('取消')}
                     </button>

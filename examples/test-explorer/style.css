@@ -1,0 +1,46 @@
+select {
+  width: 100%;
+}
+[hidden] {
+  display: none;
+}
+h2 {
+  flex: 1;
+  margin: 0;
+}
+#summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+output:empty {
+  display: none;
+}
+details {
+  border-top: 1px solid var(--hairline);
+  padding: 10px 0;
+}
+summary {
+  cursor: pointer;
+}
+details small {
+  margin: 4px 0;
+}
+.pass {
+  color: var(--accent);
+}
+.fail {
+  color: var(--warn);
+}
+.skip {
+  opacity: 0.75;
+}
+pre {
+  background: var(--bg-inset);
+  padding: 10px;
+  max-height: 45vh;
+  overflow: auto;
+  border-radius: 6px;
+}

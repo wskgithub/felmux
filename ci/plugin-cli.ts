@@ -1,16 +1,29 @@
 import { mkdirSync, writeFileSync, readFileSync, lstatSync } from 'node:fs'
 import { join, basename, resolve } from 'node:path'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
+import { signingBytes } from '../src/main/pluginSignature'
 import { bundleDirectory, parsePackage } from '../src/main/pluginPackages'
 
 import { writeSdk, compile } from './plugin-sdk'
 
-const [action, input, destination] = process.argv.slice(2)
+const [action, input, destination, output] = process.argv.slice(2)
 function run() {
-  if (!input || !['create', 'create-ts', 'build', 'check', 'pack'].includes(action))
+  if (!input || !['create', 'create-ts', 'build', 'check', 'pack', 'keygen', 'sign'].includes(action))
     throw Error(
-      'npm run plugin -- create|create-ts <folder> | build <folder> [output] | check <folder|package> | pack <folder> [output]'
+      'npm run plugin -- create|create-ts <folder> | build <folder> [output] | check <folder|package> | pack <folder> [output] | keygen <key.pem> | sign <package> <key.pem> <signed.tmplugin>'
     )
   const path = resolve(input)
+  if (action === 'keygen') {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+    writeFileSync(path, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600, flag: 'wx' })
+    console.log(
+      'Ed25519',
+      createHash('sha256')
+        .update(publicKey.export({ type: 'spki', format: 'der' }))
+        .digest('hex')
+    )
+    return
+  }
   if (action === 'create' || action === 'create-ts') {
     const typed = action === 'create-ts'
     const id = basename(path)
@@ -58,7 +71,24 @@ function run() {
     bundle.files[entry] = compile(path)
     raw = JSON.stringify(bundle)
   }
+  if (action === 'sign') {
+    if (!destination || !output || !st.isFile() || parsePackage(raw).signer)
+      throw Error('Expected an unsigned package, a private key path and a new output path')
+    const keyFile = lstatSync(destination)
+    if (!keyFile.isFile() || keyFile.size > 16384 || keyFile.mode & 0o077)
+      throw Error('Use a private key file with mode 600')
+    const key = createPrivateKey(readFileSync(destination))
+    if (key.asymmetricKeyType !== 'ed25519') throw Error('Expected an Ed25519 key')
+    raw = JSON.stringify({
+      format: 2,
+      payload: raw,
+      publicKey: createPublicKey(key).export({ format: 'der', type: 'spki' }).toString('base64'),
+      signature: sign(null, signingBytes(raw), key).toString('base64')
+    })
+  }
   const pkg = parsePackage(raw)
+  if (pkg.signer) console.log('Ed25519', pkg.signer)
+  if (action === 'sign') writeFileSync(output, raw, { flag: 'wx' })
   console.log('OK', pkg.id, pkg.version, pkg.activation, pkg.digest)
   if (action === 'pack' || action === 'build') {
     const target = destination || pkg.id + '.tmplugin'

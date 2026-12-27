@@ -1,4 +1,5 @@
 import { parse } from 'acorn'
+import { openEnvelope } from './pluginSignature'
 import { posix } from 'node:path'
 import { validConnectOrigin, MAX_PLUGIN_CONNECT } from './pluginPerms'
 import { createHash, randomUUID } from 'node:crypto'
@@ -72,8 +73,8 @@ function checkModules(files: Record<string, string>) {
 
 export function parsePackage(raw: string): PluginBundle {
   if (Buffer.byteLength(raw) > 2_097_152) throw Error('size')
-  const bundle = JSON.parse(raw)
-  if (bundle?.format !== 1 || !isRecord(bundle.files)) throw Error('format')
+  const { bundle, signer } = openEnvelope(raw)
+  if (!isRecord(bundle) || bundle.format !== 1 || !isRecord(bundle.files)) throw Error('format')
   const files: Record<string, string> = Object.create(null)
   if (Object.keys(bundle.files).length > 64) throw Error('limit')
   for (const [path, data] of Object.entries(bundle.files)) {
@@ -112,6 +113,7 @@ export function parsePackage(raw: string): PluginBundle {
     entry,
     name: field(m.name, 80),
     files,
+    signer,
     digest: createHash('sha256').update(raw).digest('hex')
   }
   if (m.author !== undefined) p.author = field(m.author, 80)
@@ -156,7 +158,7 @@ export function parsePackage(raw: string): PluginBundle {
       'git',
       'system'
     ] as const)
-    const fs = scopes(r.fs, ['read', 'write'] as const)
+    const fs = scopes(r.fs, ['read', 'write', 'pick', 'folder'] as const)
     const connect = r.connect === undefined ? [] : r.connect
     if (
       !Array.isArray(connect) ||
@@ -175,6 +177,7 @@ export function summary(p: PluginSummary): PluginSummary {
   const {
     id,
     name,
+    signer,
     version,
     apiVersion,
     entry,
@@ -188,6 +191,7 @@ export function summary(p: PluginSummary): PluginSummary {
   return {
     id,
     name,
+    signer,
     version,
     apiVersion,
     entry,
@@ -214,6 +218,17 @@ export class PluginPackages {
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw Error('id')
     return join(this.root, id + '.tmplugin')
   }
+  // Local data belongs to the plugin ID even after uninstall. Keep the first
+  // approved key with it and reject a change before preview or activation.
+  publisher(id: string): string | undefined {
+    const file = this.path(id) + '.signer'
+    const stat = lstatSync(file, { throwIfNoEntry: false })
+    if (!stat) return
+    if (!stat.isFile() || stat.size !== 64) throw Error('publisher')
+    const value = readFileSync(file, 'utf8')
+    if (!/^[0-9a-f]{64}$/.test(value)) throw Error('publisher')
+    return value
+  }
   private current(id: string): PluginBundle | undefined {
     const path = this.path(id)
     if (!existsSync(path)) return
@@ -221,9 +236,20 @@ export class PluginPackages {
     if (!st.isFile() || st.size > 2_097_152) throw Error('size')
     const stamp = [st.ino, st.size, st.ctimeMs, st.mtimeMs].join(':')
     const hit = this.cache.get(id)
-    if (hit?.stamp === stamp) return hit.bundle
-    const bundle = parsePackage(readFileSync(path, 'utf8'))
+    const signer = this.publisher(id)
+    // Same-length rewrites can share timestamps. Only reuse a signed module
+    // after matching its bytes, including on filesystems with coarse clocks.
+    if (hit?.stamp === stamp && !signer && !hit.bundle.signer) return hit.bundle
+    const bytes = readFileSync(path)
+    if (
+      hit?.bundle.signer &&
+      hit.bundle.signer === signer &&
+      createHash('sha256').update(bytes).digest('hex') === hit.bundle.digest
+    )
+      return hit.bundle
+    const bundle = parsePackage(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
     if (bundle.id !== id) throw Error('id')
+    if (signer !== bundle.signer) throw Error('publisher')
     this.cache.set(id, { stamp, bundle })
     return bundle
   }
@@ -250,8 +276,12 @@ export class PluginPackages {
           out.push(p)
           live.add(p.id)
         }
-      } catch {
-        this.issues.push({ source, reason: 'invalid' })
+      } catch (error) {
+        const reason =
+          error instanceof Error && (error.message === 'publisher' || error.message === 'signature')
+            ? error.message
+            : 'invalid'
+        this.issues.push({ source, reason })
       }
     }
     if (names.length > 64) this.issues.push({ source: '*.tmplugin', reason: 'limit' })
@@ -276,6 +306,8 @@ export class PluginPackages {
     const pkg = parsePackage(raw)
     if (this.reserved(pkg.id)) throw Error('conflict')
     const prev = this.current(pkg.id)
+    const signer = this.publisher(pkg.id)
+    if ((prev || signer) && signer !== pkg.signer) throw Error('publisher')
     if (prev?.digest === pkg.digest) throw Error('identical')
     const preview = {
       ...summary(pkg),
@@ -300,7 +332,17 @@ export class PluginPackages {
     const old = request.replaced ? readFileSync(target, 'utf8') : undefined
     if (old !== undefined && createHash('sha256').update(old).digest('hex') !== request.replaced)
       throw Error('stale')
-    this.commit(id, request.raw, old)
+    const pin = this.publisher(id)
+    const signer = request.preview.signer
+    if (pin && pin !== signer) throw Error('publisher')
+    const first = signer && !pin
+    if (first) writeFileSync(target + '.signer', signer, { flag: 'wx', mode: 0o600 })
+    try {
+      this.commit(id, request.raw, old)
+    } catch (error) {
+      if (first) unlinkSync(target + '.signer')
+      throw error
+    }
   }
 
   // Prepare both files before changing either installed version. Keep the

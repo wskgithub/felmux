@@ -17,7 +17,20 @@ grep -q 'symbolic link' "$root/linked"
 test ! -e "$root/link.tmplugin"
 node "$cli" pack "$root/demo" "$root/demo.tmplugin"
 node "$cli" check "$root/demo.tmplugin"
+node "$cli" keygen "$root/key.pem" > "$root/key-info"
+test "$(stat -c %a "$root/key.pem")" = 600
+if node "$cli" keygen "$root/key.pem" 2>/dev/null; then exit 1; fi
+node "$cli" sign "$root/demo.tmplugin" "$root/key.pem" "$root/signed.tmplugin"
+node "$cli" check "$root/signed.tmplugin" > "$root/checked"
+grep -E '^Ed25519 [0-9a-f]{64}$' "$root/key-info" | grep -Fxf - "$root/checked"
+sed 's/Hello, terminal!/unreviewed/' "$root/signed.tmplugin" > "$root/modified.tmplugin"
+if node "$cli" check "$root/modified.tmplugin" > "$root/error" 2>&1; then exit 1; fi
+grep -q 'signature' "$root/error"
+if node "$cli" sign "$root/signed.tmplugin" "$root/key.pem" "$root/again.tmplugin" 2>/dev/null; then exit 1; fi
+test ! -e "$root/again.tmplugin"
 for dir in plugins-builtin/*; do node "$cli" check "$dir"; done
+node "$cli" pack examples/test-explorer "$root/test-explorer.tmplugin"
+cmp examples/test-explorer.tmplugin "$root/test-explorer.tmplugin"
 node "$cli" pack examples/focus-timer "$root/focus-timer.tmplugin"
 cmp examples/focus-timer.tmplugin "$root/focus-timer.tmplugin"
 node "$cli" pack examples/text-stats "$root/text-stats.tmplugin"

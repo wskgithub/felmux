@@ -5,6 +5,22 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.2.0-alpha.1 — 2026-12-27
+
+### Review plugin access
+
+- Search permissions in Settings → Plugins → Permissions and revoke an active grant. Session decisions stay in memory.
+- Authors can sign API 2 packages. Compare the Ed25519 fingerprint with an independent source on first install. Updates and rollbacks of a signed ID require the same key. The binding survives uninstall alongside plugin data.
+- Install Test Explorer from the offline Discover tab. Inspect a JUnit XML report or choose a folder and switch reports. Each picker has its own permission. Neither needs global file access.
+- Existing unsigned packages remain supported. Signed packages and picker permissions require 1.2. See the [author guide](docs/plugin-sdk.md).
+
+### 插件权限与来源
+
+- 在「设置 → 插件 → 权限中心」搜索权限并撤销正在使用的授权。仅本次生效的决定保留在内存中。
+- 作者可以为 API 2 包签名。首次安装请通过独立渠道核对 Ed25519 密钥指纹。已签名插件的更新和回退需要同一把密钥。卸载时密钥绑定随本地数据保留。
+- 在「发现」离线安装测试报告插件，打开 JUnit XML 或选择目录切换报告。两项授权可单独勾选，无需全局文件读取权限。
+- 原有未签名包仍可使用。签名包和文件选择接口需要 1.2，详见[开发指南](docs/plugin-sdk.zh-CN.md)。
+
 ## 1.1.0-rc.4 — 2026-12-27
 
 ### Plugin Center

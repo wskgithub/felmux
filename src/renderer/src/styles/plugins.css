@@ -294,6 +294,19 @@
 .plugin-center .plugin-card:focus-within {
   border-color: var(--accent);
 }
+.plugin-key {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  font-size: 12px;
+}
+.plugin-key code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
 .plugin-center summary {
   cursor: pointer;
   font-size: 12px;

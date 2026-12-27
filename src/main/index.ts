@@ -16,13 +16,14 @@ import { SessionStore } from './session'
 import { ThemeRegistry } from './themes'
 import {parsePackage,summary as packageSummary} from './pluginPackages'
 import catalog from '../../examples/catalog.json'
+import testExplorer from '../../examples/test-explorer.tmplugin?raw'
 import textSample from '../../examples/text-stats.tmplugin?raw'
 import examplePlugin from '../../examples/focus-timer.tmplugin?raw'
 import {readGit,readSystem} from './pluginInsights'
 import { PluginRegistry } from './plugins'
 import { PluginPermStore } from './pluginPerms'
 import { PluginStateStore } from './pluginState'
-import { pluginFsCall, type PluginFsDeps } from './pluginFs'
+import { forgetFolder, pluginFsCall, type PluginFsDeps } from './pluginFs'
 import { registerTmplugProtocol } from './pluginProtocol'
 import { TmuxBackend, type TermInfo } from './tmux'
 import type { OpenDirRequest, SessionTab, SessionUiSync, TabGroup } from '../shared/types'
@@ -41,7 +42,22 @@ const plugins = new PluginRegistry(pluginPerms, pluginState, process.argv.includ
 const fsDeps: PluginFsDeps = {
   pluginActive: (id) => !!plugins.getDir(id) && !pluginState.isDisabled(id),
   declaredFs: (id) => plugins.declaredFs(id),
-  effectiveFs: (id) => plugins.effectiveFs(id)
+  effectiveFs: (id) => plugins.effectiveFs(id),
+  grant: (id) => plugins.fileGrant(id),
+  selectFolder: async (id) => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused()) return
+    const choice = await dialog.showOpenDialog(mainWindow, {
+      title: tr('为插件「{0}」选择只读目录', id), properties: ['openDirectory']
+    })
+    return choice.canceled ? undefined : choice.filePaths[0]
+  },
+  selectTextFile: async (id) => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused()) return
+    const choice = await dialog.showOpenDialog(mainWindow, {
+      title: tr('为插件「{0}」选择一个文本文件', id), properties: ['openFile']
+    })
+    return choice.canceled ? undefined : choice.filePaths[0]
+  }
 }
 // hub：主进程内分发终端事件（基准测试监听），同时转发给渲染进程
 const hub = new EventEmitter()
@@ -525,7 +541,7 @@ function registerIpc(): void {
     }finally{insightJobs.delete(id)}
   })
   ipcMain.handle('plugins:issues',()=>plugins.diagnostics())
-  const examples=new Map([['focus-timer',examplePlugin],['text-stats',textSample]])
+  const examples=new Map([['focus-timer',examplePlugin],['text-stats',textSample],['test-explorer',testExplorer]])
   const samples=catalog.flatMap(({id,license,sha256})=>{
     const raw=examples.get(id)
     if(!raw)return []
@@ -572,6 +588,11 @@ function registerIpc(): void {
     return plugins.list()
   })
 
+  ipcMain.handle('plugins:revoke', (_e, id: unknown, requestId: unknown) => {
+    if (typeof id !== 'string' || typeof requestId !== 'string' || !plugins.revoke(id, requestId))
+      throw Error('stale')
+  })
+
   ipcMain.handle('plugins:grant-perm', (_e, id: unknown, requestId: unknown, allow: unknown,choice:unknown) => {
     if (typeof id !== 'string' || typeof requestId !== 'string' || typeof allow !== 'boolean') return false
     return plugins.decide(id, requestId, allow,choice)
@@ -596,6 +617,7 @@ function registerIpc(): void {
     if (typeof id !== 'string' || typeof enabled !== 'boolean') return
     // 只对已扫描到的插件生效（不存在的 id 静默忽略，不落垃圾条目）
     if (!plugins.getDir(id)) return
+    if (!enabled) forgetFolder(plugins.fileGrant(id))
     pluginState.setDisabled(id, !enabled)
   })
 

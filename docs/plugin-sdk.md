@@ -1,4 +1,4 @@
-# Build a Term Manager 1.1 plugin
+# Build a Term Manager 1.2 plugin
 
 [简体中文](plugin-sdk.zh-CN.md) · [API reference](plugins.md) · [Timer source](../examples/focus-timer/main.js)
 
@@ -18,6 +18,20 @@ echo "$work"
 The last two commands should print the same SHA-256. In **Settings → Plugins → Install package**, select the file and review the source, version, activation, permissions and digest. Install it, open the panel and change the UI language to see the greeting update. The CLI refuses to overwrite an existing file. For updates, bump the version, pack to a new filename and import it. Review the old and new versions. Reimporting a previous build also works.
 
 For local development, copy the source directory into the developer folder and use Rescan. Reload destroys the old frame, timers, commands and subscriptions. Save edits first. Use one installation method per ID.
+
+## Sign a local package
+
+After building the example above, try the following commands with a disposable key.
+
+```bash
+npm run plugin -- keygen "$work/publisher.pem"
+npm run plugin -- sign "$work/my-panel.tmplugin" "$work/publisher.pem" "$work/my-panel-signed.tmplugin"
+npm run plugin -- check "$work/my-panel-signed.tmplugin"
+```
+
+The fingerprint printed after `Ed25519` should match for all three commands. The package digest on the `OK` line changes after signing. Format 2 wraps the original format 1 text, a public key and a signature. The outer file must fit within 2 MiB. Keep the private PEM outside the repository and plugin directory. It is unencrypted, created with mode 0600 and never overwritten. Back up the same private key securely for subsequent releases.
+
+On first install, compare the fingerprint through an independent publisher channel. The signature alone cannot verify who owns that key. Updates and rollbacks require the original key. Uninstall retains local data and its key binding. Key rotation is not supported yet. Signed and unsigned packages cannot replace one another directly. Choose a fresh ID for a separate publisher or development fork.
 
 ## TypeScript and debugging
 
@@ -68,12 +82,21 @@ Declare only necessary capabilities in `permissions`. Log Lens uses `{"terminal"
 | terminal.tasks | `tm.on('task-completed', cb)` reports tab ID, exit code and duration for OSC 133 completions |
 | terminal.git | `tm.insights.git()` returns status, the last 12 commits and changes in the active repository |
 | terminal.system | `tm.insights.system()` reports CPU, memory, root volume and load |
-| fs | Array of `read` and/or `write`, across the filesystem as the current user |
+| fs | Array of `pick` for one text file, `folder` for the chosen folder, or `read` and `write` for broad filesystem access |
 | connect | Up to eight HTTPS origins. HTTP is limited to localhost and 127.0.0.1 |
 
 Call the function returned by subscribe to stop. API 2 batches live output per plugin and tab every 40 ms, keeping the latest 65,536 UTF-16 code units. The second argument reports omitted code units. Use this for monitoring. For lossless archives, capture at the source. Closing a panel preserves its frame. Listen for `panel-visibility` to suspend work while hidden, as in [Log Lens](../plugins-builtin/log-lens/main.js).
 
 Existing declarative profiles, commands and themes use the [folder format](plugins.md). Legacy scripts require confirmation of full terminal access. Earlier grants require review. Removing a managed package clears its grant and retains origin-local data. Move a manual folder out of the plugins directory to uninstall it.
+
+### File pickers in 1.2
+
+[Report viewer source](../examples/test-explorer/main.js) uses `"permissions": {"fs":["pick","folder"]}`. Request only the scopes you use. Invoke a picker on a click in the visible panel. Handle cancellation (`null`) and errors including denied access.
+
+- `await tm.fs.pickText()` returns `{name, text}`. The plugin does not receive a full path.
+- `await tm.fs.pickFolder()` returns `{name, files, token, truncated}`. The host examines up to 2,000 direct entries and lists regular files only. A folder grant can read all listed text files, including hidden files.
+- `await tm.fs.readFolderText(token, name)` reads a listed name. Symlinks and subdirectories are excluded. The token expires on another folder selection, revocation, disabling the plugin or quitting. Never persist it.
+- Both methods read complete UTF-8 files up to 2,000,000 bytes. No write access is implied. Older API 2 hosts do not support these scopes or signed packages.
 
 ### Author notes
 
@@ -81,8 +104,8 @@ Existing declarative profiles, commands and themes use the [folder format](plugi
 - `tm.storage` and `tm.settings` provide separate localStorage namespaces with synchronous `get`, `set` and `remove`. Keys are limited to 96 characters, serialized values to 65,536 UTF-16 code units each. Keep credentials out.
 - `await tm.i18n.text('中文','English')` selects UI text. `tm.commands.execute(id)` runs a command registered by this plugin. `tm.notifications.show(text)` shows an in-app message at most once every three seconds per plugin.
 - Set `suspendAfter` to an integer between 1 and 86400 seconds for a panel to unload after being hidden. By default frames stay loaded. Users can also suspend a panel manually. Save important input before suspension.
-- Deny stops scripts requesting terminal permissions. Allowing a subset still starts the script. Calls without permission reject or are ignored. Filesystem grants cover paths accessible to the current user.
+- Deny stops scripts requesting terminal permissions. Allowing a subset still starts the script. Calls without permission reject or are ignored. The broad `read` and `write` grants cover paths accessible to the current user.
 
 ## Share with the community
 
-Publish the package, source and license in your repository, post the SHA-256 independently and share an [issue](https://github.com/wskgithub/term-manager/issues) describing supported versions, permissions, storage and steps to try it. For example contributions, include both UI languages and test permission denial, repeated activation and narrow panels. Author names are self-reported and hashes verify file contents. Install only trusted code. Distribution is offline, without a hosted store, auto-update or publisher signatures.
+Publish the package, source and license in your repository, post the SHA-256 independently and share an [issue](https://github.com/wskgithub/term-manager/issues) describing supported versions, permissions, storage and steps to try it. For example contributions, include both UI languages and test permission denial, repeated activation and narrow panels. Author names are self-reported and hashes verify file contents. Install only trusted code. Distribution is offline, without a hosted store or automatic updates.

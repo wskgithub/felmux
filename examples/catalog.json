@@ -8,5 +8,10 @@
     "id": "text-stats",
     "license": "MIT",
     "sha256": "7046f0b7aabed6fca5ef6cd07fa76cd59a51d518cfc8aac25f2450c01de4afd5"
+  },
+  {
+    "id": "test-explorer",
+    "license": "MIT",
+    "sha256": "a54220f1c23a5cd573cabe45712a76e01cb323543eec66eb9d46a9ecab89a77c"
   }
 ]

@@ -22,7 +22,13 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-## 1.1.0 RC4 preview · Plugin Center
+## 1.2.0 Alpha 1 · Review plugin access
+
+Open **Settings → Plugins → Discover** and install [Test Explorer](examples/test-explorer/). Pick a JUnit XML file, or select a report directory to switch between XML files. Search for a failure and expand it to see its message. Both permissions are optional and independent.
+
+Under **Permissions**, search by plugin or capability, filter session-only choices and revoke access. The preview highlights permission changes and shows the signing key fingerprint for signed packages. [Learn how to sign a package](docs/plugin-sdk.md).
+
+## Plugin Center
 
 Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on demand.
 
@@ -42,7 +48,7 @@ Browse the offline examples in **Settings → Plugins → Discover**. Review ind
 
 ## Install v1.0.0 on Linux x86-64
 
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). These downloads are for the stable release. Build this branch to try RC4.
+[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). These downloads are for the stable release. Build this branch to try Alpha 1.
 
 Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.

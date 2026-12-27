@@ -2,8 +2,10 @@ import { shell } from 'electron'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { constants } from 'fs'
+import { randomUUID } from 'node:crypto'
+import { opendir } from 'node:fs/promises'
 import { copyFile, cp, lstat, mkdir, open, readdir, readlink, rename, rm, stat, writeFile } from 'fs/promises'
-import { dirname, resolve } from 'path'
+import { basename, dirname, resolve } from 'path'
 import type { Stats } from 'fs'
 import type {
   FsBlobResult,
@@ -33,6 +35,9 @@ export type FsOp =
   | 'list'
   | 'stat'
   | 'readText'
+  | 'pickText'
+  | 'pickFolder'
+  | 'readFolderText'
   | 'readBase64'
   | 'write'
   | 'create'
@@ -47,6 +52,9 @@ const OP_SCOPE: Record<FsOp, PluginFsScope> = {
   list: 'read',
   stat: 'read',
   readText: 'read',
+  pickText: 'pick',
+  pickFolder: 'folder',
+  readFolderText: 'folder',
   readBase64: 'read',
   write: 'write',
   create: 'write',
@@ -83,6 +91,9 @@ const MAX_FIND_RESULTS = 200
 export interface PluginFsDeps {
   /** 插件存在且未被禁用（禁用即视为无权限面） */
   pluginActive(id: string): boolean
+  selectTextFile(id: string): Promise<string | undefined>
+  selectFolder(id: string): Promise<string | undefined>
+  grant(id: string): object | undefined
   declaredFs(id: string): PluginFsScope[]
   effectiveFs(id: string, declared: PluginFsScope[]): PluginFsScope[]
 }
@@ -190,8 +201,8 @@ async function statPath(pluginId: string, path: string | null): Promise<FsCallRe
 }
 
 // 限制实际读取量。用同一个句柄取元信息和内容，避免预览排队期间文件被替换。
-async function readPrefix(path: string, limit: number) {
-  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
+async function readPrefix(path: string, limit: number, flags = 0) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | flags)
   try {
     const st = await file.stat()
     if (!st.isFile()) throw new Error('not a regular file')
@@ -208,6 +219,111 @@ async function readPrefix(path: string, limit: number) {
   } finally {
     await file.close()
   }
+}
+
+interface PickedFolder {
+  path: string
+  device: bigint
+  inode: bigint
+  token: string
+  files: Set<string>
+}
+const folders = new WeakMap<object, PickedFolder>()
+export function forgetFolder(grant?: object) {
+  if (grant) folders.delete(grant)
+}
+
+async function selectedText(path: string) {
+  const { buf, truncated } = await readPrefix(path, MAX_TEXT_BYTES, constants.O_NOFOLLOW)
+  if (truncated || buf.includes(0)) throw Error('expected UTF-8 text up to 2 MB')
+  return new TextDecoder('utf-8', { fatal: true }).decode(buf)
+}
+
+// Hold the directory open while listing or reading. A renamed directory or
+// symlink replacement must never redirect a read outside the selected folder.
+async function inFolder<T>(
+  path: string,
+  withHandle: (directory: string, dev: bigint, ino: bigint) => Promise<T>
+) {
+  const handle = await open(path, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY)
+  try {
+    const { dev, ino } = await handle.stat({ bigint: true })
+    return await withHandle('/proc/self/fd/' + handle.fd, dev, ino)
+  } finally {
+    await handle.close()
+  }
+}
+
+async function inspectFolder(path: string) {
+  return inFolder(path, async (directory, device, inode) => {
+    const files: string[] = []
+    let visited = 0,
+      truncated = false
+    for await (const entry of await opendir(directory)) {
+      if (++visited > 2000) {
+        truncated = true
+        break
+      }
+      if (entry.isFile() && !entry.name.includes('\uFFFD')) files.push(entry.name)
+    }
+    files.sort()
+    const token = randomUUID()
+    return {
+      current: { path, device, inode, token, files: new Set(files) },
+      selection: { name: basename(path), token, files, truncated }
+    }
+  })
+}
+
+// Only the main process selects the file. A picker grant never accepts a path.
+let pickerOpen = false
+async function pick(deps: PluginFsDeps, id: string, scope: PluginFsScope) {
+  const grant = deps.grant(id)
+  if (!grant || pickerOpen) return err('file picker unavailable')
+  pickerOpen = true
+  try {
+    return await gated(id, async () => {
+      const path = scope === 'pick' ? await deps.selectTextFile(id) : await deps.selectFolder(id)
+      if (!path) return null
+      const check = () => {
+        if (
+          !deps.pluginActive(id) ||
+          deps.grant(id) !== grant ||
+          !deps.effectiveFs(id, deps.declaredFs(id)).includes(scope)
+        )
+          throw Error('permission revoked')
+      }
+      check()
+      if (scope === 'folder') {
+        const { current, selection } = await inspectFolder(path)
+        check()
+        folders.set(grant, current)
+        return selection
+      }
+      const text = await selectedText(path)
+      check()
+      return { name: basename(path), text }
+    })
+  } finally {
+    pickerOpen = false
+  }
+}
+
+async function folderText(deps: PluginFsDeps, id: string, args: unknown[]) {
+  const grant = deps.grant(id)
+  const current = grant && folders.get(grant)
+  const [token, name] = args
+  if (!grant || !current || token !== current.token || typeof name !== 'string' || !current.files.has(name))
+    return err('file not selected')
+  return gated(id, () =>
+    inFolder(current.path, async (directory, dev, ino) => {
+      if (current.device !== dev || current.inode !== ino) throw Error('directory changed')
+      const text = await selectedText(directory + '/' + name)
+      if (deps.grant(id) !== grant || !deps.pluginActive(id) || folders.get(grant) !== current)
+        throw Error('permission revoked')
+      return text
+    })
+  )
 }
 
 async function readText(pluginId: string, path: string | null): Promise<FsCallResult<FsTextResult>> {
@@ -321,7 +437,8 @@ async function assertCopyShape(src: string, dst: string): Promise<Stats> {
 /** overwrite 归一：帧桥透传的第三参可能是 boolean 或 {overwrite} */
 function overwriteArg(raw: unknown): boolean {
   if (raw === true) return true
-  if (typeof raw === 'object' && raw !== null && (raw as { overwrite?: unknown }).overwrite === true) return true
+  if (typeof raw === 'object' && raw !== null && (raw as { overwrite?: unknown }).overwrite === true)
+    return true
   return false
 }
 
@@ -506,6 +623,11 @@ export async function pluginFsCall(
   if (!granted.includes(OP_SCOPE[theOp])) return err(`fs "${OP_SCOPE[theOp]}" not granted`)
 
   switch (theOp) {
+    case 'pickText':
+    case 'pickFolder':
+      return args.length ? err('bad args') : pick(deps, pluginId, OP_SCOPE[theOp])
+    case 'readFolderText':
+      return folderText(deps, pluginId, args)
     case 'list':
       return listDir(pluginId, checkPath(args[0]))
     case 'stat':

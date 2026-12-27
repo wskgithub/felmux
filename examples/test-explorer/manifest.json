@@ -1,0 +1,23 @@
+{
+  "apiVersion": 2,
+  "id": "test-explorer",
+  "name": "测试报告",
+  "author": "Term Manager",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "panel": {
+    "title": "测试报告"
+  },
+  "permissions": {
+    "fs": [
+      "pick",
+      "folder"
+    ]
+  },
+  "description": "打开 JUnit XML 文件或报告目录，搜索用例、筛选失败并查看错误详情。需要 Term Manager 1.2。",
+  "locale": {
+    "name": "Test Explorer",
+    "title": "Tests",
+    "description": "Inspect JUnit XML files or a report folder, search cases and read failure details. Requires Term Manager 1.2."
+  }
+}

@@ -21,7 +21,7 @@ Each entry in `E2E_STRESS.streams` must report 100,000 rows and zero errors.
 
 ## Plugin checks
 
-Run `TM_BENCH_PLUGINS=1 npm run test:unit` to measure registry refresh and listing with 24 developer folders and 24 managed packages separately. Each script is about 64 KB. Check `PLUGIN_REFRESH_MS` for 30 measurements after one warmup. Frame startup and rendering are excluded.
+Run `TM_BENCH_PLUGINS=1 npm run test:unit` to measure registry refresh and listing with 24 developer folders, 24 unsigned packages and 24 signed packages separately. It also runs 1,000 signed install, upgrade, rollback and uninstall cycles. Each script is about 64 KB. Check `PLUGIN_REFRESH_MS` for 30 measurements after one warmup. Frame startup and rendering are excluded.
 
 The same run reports `PLUGIN_FRAGMENT_MS` for queuing and flushing 131,072 single-character writes into one live output subscription. It verifies the retained 65,536 characters and dropped count. This measures queue work only. The ecosystem test separately checks that Log Lens filters split title and colour sequences in a running terminal.
 

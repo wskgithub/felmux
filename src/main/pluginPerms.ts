@@ -27,7 +27,7 @@ function cleanFsScopes(raw: unknown): PluginFsScope[] {
   if (!Array.isArray(raw)) return []
   const out: PluginFsScope[] = []
   for (const s of raw) {
-    if ((s === 'read' || s === 'write') && !out.includes(s)) out.push(s)
+    if ((s === 'read' || s === 'write' || s === 'pick' || s === 'folder') && !out.includes(s)) out.push(s)
   }
   return out
 }
