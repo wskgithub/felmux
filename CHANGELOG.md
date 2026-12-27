@@ -7,6 +7,8 @@ All notable changes to Term Manager are documented in this file.
 
 ## 1.3.0-rc.4 — 2026-12-27
 
+- Fix a lost first wheel movement after leaving a full-screen program on fractional-scale displays.
+- 修复分数缩放下退出全屏程序后第一次滚轮回看可能失效的问题。
 - Protect terminal state across suspension, verify hardware and software graphics separately and prevent input leaking into the terminal while dialogs load.
 - 补齐休眠状态保护，分别验证硬件和软件图形路径，避免对话框载入时输入传入终端。
 

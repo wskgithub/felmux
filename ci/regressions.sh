@@ -21,6 +21,8 @@ for suite in startup profile-refresh themes brand language search input cli work
     run_suite "--e2e-$suite"
   fi
 done
+# Fractional scrollTop rounding can swallow the first wheel tick after a full-screen program.
+run_suite --force-device-scale-factor=1.5 --e2e-scroll
 run_suite --use-angle=swiftshader --enable-unsafe-swiftshader --e2e-webgl
 run_suite --e2e-park=ui --e2e-user-data="$root/park"
 run_suite --e2e-session=phase1 --e2e-user-data="$root/session" | tee "$root/first.log"

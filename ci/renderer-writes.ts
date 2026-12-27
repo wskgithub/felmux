@@ -148,3 +148,33 @@ test('首行命令没有上一行提示符时仍保留输出标记，历史裁�
   start.isDisposed = true
   assert.equal(hasOutputMarker(term), false)
 })
+
+test('分数缩放只释放像素舍入遗留的滚动锁，保留程序滚动和应用鼠标上报', async () => {
+  const { releaseRoundedScroll } = await import('../src/renderer/src/viewportScroll')
+  const viewport = { _ignoreNextScrollEvent: true, _currentRowHeight: 26 / 1.5, _lastScrollTop: 5702.66650390625 }
+  const active = { type: 'normal', viewportY: 329 }
+  const modes = { mouseTrackingMode: 'none' }
+  const term = { _core: { viewport }, buffer: { active }, modes } as unknown as Terminal
+  const element = { scrollTop: viewport._lastScrollTop } as HTMLElement
+  const check = (pending: boolean) => {
+    releaseRoundedScroll(term, element)
+    assert.equal(viewport._ignoreNextScrollEvent, pending)
+  }
+  releaseRoundedScroll({} as Terminal, element)
+  element.scrollTop += 50
+  check(true)
+  element.scrollTop = viewport._lastScrollTop
+  active.viewportY++
+  check(true)
+  active.viewportY--
+  active.type = 'alternate'
+  check(true)
+  active.type = 'normal'
+  modes.mouseTrackingMode = 'any'
+  check(true)
+  modes.mouseTrackingMode = 'none'
+  check(false)
+  viewport._ignoreNextScrollEvent = true
+  Object.freeze(viewport)
+  check(true)
+})

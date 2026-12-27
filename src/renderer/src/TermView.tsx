@@ -1,3 +1,4 @@
+import { releaseRoundedScroll } from './viewportScroll'
 import { activeDialog } from './useShortcuts'
 import { skipEmptySelectionRefresh } from './selectionRefresh'
 import { tr } from '../../shared/i18n'
@@ -171,6 +172,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     if (!vp || !el || !thumb) return
     // 拖滑块是用户滚动意图：打时间戳（自愈判定据此区分用户滚动与竞态跳变）
     userScrollRef.current()
+    if (termRef.current) releaseRoundedScroll(termRef.current, vp)
     e.preventDefault()
     const handle = e.currentTarget
     handle.setPointerCapture(e.pointerId)
@@ -383,8 +385,11 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     }
     viewport?.addEventListener('scroll', onViewportScroll, { passive: true })
     // 滚轮 = 用户滚动意图（自愈判定的时间戳信号）
-    const onWheel = () => userAction()
-    container.addEventListener('wheel', onWheel, { passive: true })
+    const onWheel = (e: WheelEvent) => {
+      userAction()
+      if (e.deltaY && !e.ctrlKey && viewport) releaseRoundedScroll(term, viewport)
+    }
+    container.addEventListener('wheel', onWheel, { passive: true, capture: true })
     // 输出由 App 单点分发；这里注册实例本身
     onTerminal(termId, term)
     // URL 检测（纯文本里的 http/https 链接）：自定义 handler 直达主进程白名单
@@ -409,7 +414,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     return () => {
       ro.disconnect()
       viewport?.removeEventListener('scroll', onViewportScroll)
-      container.removeEventListener('wheel', onWheel)
+      container.removeEventListener('wheel', onWheel, true)
       viewportRef.current = null
       cancelAnimationFrame(rafRef.current)
       rafRef.current = 0

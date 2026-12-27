@@ -28,6 +28,8 @@ node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.lo
 
 The stress test also checks 100 consecutive final rows in each xterm buffer. When upgrading xterm, review the 5.5 render service adapter in `selectionRefresh.ts`. Missing fields preserve standard behavior. Run `--e2e-scroll` to check moving and clearing selections and the 100-tab benchmark to catch renewed redraws for empty selections.
 
+Also run `--force-device-scale-factor=1.5 --e2e-scroll` to check that the first wheel movement works after returning from the alternate screen. Review the guarded xterm 5.5 viewport fields in `viewportScroll.ts` on upgrades.
+
 Build the test app with `npm run build:native && npm run build`. Run `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` for an isolated 24-hour soak. Every sample checks plugin heartbeats, terminal output and new native bytes. Require `PASSED` and at least 86,400,000 ms in `report.json`.
 
 ## Cold starts and idle memory

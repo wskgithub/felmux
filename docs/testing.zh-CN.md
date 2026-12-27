@@ -28,6 +28,8 @@ node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.lo
 
 压测还检查每个 xterm 缓冲区末尾连续 100 行。升级 xterm 时，复查 `selectionRefresh.ts` 对 5.5 内部渲染服务的适配。缺少预期字段时保留原有处理。用 `--e2e-scroll` 检查选区的移动和清除，再用百标签压测检查空选区重绘是否复现。
 
+另用 `--force-device-scale-factor=1.5 --e2e-scroll` 检查退出全屏程序后首次滚轮回看。升级 xterm 时也需复查 `viewportScroll.ts` 里的 5.5 视口字段。
+
 用 `npm run build:native && npm run build` 构建测试版，执行 `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` 开始 24 小时隔离长测。每轮检查插件心跳、终端回显以及新增的原生解码字节。只有状态为 `PASSED` 且 `report.json` 的耗时不低于 86,400,000 毫秒才算完成。
 
 ## 冷启动与空闲内存
