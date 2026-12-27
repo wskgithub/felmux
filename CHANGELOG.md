@@ -9,6 +9,8 @@ All notable changes to Term Manager are documented in this file.
 
 - Batch tmux output in a bundled Rust module with automatic TypeScript fallback. Shorten interactive input batching, speed up large pastes and avoid redundant updates in hidden tabs and plugin diagnostics. Check the active transport in diagnostics.
 - 随包提供 Rust 模块批量处理 tmux 输出，加载失败自动回退 TypeScript。缩短交互输入等待，加速大文本粘贴，减少隐藏标签和插件诊断的重复计算。诊断信息可查看当前传输实现。
+- Route keyboard events without scanning hidden terminal cells. Send short input at the end of the current turn, skip redundant empty-selection redraws, and parse large background bursts in slices so the focused pane can respond sooner.
+- 按键分发不再扫描隐藏终端的所有单元格，普通输入在当前事件结束时发出。跳过无选区时的重复重绘，后台大段输出分片解析，为当前窗格的按键回显留出时间。
 - Add deterministic comparisons of both decoders and a repeatable 100-tab test with 1,000 foreground echo samples under concurrent output. Package builds now require Cargo. Installed users need no additional runtime.
 - 增加双实现差异测试和可复现的百标签压测，后台并发输出时采集 1,000 次前台回显。源码打包新增 Cargo 依赖，安装包用户无需额外安装运行库。
 

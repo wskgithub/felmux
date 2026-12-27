@@ -1,3 +1,4 @@
+import './renderer-writes'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { beginCommand, clearHistory, enableHistory, getRecent } from '../src/renderer/src/history'

@@ -18,14 +18,22 @@ TERM_MANAGER_CORE=typescript npm run bench:terminal
 
 - `E2E_STRESS.echo` 记录 1,000 次 xterm 输入到回显解析的延迟（毫秒）。`nativeBytes` 是原生解码器消费的协议字节数。
 - `E2E_PERF` 的新标签耗时从请求创建到收到 Shell 拼接出的唯一标记。首次切换和后续 40 次切换分别计时，终点是焦点到达后的下一动画帧。滚动统计 60 次程序滚动的帧间隔。以上均不代表物理显示器延迟。
-- `mainCpuMs` 统计主进程在后台负载阶段消耗的 CPU 时间，`electronPssMiB` 统计 Electron 进程按比例分摊的实占内存，不含 tmux 和 Shell。负载含固定间隔，整轮耗时不能当作峰值吞吐量。
+- `keydownMs` 是连续分发 200 个合成 `keydown` 事件的总耗时，只测同步事件处理，不含 Shell 回显。`mainCpuMs` 和 `rendererCpuMs` 分别统计后台负载期间主进程和窗口渲染进程的 CPU 时间。无法取得渲染进程数据时记为 `null`。`electronPssMiB` 是 Electron 进程分摊共享内存后的总占用，不含 tmux 和 Shell。两路输出有固定间隔，整轮耗时不能当作峰值吞吐量。
+
+在同一台机器交替运行两个版本，保持计时探针和负载一致，每个日志只保留一次百标签测试。每一对文件按旧版、新版的顺序传入。脚本先检查插件、按键、行数、顺序和目标窗格，再分别计算各轮分位数的算术平均值。可选参数 `--min-p95 50` 要求前台回显 P95 的平均值至少降低 50%。它不约束其他指标。
+
+```sh
+node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.log old-3.log new-3.log
+```
+
+压测还检查每个 xterm 缓冲区末尾连续 100 行。升级 xterm 时，复查 `selectionRefresh.ts` 对 5.5 内部渲染服务的适配。缺少预期字段时保留原有处理。用 `--e2e-scroll` 检查选区的移动和清除，再用百标签压测检查空选区重绘是否复现。
 
 用 `npm run build:native && npm run build` 构建测试版，执行 `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` 开始 24 小时隔离长测。每轮检查插件心跳、终端回显以及新增的原生解码字节。只有状态为 `PASSED` 且 `report.json` 的耗时不低于 86,400,000 毫秒才算完成。
 
 ## 本地检查
 
 无需显示环境即可运行 `npm run check`。`npm run test:unit` 验证 CSI、OSC、UTF-8 和 tmux 分片、窗格隔离、回放和待发送输入。
-`npm run test:core` 覆盖设备响应、工作区、命令历史、窄窗格折行和百万行回滚区的命令定位。
+`npm run test:core` 覆盖后台分片、选区重绘、设备响应、工作区、命令历史、窄窗格折行和百万行回滚区的命令定位。
 `npm run audit:deps` 同时检查开发依赖和打包工具。
 
 `npm run bench:transport` 在主进程代码中测量分片重组和 512 KiB 输入编码。每项预热 3 次，取 11 次测量的中位数。

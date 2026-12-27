@@ -269,6 +269,28 @@ export async function runScrollSequence(win: BrowserWindow, ctx: SuiteContext): 
     JSON.stringify(s0)
   )
 
+  // 真实选区在新增输出时应随行移动，清除后不能留下 DOM 高亮。
+  const selection = (action: string) =>
+    json<{ text: string; top: number | null | 'gpu' }>(`window.__e2eScrollSelection(1, '${action}')`)
+  await selection('select')
+  await delay(150)
+  const selected = await selection('read')
+  check('selection-visible', selected.text === 'SCR_BASE_42' && selected.top !== null)
+  backend.write(ids[1], 'echo SCR_MOVED_$((20+22))\r')
+  check('selection-scroll', await waitUntil(() => paneHas(1, 'SCR_MOVED_42'), 5000))
+  await delay(150)
+  const moved = await selection('read')
+  check(
+    'selection-retained',
+    moved.text === 'SCR_BASE_42' &&
+      (selected.top === 'gpu' ||
+        (typeof selected.top === 'number' && typeof moved.top === 'number' && moved.top < selected.top))
+  )
+  await selection('clear')
+  await delay(150)
+  const cleared = await selection('read')
+  check('selection-cleared', !cleared.text && (cleared.top === null || cleared.top === 'gpu'))
+
   // 30 轮快速 alt 进出：自愈后视口必须仍贴底且回滚继续增长（输出在跟随）
   backend.write(
     ids[1],

@@ -64,6 +64,9 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
   const extended = stress && process.env.TM_PERF === '1'
   const rounds = extended ? 600 : 100
   const before = stress ? await diagnostics() : null
+  const rendererPid = win.webContents.getOSProcessId()
+  const rendererCpu = () => app.getAppMetrics().find((m) => m.pid === rendererPid)?.cpu.cumulativeCPUUsage
+  const rendererStart = extended ? rendererCpu() : undefined
   const began = Date.now()
   const cpu = process.cpuUsage()
   const loop = extended ? monitorEventLoopDelay({ resolution: 5 }) : undefined
@@ -169,16 +172,28 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
     if (process.env.TERM_MANAGER_CORE === 'rust' && !backend.nativeBytes) throw Error('native codec idle')
     if (extended && loop) {
       const cpuTotal = process.cpuUsage(cpu)
+      const rendererEnd = rendererCpu()
       const scroll: number[] = await win.webContents.executeJavaScript('window.__e2eScrollTimes()')
       const switching: { first: number; warm: number[] } =
         await win.webContents.executeJavaScript('window.__e2eSwitchTimes()')
+      // Synchronous keydown routing only. No keypress, shell round trip or painting.
+      const keydownMs = await win.webContents.executeJavaScript(`(() => {
+        const started = performance.now()
+        if (!window.__e2eType('a'.repeat(200))) throw Error('missing terminal keyboard target')
+        return performance.now() - started
+      })()`)
       console.log(
         'E2E_PERF',
         JSON.stringify({
+          keydownMs,
           firstSwitch: switching.first,
           warmSwitchP95: percentile(switching.warm, 95),
           scrollFrameP95: percentile(scroll, 95),
           mainCpuMs: (cpuTotal.user + cpuTotal.system) / 1000,
+          rendererCpuMs:
+            rendererEnd === undefined || rendererStart === undefined
+              ? null
+              : Math.round((rendererEnd - rendererStart) * 1000),
           inputMs,
           inputMainCpuMs: (inputCpu.user + inputCpu.system) / 1000,
           mainLoopMaxMs: loop.max / 1e6,
@@ -187,6 +202,17 @@ export async function runE2ESequence(win: BrowserWindow, ctx: SuiteContext, n: n
           electronPssMiB: await pssMiB()
         })
       )
+    }
+    // The full stream above is checked at IPC receipt. Verify a contiguous
+    // suffix in both xterm buffers too, after all queued slices and switches.
+    for (const index of [0, 1]) {
+      const tail: string = await win.webContents.executeJavaScript(`window.__e2ePaneTail(${index}, 120)`)
+      const expected = Array.from(
+        { length: 100 },
+        (_, n) =>
+          'LOAD_' + index + '_' + (rounds * 1000 - 99 + n).toString().padStart(6, '0') + '_'.repeat(36)
+      )
+      if (!tail.includes(expected.join('\n'))) throw Error('xterm output tail mismatch in pane ' + index)
     }
     const seconds = Number(argvFlag('--soak-seconds') ?? 0)
     if (!Number.isSafeInteger(seconds) || seconds < 0) throw Error('invalid soak duration')

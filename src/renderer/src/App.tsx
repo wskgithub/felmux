@@ -1,3 +1,4 @@
+import { terminalWrites } from './terminalWrites'
 import { tr, type Language } from '../../shared/i18n'
 import { transcript } from './transcript'
 import { useAutoSnapshot } from './useAutoSnapshot'
@@ -8,14 +9,14 @@ import { capture, type Workspace, type WindowState } from './workspaceData'
 import { Workspaces } from './Workspaces'
 import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from './TaskStatus'
 import { PastePrompt, deliver, type Paste } from './PastePrompt'
-import { ShortcutContext, useShortcuts, type Tool } from './useShortcuts'
+import { activeDialog, ShortcutContext, useShortcuts, type Tool } from './useShortcuts'
 import { TabPicker, type ClosedTab } from './TabPicker'
 import { CommandHistory } from './CommandHistory'
 import { enableHistory } from './history'
 import { TerminalStatus } from './TerminalStatus'
 import { combo } from '../../shared/shortcuts'
 import { activePane, inputTargets } from './panes'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import type { SearchAddon } from '@xterm/addon-search'
 import {
@@ -166,7 +167,12 @@ export default function App({ language }: { language: Language }) {
   const currentPanes = paneGeoms[activeId]
   useEffect(() => {
     const zoom = currentPanes?.find((p) => p.zoomed)
-    api.visiblePanes(zoom ? [zoom.id] : currentPanes?.map((p) => p.id) ?? [activeId])
+    const ids = zoom ? [zoom.id] : currentPanes?.map((p) => p.id) ?? [activeId]
+    for (const id of ids) {
+      const term = terms.current.get(id)
+      if (term) terminalWrites.flush(term)
+    }
+    api.visiblePanes(ids)
   }, [activeId, currentPanes])
   const gpuPanes = settings.gpuRendering ? recentPanes : noGpu
   const [paste, setPaste] = useState<Paste | null>(null)
@@ -299,7 +305,7 @@ export default function App({ language }: { language: Language }) {
     if (dormantIds.current.has(id)) { ack?.(); return }
     const t = terms.current.get(id)
     if (t && !replaying.current.has(id)) {
-      t.write(d, ack)
+      terminalWrites.write(t, d, ack)
       return
     }
     ack?.()
@@ -395,25 +401,19 @@ export default function App({ language }: { language: Language }) {
     }
   }, [settings.groupBroadcast])
 
-  // 激活标签变化后把焦点交给它：真实点击标签（mousedown 已 preventDefault 保住
-  // 原焦点，但目标终端此刻还 display:none、focus() 无效）与 Ctrl+Tab 切换
-  // （旧终端被藏起，焦点不能留在不可见的 textarea 里）之后，键盘输入都应落在新终端
   useEffect(() => {
     if (!activeId) return
     markOutput(activeId, false)
-    if (!document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) terms.current.get(activePaneOf(activeId))?.focus()
-    // 代码级插件事件：首启激活也发（语义上「当前标签」确实激活了）
     emitTmEvent('tab-activated', { id: activeId })
-  }, [activeId, activePaneOf])
+  }, [activeId])
 
-  // pane 间焦点迁移（点击 pane / Ctrl+Alt+方向导航 / 新 pane 分屏后）：tab 不变、
-  // 上面 [activeId] 的 effect 不会重跑，这里单独聚焦。新分屏的 pane 此刻可能
-  // 尚未挂载注册（term:panes 异步推送），挂载时 TermView 自带的 focus() 接力
-  useEffect(() => {
-    if (!activeId || document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) return
-    terms.current.get(resolveActiveTermId())?.focus()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePanes[activeId], activeId])
+  // 显隐切换后、绘制前统一移交标签和分屏的焦点。尚未挂载的分屏由 TermView 接力。
+  const focusedId = activePaneOf(activeId)
+  useLayoutEffect(() => {
+    const term = terms.current.get(focusedId)
+    if (!term || term.textarea === document.activeElement) return
+    if (!activeDialog()) term.focus()
+  }, [activeId, focusedId])
 
   // 正常变化合并上报，停泊和退出前立即刷新，避免刚改过的标题或分组丢失。
   const syncSession = () => {
@@ -1306,6 +1306,8 @@ export default function App({ language }: { language: Language }) {
       if (dormantIds.current.has(id)) api.snooze(id)
       releaseHold(id)
       detachStatus(id)
+      const closing = terms.current.get(id)
+      if (closing) terminalWrites.stop(closing)
       terms.current.delete(id)
       replaying.current.delete(id)
       earlyData.current.delete(id)
@@ -1422,7 +1424,6 @@ export default function App({ language }: { language: Language }) {
   const sshConnection = settings.connections.find((c) => c.id === profile)
   const shortcuts = Object.hasOwn(settings.profileShortcuts, profile) ? settings.profileShortcuts[profile] : settings.shortcuts
   const [directPane, setDirectPane] = useState('')
-  const focusedId = resolveActiveTermId()
   const direct = !!focusedId && directPane === focusedId
   useEffect(() => { setDirectPane('') }, [focusedId])
   const toggleDirect = () => { setDirectPane(direct ? '' : focusedId); focusActiveTerm() }
@@ -1751,6 +1752,8 @@ export default function App({ language }: { language: Language }) {
           focusActiveTerm()
         }}
       />
+      {/* 限定按键捕获时的查询范围，避免每次按键都遍历所有 xterm 单元格。 */}
+      <div id="app-dialogs" style={{ display: 'contents' }}>
       {/* Tier 2 权限批准弹窗：最顶层（面板/菜单/设置页之上），Esc/Enter 快捷决策。
           key 按声明快照强制重建——弹窗内的防双击 ref 不跨插件复用 */}
       {permPrompts.length > 0 && permPrompts[0] && (
@@ -1810,7 +1813,7 @@ export default function App({ language }: { language: Language }) {
           setTool(null)
           activateTab(hit.tab)
           requestAnimationFrame(() => {
-            if (document.querySelector('.perm-overlay[data-dialog], .utility-overlay') || activeRef.current !== hit.tab) return
+            if (activeDialog() || activeRef.current !== hit.tab) return
             focusPane(hit.pane)
             const t = terms.current.get(hit.pane)
             t?.focus()
@@ -1893,6 +1896,7 @@ export default function App({ language }: { language: Language }) {
         />
       )}
       {bgOpen && <BackgroundList onClose={() => { setBgOpen(false); focusActiveTerm() }} onRestored={adoptUnparked} />}
+      </div>
       {ctxMenu && (
         <ContextMenu
           x={ctxMenu.x}

@@ -1,3 +1,5 @@
+import { activeDialog } from './useShortcuts'
+import { skipEmptySelectionRefresh } from './selectionRefresh'
 import { tr } from '../../shared/i18n'
 import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -209,6 +211,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     term.loadAddon(fit)
     const container = ref.current!
     term.open(container)
+    const restoreSelectionRefresh = skipEmptySelectionRefresh(term)
     termRef.current = term
     fitRef.current = fit
     fitIfVisible()
@@ -394,7 +397,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
 
     const ro = new ResizeObserver(() => fitIfVisible())
     ro.observe(container)
-    if (!document.querySelector('.perm-overlay[data-dialog], .utility-overlay')) term.focus()
+    if (!activeDialog()) term.focus()
 
     return () => {
       ro.disconnect()
@@ -408,6 +411,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       fitRef.current = null
       // term.dispose() 会连带释放已挂的 WebGL addon，这里置空 ref 防二次 dispose
       webglRef.current = null
+      restoreSelectionRefresh()
       term.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

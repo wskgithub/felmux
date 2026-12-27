@@ -32,6 +32,11 @@ interface Handlers {
   run: (a: Action) => void
 }
 
+// Dialogs share one host. Keep permission prompts non-modal for terminal typing.
+export function activeDialog() {
+  return document.getElementById('app-dialogs')?.querySelector('.perm-overlay[data-dialog], .utility-overlay')
+}
+
 export function useShortcuts(options: Handlers) {
   const ref = useRef(options)
   ref.current = options
@@ -40,7 +45,7 @@ export function useShortcuts(options: Handlers) {
     const keys = options.settings.shortcuts
     return api.onPanelShortcut(globalActions.map(a=>combo(keys,a)).filter(Boolean), chord=>{
       if(!document.activeElement?.matches('iframe.plugin-panel-frame') ||
-        document.querySelector('.perm-overlay, .utility-overlay, [data-record]')) return
+        document.getElementById('app-dialogs')?.firstElementChild || document.getElementById('recording-shortcut')) return
       const action=globalActions.find(a=>combo(ref.current.settings.shortcuts,a)===chord)
       if(action)ref.current.run(action)
     })
@@ -49,7 +54,7 @@ export function useShortcuts(options: Handlers) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
-      const overlay = document.querySelector('.perm-overlay[data-dialog], .utility-overlay')
+      const overlay = activeDialog()
       if (overlay) {
         if (e.target instanceof Element && e.target.closest('.xterm')) {
           e.preventDefault()
@@ -58,7 +63,7 @@ export function useShortcuts(options: Handlers) {
         }
         return
       }
-      if (document.querySelector('[data-record]')) return
+      if (document.getElementById('recording-shortcut')) return
       if (e.key === 'Escape' && ref.current.settingsOpen) {
         ref.current.escape()
         return

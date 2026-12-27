@@ -110,6 +110,7 @@ test('只读及停泊会撤销待发送输入，且不误删其他分屏的输�
   backend.write('a', 'old')
   backend.write('b', 'x')
   await backend.protectPane('a', true)
+  assert.deepEqual(sent, ['send-keys -t %2 -H 78'])
   await backend.protectPane('a', false)
   backend.write('a', 'z')
   flush('a')
@@ -118,7 +119,31 @@ test('只读及停泊会撤销待发送输入，且不误删其他分屏的输�
   backend.park('a', { renamed: false })
   await backend.unpark('a')
   flush('b')
-  assert.deepEqual(sent, ['send-keys -t %1 -H 7a', 'send-keys -t %2 -H 78'])
+  assert.deepEqual(sent, ['send-keys -t %2 -H 78', 'send-keys -t %1 -H 7a'])
+})
+
+test('普通键在本轮末合并发送，各分屏字节顺序不变且无需定时器', async () => {
+  const { backend, driver, sent } = fixture()
+  backend.write('a', '\x1b')
+  backend.write('b', 'x')
+  backend.write('a', Uint8Array.of(91, 65, 13, 10, 255))
+  assert.equal(sent.length, 0)
+  assert.equal(driver.inputTimers.size, 0)
+  await Promise.resolve()
+  assert.deepEqual(sent, ['send-keys -t %1 -H 1b 5b 41 0d 0a ff', 'send-keys -t %2 -H 78'])
+})
+
+test('撤销按键后同一窗格的粘贴不会被旧回调抢发', async () => {
+  const { backend, driver, sent, flush } = fixture()
+  backend.write('a', 'cancelled')
+  const locked = backend.protectPane('a', true)
+  const unlocked = backend.protectPane('a', false)
+  backend.write('a', 'x'.repeat(128))
+  await Promise.all([locked, unlocked])
+  assert.equal(sent.length, 0)
+  assert.equal(driver.inputTimers.size, 1)
+  flush('a')
+  assert.deepEqual(sent, ['send-keys -t %1 -l -- "' + '\\170'.repeat(128) + '"'])
 })
 
 test('等待 shell 状态时进入只读或后台会取消插入', async () => {

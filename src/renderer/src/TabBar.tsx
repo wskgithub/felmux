@@ -56,16 +56,21 @@ interface Props {
   onMenuClose: () => void
 }
 
+function revealActive(strip: HTMLElement) {
+  strip.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 export function TabBar(props: Props) {
   const strip = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = strip.current
     if (!el) return
-    const reveal = () => el.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    reveal()
-    const observer = new ResizeObserver(reveal)
+    const observer = new ResizeObserver(() => revealActive(el))
     observer.observe(el)
     return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    if (strip.current) revealActive(strip.current)
   }, [props.activeId, props.tabs.length])
   const { title: shortcutTitle } = useShortcutHints()
   const {

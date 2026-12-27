@@ -18,7 +18,15 @@ The deterministic comparison replays 1,000 rounds of fragmented frames and check
 
 - `E2E_STRESS.echo` reports 1,000 xterm input-to-parsed-echo samples in milliseconds. `nativeBytes` counts protocol bytes consumed by Rust.
 - `E2E_PERF` measures tab creation through receipt of a token assembled by the shell. The first switch and 40 warm switches end at the animation frame following focus. Scroll intervals cover 60 programmatic scroll steps. Physical display latency is outside these measures.
-- `mainCpuMs` counts main process CPU time during the background workload. `electronPssMiB` sums proportional memory across Electron processes, excluding tmux and shells. The load is paced, so elapsed time does not measure peak throughput.
+- `keydownMs` times synchronous dispatch of 200 synthetic keydown events, excluding shell echo. `mainCpuMs` and `rendererCpuMs` count CPU time for the main process and the window renderer during the background workload. Renderer time is `null` when unavailable. `electronPssMiB` sums proportional memory across Electron processes, excluding tmux and shells. The load is paced, so elapsed time does not measure peak throughput.
+
+Alternate builds on one machine with identical probes and workloads. Save one 100-tab run per log. Pass baseline and candidate logs in pairs. The comparison checks plugins, keyboard input, line counts, ordering and pane identity before averaging the per-run percentiles. The optional `--min-p95 50` requires a reduction of at least 50% in mean foreground echo P95. Other metrics are reported separately.
+
+```sh
+node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.log old-3.log new-3.log
+```
+
+The stress test also checks 100 consecutive final rows in each xterm buffer. When upgrading xterm, review the 5.5 render service adapter in `selectionRefresh.ts`. Missing fields preserve standard behavior. Run `--e2e-scroll` to check moving and clearing selections and the 100-tab benchmark to catch renewed redraws for empty selections.
 
 Build the test app with `npm run build:native && npm run build`. Run `TM_SOAK_TRANSPORT=1 TERM_MANAGER_CORE=rust bash ci/plugin-soak.sh 86400` for an isolated 24-hour soak. Every sample checks plugin heartbeats, terminal output and new native bytes. Require `PASSED` and at least 86,400,000 ms in `report.json`.
 
@@ -26,7 +34,7 @@ Build the test app with `npm run build:native && npm run build`. Run `TM_SOAK_TR
 
 Run `npm run check` without a display. The standalone `npm run test:unit`
 suite covers fragmented CSI, OSC, UTF-8 and tmux frames, pane isolation, replay and pending input.
-`npm run test:core` covers device responses, workspaces, command history, wrapped lines and command markers in a simulated million-line buffer.
+`npm run test:core` covers background writes, selection redraws, device responses, workspaces, command history, wrapped lines and command markers in a simulated million-line buffer.
 `npm run audit:deps` includes development and packaging dependencies.
 
 `npm run bench:transport` measures frame assembly and 512 KiB paste encoding in the main process.

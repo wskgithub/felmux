@@ -1334,12 +1334,15 @@ export class TmuxBackend {
     const acc = this.inputBuffers.get(id) ?? []
     acc.push(typeof data === 'string' ? Buffer.from(data) : data)
     this.inputBuffers.set(id, acc)
-    if (!this.inputTimers.has(id)) {
-      this.inputTimers.set(
-        id,
-        // Coalesce a burst while avoiding a full paste window for interactive keys.
-        setTimeout(() => this.flushInput(id), data.length < 128 ? 1 : PASTE_DEBOUNCE_MS)
-      )
+    if (acc.length !== 1) return
+    // Drain interactive input at the end of this turn. An invalidated batch must
+    // never flush a new batch created for the same pane after a mode change.
+    if (data.length < 128) {
+      queueMicrotask(() => {
+        if (this.inputBuffers.get(id) === acc) this.flushInput(id)
+      })
+    } else {
+      this.inputTimers.set(id, setTimeout(() => this.flushInput(id), PASTE_DEBOUNCE_MS))
     }
   }
 

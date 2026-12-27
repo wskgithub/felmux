@@ -725,6 +725,22 @@ export function setupE2E(ctx: E2ECtx): void {
     return { type: b.type, ydisp: b.viewportY, ybase: b.baseY, len: b.length, rows: t.rows, sb: t.options.scrollback }
   }
 
+  w.__e2eScrollSelection = (idx: number, action: 'select' | 'clear' | 'read') => {
+    const term = termsInOrder()[idx]
+    if (!term) return null
+    if (action === 'select') {
+      const b = term.buffer.active
+      for (let y = b.length - 1; y >= b.viewportY; y--) {
+        if (b.getLine(y)?.translateToString(true) === 'SCR_BASE_42') {
+          term.select(0, y, 11)
+          break
+        }
+      }
+    } else if (action === 'clear') term.clearSelection()
+    const overlay = term.element?.querySelector('.xterm-selection')
+    return { text: term.getSelection(), top: overlay ? overlay.firstElementChild?.getBoundingClientRect().top ?? null : 'gpu' }
+  }
+
   /** 链接回归：定位 sub 在活跃终端 buffer 里的行/列并换算成窗口点击坐标。
       cell 尺寸按 xterm 自身的测量算法（canvas TextMetrics + 终端当前字体选项，
       CharSizeService 默认策略同源）；.xterm-screen 左上角即 (0,0) cell。

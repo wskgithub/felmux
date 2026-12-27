@@ -68,7 +68,7 @@ export function ShortcutEditor({ keys, update }: { keys: Overrides; update: (key
       <input type="checkbox" data-numbered checked={numbered} onChange={toggleNumbers} />{tr('Ctrl+1 至 Ctrl+9 切换标签（默认透传给终端）')}</label>
     {actions.map((a) => <div key={a}>
       <span>{tr(bindings[a][0])}</span>
-      <button className="perm-btn chord" data-record={editing === a || undefined}
+      <button className="perm-btn chord" id={editing === a ? 'recording-shortcut' : undefined} data-record={editing === a || undefined}
         onClick={(e) => { e.currentTarget.focus(); edit(a); warn('') }}
         onBlur={() => edit(undefined)}
         onKeyDown={(e) => {
