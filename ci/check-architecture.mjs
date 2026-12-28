@@ -64,7 +64,7 @@ function imports(file) {
         if (base.startsWith('tests/') || base.startsWith('tools/')) {
           assert.ok(
             (file === 'src/main/index.ts' && base === 'tests/e2e/testRunner') ||
-              (file === 'src/renderer/src/App.tsx' && base === 'tests/e2e/renderer/driver'),
+              (file === 'src/renderer/src/app/App.tsx' && base === 'tests/e2e/renderer/driver'),
             file + ' → ' + base
           )
         }

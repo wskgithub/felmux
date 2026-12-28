@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-alpha.5 — 2026-12-28
+
+- 按功能组织渲染层，拆分设置分区并保留 Agent 编辑草稿。
+- Group renderer code by feature and split settings sections while preserving agent drafts.
+
 ## 1.5.0-alpha.4 — 2026-12-28
 
 - 分离主进程窗口、会话生命周期及九组 IPC 处理器，检查两端通道是否匹配。

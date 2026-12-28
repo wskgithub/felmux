@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
-import { api, type Profile, type TabGroup, type TermInfo } from '../../../src/renderer/src/api'
-import { quotePath, setDropPathOverride } from '../../../src/renderer/src/dropPaths'
+import { api, type Profile, type TabGroup, type TermInfo } from '../../../src/renderer/src/app/api'
+import { quotePath, setDropPathOverride } from '../../../src/renderer/src/terminal/dropPaths'
 
 interface E2EState {
   created: number

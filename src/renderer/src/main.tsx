@@ -1,10 +1,10 @@
-import { prepareGraphemes } from './unicode'
+import { prepareGraphemes } from './terminal/unicode'
 import { flushSync } from 'react-dom'
 import ReactDOM from 'react-dom/client'
 import { setLanguage, type Language } from '../../shared/i18n'
-import { api } from './api'
-import App from './App'
-import { preapplyTheme } from './theme'
+import { api } from './app/api'
+import App from './app/App'
+import { preapplyTheme } from './app/theme'
 import './index.css'
 
 // React 渲染前先把上次主题写进 <html data-theme>，避免浅色用户首帧闪深色

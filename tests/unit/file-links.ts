@@ -4,7 +4,7 @@ import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { Terminal } from '@xterm/xterm'
 import { resolveFileLink } from '../../src/main/terminal/fileLink'
-import { fileLinks, fileTokens } from '../../src/renderer/src/fileLinks'
+import { fileLinks, fileTokens } from '../../src/renderer/src/terminal/fileLinks'
 
 test('local paths and OSC 8 URIs resolve without opening or reading the target', async () => {
   const noCwd = async () => {

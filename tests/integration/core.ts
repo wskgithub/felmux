@@ -4,20 +4,20 @@ import '../unit/renderer-writes'
 import '../unit/file-links'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { beginCommand, clearHistory, enableHistory, getRecent } from '../../src/renderer/src/history'
+import { beginCommand, clearHistory, enableHistory, getRecent } from '../../src/renderer/src/commands/history'
 import { KeyModes, setKeyMode } from '../../src/shared/keyModes'
 import { connections, sshProfile } from '../../src/shared/ssh'
 import { OutputQueue } from '../../src/main/terminal/outputQueue'
 import { replayScreen } from '../../src/main/terminal/replayScreen'
-import { activeProject, copyProject, projectRoot, clearSnapshots, portable, rotateSnapshot, saveSnapshot, snapshots, type Workspace } from '../../src/renderer/src/workspaceData'
-import { readLine, terminalRows } from '../../src/renderer/src/searchRows'
-import { selection } from '../../src/renderer/src/WorkspacePreview'
+import { activeProject, copyProject, projectRoot, clearSnapshots, portable, rotateSnapshot, saveSnapshot, snapshots, type Workspace } from '../../src/renderer/src/workspaces/workspaceData'
+import { readLine, terminalRows } from '../../src/renderer/src/search/searchRows'
+import { selection } from '../../src/renderer/src/workspaces/WorkspacePreview'
 
-import { decodeOsc52 } from '../../src/renderer/src/osc52'
+import { decodeOsc52 } from '../../src/renderer/src/terminal/osc52'
 import { singleDeviceReplies } from '../e2e/suites/deviceReplies'
 
-import { OutputBurst } from '../../src/renderer/src/gpuDemand'
-import { gpuTargets } from '../../src/renderer/src/gpuPanes'
+import { OutputBurst } from '../../src/renderer/src/terminal/gpuDemand'
+import { gpuTargets } from '../../src/renderer/src/terminal/gpuPanes'
 
 test('普通回显不触发加速，持续写入和突发多行输出触发加速', () => {
   const burst = new OutputBurst(0)

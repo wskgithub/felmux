@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Terminal } from '@xterm/xterm'
-import { TerminalWrites } from '../../src/renderer/src/terminalWrites'
-import { skipEmptySelectionRefresh } from '../../src/renderer/src/selectionRefresh'
+import { TerminalWrites } from '../../src/renderer/src/terminal/terminalWrites'
+import { skipEmptySelectionRefresh } from '../../src/renderer/src/terminal/selectionRefresh'
 
 function fixture() {
   const tasks: Array<() => void> = []
@@ -135,7 +135,7 @@ test('只跳过连续空选区，保留滚动重绘、第一次清除和原始�
 })
 
 test('首行命令没有上一行提示符时仍保留输出标记，历史裁剪后释放', async () => {
-  const { hasOutputMarker, trackOutput } = await import('../../src/renderer/src/transcript')
+  const { hasOutputMarker, trackOutput } = await import('../../src/renderer/src/terminal/transcript')
   const start = { isDisposed: false }
   const end = { isDisposed: false }
   const markers = [start, end]
@@ -150,7 +150,7 @@ test('首行命令没有上一行提示符时仍保留输出标记，历史裁�
 })
 
 test('分数缩放只释放像素舍入遗留的滚动锁，保留程序滚动和应用鼠标上报', async () => {
-  const { releaseRoundedScroll } = await import('../../src/renderer/src/viewportScroll')
+  const { releaseRoundedScroll } = await import('../../src/renderer/src/terminal/viewportScroll')
   const viewport = { _ignoreNextScrollEvent: true, _currentRowHeight: 26 / 1.5, _lastScrollTop: 5702.66650390625 }
   const active = { type: 'normal', viewportY: 329 }
   const modes = { mouseTrackingMode: 'none' }
@@ -180,7 +180,7 @@ test('分数缩放只释放像素舍入遗留的滚动锁，保留程序滚动�
 })
 
 test('软件渲染回看和切换无需重建画布，回到底部后新输出和全屏模式仍触发加速', async () => {
-  const { watchGpuDemand, watchSoftwareActivity } = await import('../../src/renderer/src/gpuDemand')
+  const { watchGpuDemand, watchSoftwareActivity } = await import('../../src/renderer/src/terminal/gpuDemand')
   const normal = { type: 'normal', baseY: 500, viewportY: 500, cursorY: 1 }
   const events = new Map<string, () => void>()
   const on = (name: string) => (fn: () => void) => {
