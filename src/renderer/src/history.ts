@@ -1,4 +1,17 @@
-import type { Terminal } from '@xterm/xterm'
+import type { ReadableLine } from './searchRows'
+
+interface CommandTerminal {
+  cols: number
+  registerMarker(): { line: number; isDisposed: boolean; dispose(): void } | undefined
+  buffer: {
+    active: {
+      cursorX: number
+      cursorY: number
+      baseY: number
+      getLine(row: number): ReadableLine | undefined
+    }
+  }
+}
 
 export interface Entry {
   text: string
@@ -82,7 +95,7 @@ export function validEntry(entry: Entry) {
 export const entryKey = (e: Entry) => JSON.stringify([e.text, e.cwd])
 
 // 只在 OSC 133 B 到 C 之间读取普通屏幕的回显，不监听按键。目录以提示符出现时为准。
-export function beginCommand(t: Terminal, getCwd: () => string | Promise<string | undefined>) {
+export function beginCommand(t: CommandTerminal, getCwd: () => string | Promise<string | undefined>) {
   if (!enabled) return
   const marker = t.registerMarker()
   if (!marker) return

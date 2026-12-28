@@ -469,6 +469,15 @@ export interface OpenDirRequest {
   agentId?: string
 }
 
+export interface SshConnection {
+  id: string
+  name: string
+  host: string
+  user: string
+  port: string
+  keepAlive: boolean
+}
+
 export interface AppSettings {
   language: LanguagePreference
   // 空串 = 自动（渲染层解析为 Nerd Font 优先栈，见 renderer/fonts.ts）
@@ -528,7 +537,7 @@ export interface AppSettings {
   idleMinutes: number
   preferActive: boolean
   tabPreview: boolean
-  connections: import('./ssh').SshConnection[]
+  connections: SshConnection[]
   snapshotCount: number
   autoWorkspace: boolean
   // 自定义 AI Agent 条目（设置页增删）：id 由渲染层生成（c- 前缀），与内置

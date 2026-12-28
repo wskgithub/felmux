@@ -152,14 +152,14 @@ test('首屏中断后丢弃旧消息并恢复读取，新界面可正常接收�
 
 // 窄分屏超过 32 行也应查到前 4096 个字符，回滚区顶部可能只剩半行。
 const wrapped = Array.from({ length: 70 }, (_, i) => i === 40 ? 'needle' : 'x'.repeat(64))
-const narrow = { length: wrapped.length, type: 'normal', getLine: (i: number) => i < wrapped.length
+const narrow = { length: wrapped.length, type: 'normal' as const, getLine: (i: number) => i < wrapped.length
   ? { isWrapped: i !== 0, translateToString: () => wrapped[i] } : undefined }
 assert.equal(readLine(narrow, 0).text, wrapped.join('').slice(0, 4096))
 assert.equal(readLine(narrow, 0).end, 64)
 const clipped = { ...narrow, getLine: (i: number) => narrow.getLine(i + 1) }
 assert.equal([...terminalRows({ buffer: { normal: clipped, active: clipped } })].at(-1)?.text, wrapped.slice(1).join('').slice(0, 4096))
 let inspected = 0
-const huge = { length: 1_000_000, type: 'normal', getLine: (i: number) => {
+const huge = { length: 1_000_000, type: 'normal' as const, getLine: (i: number) => {
   inspected++
   return { isWrapped: false, translateToString: () => 'cmd ' + i }
 } }
@@ -217,8 +217,8 @@ test('跨终端命令按执行顺序去重，迟到的目录查询不能覆盖�
   enableHistory(true, 0, 'skip')
   const run = (text: string, dir: string | Promise<string>, code: string) => {
     const t = {
-      cols: 80, registerMarker: () => ({ line: 0 }),
-      buffer: { active: { cursorX: 0, cursorY: 0, baseY: 0, getLine: () => ({ translateToString: () => text }) } }
+      cols: 80, registerMarker: () => ({ line: 0, isDisposed: false, dispose() {} }),
+      buffer: { active: { cursorX: 0, cursorY: 0, baseY: 0, getLine: () => ({ isWrapped: false, translateToString: () => text }) } }
     }
     const command = beginCommand(t, () => dir)!
     const result = command.finish()
@@ -234,8 +234,8 @@ test('跨终端命令按执行顺序去重，迟到的目录查询不能覆盖�
   resolve('/tmp')
   await Promise.all([first, second])
   assert.deepEqual(getRecent().map((e) => [e.text, e.code]), [['pwd', 0], ['ls', 12]])
-  const active = beginCommand({ cols: 80, registerMarker: () => ({ line: 0 }),
-    buffer: { active: { cursorX: 0, cursorY: 0, baseY: 0, getLine: () => ({ translateToString: () => 'date' }) } }
+  const active = beginCommand({ cols: 80, registerMarker: () => ({ line: 0, isDisposed: false, dispose() {} }),
+    buffer: { active: { cursorX: 0, cursorY: 0, baseY: 0, getLine: () => ({ isWrapped: false, translateToString: () => 'date' }) } }
   }, () => '/tmp')!
   await active.finish()
   const pending = getRecent()
@@ -254,6 +254,7 @@ test('跨终端命令按执行顺序去重，迟到的目录查询不能覆盖�
 test('工作区拒绝重复分组、损坏的配置列表和被替换为远程配置的导入记录', () => {
   const g = {id:'team',name:'work',color:'#114477',collapsed:false}
   assert.throws(() => portable({ ...workspace, groups:[g,g] }))
+  // @ts-expect-error 导入的数据刻意违反结构约束，验证运行时也会拒绝。
   assert.throws(() => portable({ ...workspace, tabs:[{ ...workspace.tabs[0], profiles:{0:'bash'} }] }))
   memory.set('term-manager.autosave.v1',JSON.stringify([{...workspace,localOnly:true,
     tabs:[{ ...workspace.tabs[0],profiles:[ssh.id,'bash'] }] },workspace]))

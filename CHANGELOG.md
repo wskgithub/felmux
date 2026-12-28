@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-alpha.1 — 2026-12-28
+
+- 全量检查测试代码的类型、跨进程引用和循环依赖。
+- Check test types, process imports and dependency cycles.
+
 ## 1.4.0 — 2026-12-27
 
 - 升级八个官方插件。Git 改动可直接预览，系统监控新增趋势，片段可分类和置顶。支持日志定位与暂停滚动、JSON 树与路径复制、编码实时转换、任务结果筛选、文件导航与预览复制。插件 SDK 和新建模板提供可选的双语面板控件。

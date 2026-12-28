@@ -1,4 +1,13 @@
-import type { IBuffer, Terminal } from '@xterm/xterm'
+export interface ReadableLine {
+  isWrapped: boolean
+  translateToString(trimRight?: boolean, startColumn?: number): string
+}
+
+interface SearchBuffer {
+  length: number
+  type: 'normal' | 'alternate'
+  getLine(row: number): ReadableLine | undefined
+}
 
 export interface Row {
   text: string
@@ -7,7 +16,7 @@ export interface Row {
   occurrence?: number
 }
 
-export function readLine(buffer: IBuffer, i: number) {
+export function readLine(buffer: SearchBuffer, i: number) {
   let text = buffer.getLine(i)?.translateToString(true) ?? ''
   let end = i
   // 软折行的数目取决于窗格宽度。空行也计入遍历上限，防止异常回滚区拖住界面。
@@ -20,7 +29,7 @@ export function readLine(buffer: IBuffer, i: number) {
   return { text: text.slice(0, 4096), end }
 }
 
-export function* terminalRows(term: Terminal, commands?: number[]): Generator<Row> {
+export function* terminalRows(term: { buffer: { normal: SearchBuffer; active: SearchBuffer } }, commands?: number[]): Generator<Row> {
   const { normal, active } = term.buffer
   if (commands) {
     // 命令标记最多 500 个。直接访问标记，避免同步扫描最多一百万行的回滚区。

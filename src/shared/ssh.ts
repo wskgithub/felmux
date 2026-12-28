@@ -1,14 +1,7 @@
 import { tr } from './i18n'
-import type { Profile } from './types'
+import type { Profile, SshConnection } from './types'
 
-export interface SshConnection {
-  id: string
-  name: string
-  host: string
-  user: string
-  port: string
-  keepAlive: boolean
-}
+export type { SshConnection } from './types'
 
 // Only store connection metadata. OpenSSH owns identity selection, prompts and host keys.
 export function connectionError(item: SshConnection): string {
