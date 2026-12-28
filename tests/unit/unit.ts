@@ -1,3 +1,4 @@
+import './recovery.test'
 import './boundaries.test'
 import './terminal-modes.test'
 import './transport.test'

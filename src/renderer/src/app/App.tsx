@@ -111,7 +111,7 @@ export default function App({ language, initial }: { language: Language; initial
   >(null)
   const choiceRef = useRef(choice)
   choiceRef.current = choice
-  const gpuPanes = useGpuPanes(settings.gpuRendering, activeId, activePanes[activeId], tabs, paneGeoms)
+  const gpuPanes = useGpuPanes(!initial.gpuOff && settings.gpuRendering, activeId, activePanes[activeId], tabs, paneGeoms)
   const currentPanes = paneGeoms[activeId]
   useEffect(() => {
     const zoom = currentPanes?.find((p) => p.zoomed)
@@ -222,7 +222,7 @@ export default function App({ language, initial }: { language: Language; initial
     setPluginNotice(text)
     noticeTimer.current = window.setTimeout(() => setPluginNotice(''), 5000)
   }, [])
-  const [createError, setCreateError] = useState(initial.firstTabError ?? '')
+  const [createError, setCreateError] = useState(initial.firstTabError ?? (initial.configWarning ? tr('配置加载或备份异常，请在「关于 Felmux」中检查恢复点。') : ''))
   // 命令面板开关（Ctrl+Shift+P；纯运行时态，不持久化）
   const [paletteOpen, setPaletteOpen] = useState(false)
   const paletteOrigin = useRef<HTMLElement | null>(null)
@@ -327,8 +327,8 @@ export default function App({ language, initial }: { language: Language; initial
   // 配色全集 = themes 目录 + 插件主题包 + 代码级插件动态注册（id 命名空间化
   // 含 /，不会与全局撞）
   const themeDefs = useMemo(
-    () => [...themeList, ...pluginInfos.flatMap((p) => p.themes), ...hostSnap.themes],
-    [themeList, pluginInfos, hostSnap.themes]
+    () => [...themeList, ...settings.importedThemes.filter(t=>!themeList.some(other=>other.id===t.id)), ...pluginInfos.flatMap((p) => p.themes), ...hostSnap.themes],
+    [themeList, settings.importedThemes, pluginInfos, hostSnap.themes]
   )
   // pluginHost 的 setScheme 依赖要读最新 themeDefs（含动态主题），走 ref 免闭包过期
   const themeDefsRef = useRef(themeDefs)
@@ -1507,6 +1507,12 @@ export default function App({ language, initial }: { language: Language; initial
                 if (patch) applySettings(patch)
               }}
               onDismiss={writer.dismiss}
+              transfer={async (patch) => {
+                await writer.save(patch, false)
+                refreshAgents()
+                void refreshProfiles()
+                if(patch.theme)emitTmEvent('theme-changed',{theme:patch.theme})
+              }}
               saveConnections={async (connections) => {
                 await writer.save({ connections })
                 refreshProfiles()

@@ -68,7 +68,7 @@ const plain = (s: unknown, limit: number) => typeof s === 'string' &&
   s.length <= limit && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s)
 
 // 只接受本应用导出的展示字段。禁止通过 JSON 引入新的 profile、参数或启动命令。
-function validate(w: Workspace, imported: boolean): Workspace {
+export function validate(w: Workspace, imported: boolean): Workspace {
   const ids = new Set<string>()
   const invalid = () => { throw Error(tr('工作区格式无效，或包含不支持的配置。跨机导入仅支持本地 Shell。')) }
   if (!w || !plain(w.name, 100) || !w.name.trim() || !plain(w.fontFamily, 256) ||

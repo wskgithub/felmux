@@ -14,11 +14,15 @@ test('设置可用两种语言、半角全角和别名查找，空查询不展�
   assert.equal(findSettings('osc52')[0]?.target, 'osc52Copy')
   assert.equal(findSettings('nightfall')[0]?.target, 'darkTheme')
   assert.equal(findSettings('diagnostics')[0]?.page, 'about')
+  assert.equal(findSettings('backup')[0]?.target, 'backup')
+  assert.equal(findSettings('safe mode')[0]?.target, 'safeStart')
+  assert.equal(findSettings('health')[0]?.target, 'health')
   const all = findSettings('', true)
   const keys = all.map((hit) => hit.target ?? hit.page)
   assert.equal(keys.length, new Set(keys).size)
   for (const key of Object.keys(base)) {
-    if (['connections', 'customAgents', 'hiddenAgents', 'profileShortcuts'].includes(key)) continue
+    if (['connections', 'customAgents', 'hiddenAgents', 'profileShortcuts', 'importedThemes'].includes(key))
+      continue
     assert.ok(keys.includes(key as keyof AppSettings), key)
   }
   assert.deepEqual(findSettings('   '), [])

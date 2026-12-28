@@ -1,5 +1,8 @@
 import { tr } from '../../shared/i18n'
-import { clipboard, ipcMain, Notification, screen } from 'electron'
+import { SafeStart } from '../settings/recovery'
+import type { PluginRegistry } from '../plugins/plugins'
+import type { HealthSnapshot } from '../../shared/contracts/settings'
+import { app, clipboard, ipcMain, Notification, screen } from 'electron'
 import { execFile } from 'child_process'
 import { memoryIsLow } from '../../shared/idleTabs'
 import { OutputQueue } from '../terminal/outputQueue'
@@ -12,13 +15,14 @@ import { openExternalHttp } from '../app/window'
 
 interface Dependencies {
   life: Lifecycle
+  plugins: PluginRegistry
   settingsStore: SettingsStore
   hub: EventEmitter
   backend: TmuxBackend
   output: OutputQueue
 }
 
-export function registerSystemIpc({ life, settingsStore, hub, backend, output }: Dependencies) {
+export function registerSystemIpc({ life, plugins, settingsStore, hub, backend, output }: Dependencies) {
   ipcMain.handle('system:low-memory', async () =>
     readFile('/proc/meminfo', 'utf8').then(memoryIsLow, () => false)
   )
@@ -46,13 +50,45 @@ export function registerSystemIpc({ life, settingsStore, hub, backend, output }:
   }
   hub.on('background:complete', notifyTask)
   ipcMain.on('task:complete', (_e, code: number, seconds: number) => notifyTask(code, seconds))
-  ipcMain.handle('app:diagnostics', async () => {
-    const tmux = await new Promise<string>(
+  const tmuxVersion = () =>
+    new Promise<string>(
       (resolve) =>
         void execFile('tmux', ['-V'], { timeout: 1500 }, (err, version) =>
           resolve(err ? 'unavailable' : version.trim())
         )
     )
+  ipcMain.handle('app:health', async (): Promise<HealthSnapshot> => {
+    const [tmux, panes, pss] = await Promise.all([
+      tmuxVersion(),
+      backend.paneIndex().catch(() => null),
+      Promise.all(
+        app.getAppMetrics().map(async ({ pid }) => {
+          const raw = await readFile('/proc/' + pid + '/smaps_rollup', 'utf8')
+          const kib = Number(raw.match(/^Pss:\s+(\d+)/m)?.[1])
+          if (!Number.isFinite(kib)) throw Error('PSS unavailable')
+          return kib
+        })
+      )
+        .then((samples) =>
+          samples.length ? Math.round(samples.reduce((a, b) => a + b, 0) / 102.4) / 10 : null
+        )
+        .catch(() => null)
+    ])
+    return {
+      tmux,
+      pss,
+      uptime: Math.floor(process.uptime()),
+      panes: panes?.length ?? 0,
+      parkedPanes: panes?.filter((p) => p.parked).length ?? 0,
+      connection: !panes && backend.connectionState === 'ready' ? 'failed' : backend.connectionState,
+      transport: backend.transport,
+      gpuOff: settingsStore.gpuOff,
+      safePlugins: plugins.safeMode,
+      queued: new SafeStart(app.getPath('userData')).queued
+    }
+  })
+  ipcMain.handle('app:diagnostics', async () => {
+    const tmux = await tmuxVersion()
     const panes = await backend.paneIndex().catch(() => [])
     return JSON.stringify(
       {
@@ -66,6 +102,8 @@ export function registerSystemIpc({ life, settingsStore, hub, backend, output }:
         session: process.env.XDG_SESSION_TYPE ?? 'unknown',
         scaleFactors: screen.getAllDisplays().map((d) => d.scaleFactor),
         gpuRequested: settingsStore.get().gpuRendering,
+        gpuOff: settingsStore.gpuOff,
+        thirdPartyPaused: plugins.safeMode,
         gpuOnDemand: settingsStore.get().gpuOnDemand,
         scrollback: settingsStore.get().scrollbackLines,
         transport: backend.transport,

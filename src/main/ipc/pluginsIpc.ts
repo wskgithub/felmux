@@ -89,11 +89,7 @@ export function registerPluginsIpc({
   const samples = () => (catalogCache ??= readSamples())
   const market = new PluginMarket()
   const checkMarket = (e: Electron.IpcMainInvokeEvent) => {
-    if (
-      process.argv.includes('--safe-plugins') ||
-      e.sender !== life.mainWindow?.webContents ||
-      e.senderFrame !== e.sender.mainFrame
-    )
+    if (plugins.safeMode || e.sender !== life.mainWindow?.webContents || e.senderFrame !== e.sender.mainFrame)
       throw Error('safe')
   }
   ipcMain.handle('plugins:market', async (e, source: string) => {
@@ -114,10 +110,10 @@ export function registerPluginsIpc({
   })
   ipcMain.handle('plugins:catalog', () => ({
     samples: samples(),
-    safe: process.argv.includes('--safe-plugins')
+    safe: plugins.safeMode
   }))
   ipcMain.handle('plugins:preview', async (_event, example: unknown) => {
-    if (process.argv.includes('--safe-plugins')) throw Error('safe')
+    if (plugins.safeMode) throw Error('safe')
     if (example) {
       const id = example === true ? 'focus-timer' : example
       if (typeof id !== 'string' || !samples().some((x) => x.id === id)) throw Error('unknown')

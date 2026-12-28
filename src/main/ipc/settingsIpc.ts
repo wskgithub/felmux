@@ -1,5 +1,6 @@
 import { language } from '../../shared/i18n'
-import { ipcMain, nativeTheme } from 'electron'
+import { SafeStart } from '../settings/recovery'
+import { app, ipcMain, nativeTheme } from 'electron'
 import { SettingsStore, listMonospaceFonts } from '../settings/settings'
 import { ThemeRegistry } from '../settings/themes'
 import { TmuxBackend } from '../terminal/tmux'
@@ -14,6 +15,12 @@ interface Dependencies {
 }
 
 export function registerSettingsIpc({ settingsStore, life, backend, themes, applyLanguage }: Dependencies) {
+  ipcMain.handle('settings:recovery', () => settingsStore.recoveryState())
+  ipcMain.handle('settings:checkpoint', () => settingsStore.checkpoint())
+  ipcMain.handle('settings:safe-start', (_e, value: unknown) => {
+    if (typeof value !== 'boolean') throw Error('Invalid request')
+    return new SafeStart(app.getPath('userData')).set(value)
+  })
   ipcMain.handle('settings:language', () => language())
   ipcMain.handle('settings:get', () => settingsStore.get())
   ipcMain.handle('settings:set', (_e, patch: unknown) => {

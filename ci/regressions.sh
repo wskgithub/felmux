@@ -55,3 +55,9 @@ done
 for phase in front stay; do
   run_suite --e2e-park="$phase" --e2e-user-data="$root/front"
 done
+
+# 同一个临时配置连续跨启动，一次性安全模式既不能失效也不能遗留。
+for phase in seed safe normal broken; do
+  if [[ $phase == broken ]]; then printf '{' > "$root/maintenance/.tm-test/data/settings.json"; fi
+  run_suite --e2e-maintenance="$phase" --e2e-user-data="$root/maintenance"
+done

@@ -1,0 +1,116 @@
+.health-pane {
+  display: grid;
+  gap: 12px;
+  padding: 12px 0 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.health-pane p {
+  margin: 0;
+}
+.health-pane small,
+.health-pane p {
+  color: var(--text-muted, var(--text));
+}
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--hairline);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.health-grid > div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  background: var(--bg-inset);
+  padding: 12px;
+}
+.health-grid strong {
+  color: var(--text-bright);
+  font-variant-numeric: tabular-nums;
+}
+.health-grid > div:first-child strong {
+  color: var(--accent);
+}
+.health-warning,
+.health-pane .health-warning,
+.health-grid:not([data-health='ready']) > div:first-child strong {
+  color: var(--danger, #ed866d);
+}
+.health-pane details summary {
+  cursor: pointer;
+}
+.health-actions,
+.health-restart,
+.transfer-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.health-restart {
+  border-top: 1px solid var(--hairline);
+  padding-top: 12px;
+  justify-content: space-between;
+}
+.health-restart > :first-child {
+  flex: 1 1 208px;
+}
+.health-restart small {
+  display: block;
+}
+.about .health-pane button {
+  font-weight: 600;
+  border: 1px solid var(--hairline);
+  padding: 6px 12px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-md);
+}
+.about .health-pane button:not(:disabled):hover,
+.about .health-pane button.primary {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.about .health-pane button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.transfer-options {
+  gap: 8px 20px;
+}
+.health-pane label {
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.health-pane input {
+  accent-color: var(--accent);
+}
+.transfer-preview {
+  background: var(--bg-inset);
+  padding: 14px;
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.transfer-preview ul {
+  max-height: 190px;
+  margin: 0;
+  overflow: auto;
+  padding-left: 20px;
+}
+.transfer-preview pre {
+  white-space: pre-wrap;
+  margin: 0;
+}
+@container (max-width:620px) {
+  .health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

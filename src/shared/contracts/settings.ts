@@ -1,4 +1,4 @@
-import type { ThemeOption } from './themes'
+import type { ThemeOption, ThemeDef } from './themes'
 import type { LanguagePreference } from '../i18n'
 
 // ── AI Agent CLI（终端右键子菜单 / Nautilus 右键子菜单的启动目标）──
@@ -55,6 +55,7 @@ export interface AppSettings {
   // 深/浅两端各自的配色方案 id（themes 目录数据化的选择项）：跟随系统时
   // 系统深用 darkTheme、系统浅用 lightTheme，两端独立。只做字符串清洗，
   // 不校验存在性——方案列表归 ThemeRegistry 管，渲染层解析不到时回退内建
+  importedThemes: ThemeDef[]
   darkTheme: string
   lightTheme: string
   // 退出时保留 tmux 会话（下次启动附着恢复）。Ctrl+Shift+Q 可随时显式终结
@@ -107,4 +108,29 @@ export interface AppSettings {
   customAgents: CustomAgent[]
   // 被隐藏的 agent id（内置或自定义）：不出现在子菜单（设置页可再开）
   hiddenAgents: string[]
+}
+
+export type RecoveryKind = 'upgrade' | 'previous' | 'import'
+export interface RecoveryPoint {
+  kind: RecoveryKind
+  at: number
+  release: string
+  settings: AppSettings
+}
+export interface RecoveryState {
+  damaged: boolean
+  backupFailed: boolean
+  points: RecoveryPoint[]
+}
+export interface HealthSnapshot {
+  tmux: string
+  connection: 'ready' | 'connecting' | 'failed'
+  transport: 'rust' | 'typescript'
+  panes: number
+  parkedPanes: number
+  uptime: number
+  pss: number | null
+  gpuOff: boolean
+  safePlugins: boolean
+  queued: boolean
 }

@@ -6,7 +6,7 @@ export type SectionKey = 'terminal' | 'appearance' | 'shortcuts' | 'ssh' | 'agen
 export interface SettingHit {
   page: SectionKey
   label: Message
-  target?: keyof AppSettings | 'preview' | 'build' | 'diagnostics'
+  target?: keyof AppSettings | 'preview' | 'build' | 'diagnostics' | 'health' | 'backup' | 'safeStart'
   aliases?: string
 }
 
@@ -54,6 +54,9 @@ const entries: SettingHit[] = [
   { page: 'terminal', target: 'gpuOnDemand', label: '按需启用 GPU', aliases: 'webgl on demand 按需' },
   { page: 'terminal', target: 'osc52Copy', label: '终端程序写剪贴板（OSC 52）', aliases: 'clipboard osc52' },
   { page: 'about', target: 'build', label: '版本 · 源码版本 · 构建时间', aliases: 'version 版本' },
+  { page: 'about', target: 'health', label:'运行健康',aliases:'health 内存 tmux pss' },
+  { page: 'about', target: 'safeStart', label:'下次安全启动',aliases:'safe mode 安全模式' },
+  { page: 'about', target: 'backup', label:'备份与迁移',aliases:'backup restore import export 备份 迁移 恢复 导入 导出' },
   { page: 'about', target: 'diagnostics', label: '导出诊断信息', aliases: 'debug json 日志' },
   {
     page: 'terminal',

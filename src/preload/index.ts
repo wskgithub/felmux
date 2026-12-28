@@ -38,6 +38,10 @@ const api = {
     ipcRenderer.on('language:changed', listener)
     return () => { ipcRenderer.removeListener('language:changed', listener) }
   },
+  health: () => ipcRenderer.invoke('app:health'),
+  recoveryState:()=>ipcRenderer.invoke('settings:recovery'),
+  checkpoint:()=>ipcRenderer.invoke('settings:checkpoint'),
+  queueSafeStart:(value:boolean)=>ipcRenderer.invoke('settings:safe-start',value),
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (patch: Partial<AppSettings>): Promise<AppSettings> =>
     ipcRenderer.invoke('settings:set', patch),

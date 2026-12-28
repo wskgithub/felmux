@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoWorkspace: false,
   defaultProfileId: '',
   theme: 'dark',
+  importedThemes: [],
   darkTheme: 'mocha',
   lightTheme: 'latte',
   keepSessionOnExit: true,

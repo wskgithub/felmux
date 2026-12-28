@@ -108,6 +108,16 @@ Settings persist in `settings.json`. About Felmux → Version and diagnostics sh
 version, revision and build time. Its JSON export includes display scaling,
 runtime versions and pane counts. It excludes terminal contents, paths and command lines.
 
+## Health, backup and safe start
+
+Press `Ctrl+,` and open **About Felmux**. Search for “backup”, “health” or “safe mode” to jump to the controls.
+
+- **System health** samples on entry and on demand. Memory is the PSS of Electron application processes. A dash means the sample was unavailable. Idle terminals may use DOM rendering with on-demand acceleration. Plugin counts reflect enabled entries. Expand the issues list for load failures and their causes.
+- **Export settings** saves language, appearance, terminal preferences, shortcuts, selected local color schemes and a plugin inventory. SSH connections, history, grants and account credentials stay local. Optional custom agents include command arguments. Optional local templates include absolute paths and titles. Review plain text before sharing. Remote or incompatible workspaces are skipped and startup commands are removed.
+- **Import settings** accepts Felmux files up to 2 MiB. Preview the differences before applying. Only new local workspace names are appended. Install missing plugins separately. Review commands and explicitly confirm before replacing custom agents. Import never runs those commands. You can repair missing directories when restoring a workspace.
+- **Preview restore** offers local settings from before the upgrade, import or last edit. Restore replaces settings, including SSH connections. The pre-import option also removes unchanged templates added by the import. The configuration directory holds one private copy per recovery point. Keep these files private. If settings are damaged, Felmux tries the last successful save, other recovery points and then defaults. Saving preserves the damaged original.
+- **Safe start next time** leaves current terminals running. It pauses third-party plugins and GPU acceleration for the next full launch only. Cancel before quitting if needed. If Settings is unavailable, fully quit and run `felmux --safe-mode`. Use `--safe-plugins` or `--disable-gpu` individually, or append the options to the AppImage filename. An existing instance keeps its current mode.
+
 ## CLI input and task status
 
 - A scrollable preview shows the full paste for text containing a line break or

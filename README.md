@@ -22,9 +22,11 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-## 1.5.0-rc.1 · Easier to change and test
+## 1.5.0-rc.3 · Take your settings with you
 
-This branch is a release candidate. The tab bar and sidebar now share drag rules, so a newly unpinned tab can swap places with a regular tab. Terminal transport, IPC and settings sections have separate modules. See the [developer guide](docs/development.md) to find the right place for a change.
+Open **Settings → About Felmux** to check the terminal connection, transport, memory and plugin status. Export preferences, preview changes on another machine and apply them when ready. Restore a local backup or queue a one-time safe start if something goes wrong.
+
+This is a release candidate. See [backup and safe start](docs/guide.md) and the [developer guide](docs/development.md).
 
 ## 1.4.0 · Term Manager is now Felmux
 

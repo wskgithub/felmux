@@ -4,7 +4,10 @@ import { api } from '../../app/api'
 
 import { Group, Row } from '../SettingsControls'
 
-export function AboutSection() {
+import { Health } from './Health'
+import { TransferPanel, download, type TransferProps } from './TransferPanel'
+import '../maintenance.css'
+export function AboutSection(props: TransferProps) {
   return (
     <About>
       <Group title={tr('版本与诊断')}>
@@ -20,17 +23,15 @@ export function AboutSection() {
             className="perm-btn"
             onClick={async () => {
               const data = await api.diagnostics()
-              const a = document.createElement('a')
-              a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
-              a.download = 'felmux-diagnostics.json'
-              a.click()
-              setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+              download(data, 'felmux-diagnostics.json')
             }}
           >
             {tr('导出 JSON')}
           </button>
         </Row>
       </Group>
+      <Health plugins={props.plugins} />
+      <TransferPanel {...props} />
     </About>
   )
 }

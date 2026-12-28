@@ -49,6 +49,7 @@ interface Props {
   // 状态每次打开重置，此 prop 只在挂载/变更时生效
   initialSection?: SectionKey
   initialHit?: SettingHit | null
+  transfer: (patch: Partial<AppSettings>) => Promise<void>
   saveConnections: (entries: SshConnection[]) => Promise<void>
   connect: (id: string) => void
   // 插件节动作（禁用/重批权限）后的回流刷新（= App 的 refreshProfiles：重拉
@@ -73,6 +74,7 @@ export function SettingsPage({
   pluginInfos,
   initialSection,
   initialHit,
+  transfer,
   saveConnections,
   connect,
   onPluginsChanged,
@@ -284,7 +286,15 @@ export function SettingsPage({
           )}
           {!query && <small className="settings-version">v{__APP_VERSION__}</small>}
         </nav>
-        {section === 'about' && <AboutSection />}
+        {section === 'about' && (
+          <AboutSection
+            settings={settings}
+            themes={themes}
+            plugins={pluginInfos}
+            save={transfer}
+            blocked={saveState === 'saving' || saveState === 'error'}
+          />
+        )}
         {section === 'appearance' && (
           <AppearanceSection
             settings={settings}

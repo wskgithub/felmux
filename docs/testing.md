@@ -341,3 +341,7 @@ These figures predate 1.0. For current measurements, compare the same workload, 
 ## RC1 coverage
 
 The full `ci/regressions.sh` run uses OpenSSL and a temporary loopback HTTPS catalog to check explicit loading, tampered packages, signed preview and install. It also checks native X11 shortcuts in a focused plugin frame. Standalone ecosystem runs skip the TLS fixture by default. Recovery covers missing directories, project copies and removal of startup commands.
+
+## 1.5 settings and recovery regression
+
+Run `xvfb-run -a bash ci/regressions.sh`. The last four launches share a temporary profile and check export, rejected fields, failed write rollback, import undo, safe start, normal restart and damaged settings repair. Expect four `E2E_MAINTENANCE_RESULT` records.

@@ -318,3 +318,7 @@ npx electron out/main/index.js --e2e-webgl-fallback --e2e-quit --no-sandbox
 | 空闲 CPU（全进程） | ≈ 0% |
 | 内存（全进程，含 20×2000 行回滚缓冲） | ≈ 540MB（基线 197MB，约 17MB/标签） |
 | 稳定性 | 20/20 标签 0 错误，退出无残留进程 |
+
+## 1.5 配置与恢复回归
+
+运行 `xvfb-run -a bash ci/regressions.sh`。最后四次启动共享临时配置，依次检查导出、拒绝非法字段、写入失败回滚、导入撤销、安全模式、正常重启和损坏配置修复。核对四条 `E2E_MAINTENANCE_RESULT`。

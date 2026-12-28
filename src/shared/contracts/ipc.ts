@@ -10,7 +10,7 @@ import type {
   GitWorkbenchSnapshot,
   SystemSnapshot
 } from './plugins'
-import type { AgentEntry, OpenDirRequest, AppSettings } from './settings'
+import type { AgentEntry, OpenDirRequest, AppSettings, RecoveryState, HealthSnapshot } from './settings'
 import type {
   PaneSummary,
   CommandStatus,
@@ -24,6 +24,8 @@ import type { Language } from '../i18n'
 
 // contextBridge 公开接口。两端共用同一份签名。
 export interface StartupState {
+  gpuOff?: boolean
+  configWarning?: boolean
   firstTab?: TermInfo
   firstTabError?: string
   language: Language
@@ -39,6 +41,10 @@ export interface Api {
   getLanguage(): Promise<Language>
   onLanguage(callback: (language: Language) => void): () => void
   getSettings(): Promise<AppSettings>
+  health(): Promise<HealthSnapshot>
+  recoveryState(): Promise<RecoveryState>
+  checkpoint(): Promise<number>
+  queueSafeStart(value: boolean): Promise<boolean>
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>
   listFonts(): Promise<string[]>
   listThemes(): Promise<ThemeDef[]>

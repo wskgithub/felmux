@@ -27,7 +27,7 @@ export function settingsWriter(
     render(confirmed, status, draft)
   }
 
-  function save(patch: Patch): Promise<void> {
+  function save(patch: Patch, retryable = true): Promise<void> {
     pending.push(patch)
     publish()
     const next = tail.then(async () => {
@@ -38,7 +38,7 @@ export function settingsWriter(
       } catch (error) {
         lastSave = 'idle'
         // The SSH editor owns unsaved drafts and offers its own explicit save.
-        if (!('connections' in patch)) failed = { ...failed, ...patch }
+        if (retryable && !('connections' in patch)) failed = { ...failed, ...patch }
         throw error
       } finally {
         pending.shift()

@@ -31,6 +31,7 @@ import { runEcosystem } from './suites/ecosystem'
 import { runPluginsSequence, runCodePluginsSequence } from './suites/plugins'
 import { runFilesSequence } from './suites/files'
 import { runLanguage } from './suites/language'
+import { runMaintenance } from './suites/maintenance'
 import { runBrand } from './suites/brand'
 import { runWebglSequence } from './suites/webgl'
 import {
@@ -67,6 +68,7 @@ export function prepareTests(ctx: TestContext) {
     palette: runPaletteSequence,
     'profile-refresh': runProfileRefreshSequence,
     themes: runThemesSequence,
+    maintenance: runMaintenance,
     brand: runBrand,
     language: runLanguage,
     ecosystem: runEcosystem,
@@ -98,6 +100,7 @@ export function prepareTests(ctx: TestContext) {
   if (!suite) return null
   const phase = argvFlag('--e2e-' + suite) ?? ''
   const phases: Record<string, string[]> = {
+    maintenance: ['seed', 'safe', 'normal', 'broken'],
     session: ['phase1', 'phase2'],
     keep: ['seed', 'open', 'prune'],
     park: ['ui', 'seed', 'front', 'no', 'yes', 'again', 'stay']
@@ -184,7 +187,11 @@ export function prepareTests(ctx: TestContext) {
   }
 
   const fixtures = prepareFixtures(root, suite)
-  if (suite === 'plugin-load' || (suite === 'tabs' && process.env.TM_STRESS_PLUGINS === '1')) {
+  if (
+    (suite === 'maintenance' && phase === 'safe') ||
+    suite === 'plugin-load' ||
+    (suite === 'tabs' && process.env.TM_STRESS_PLUGINS === '1')
+  ) {
     seedLoad(userData)
   }
   const context = { ...ctx, fixtures, root, waitUntil, typeChars, pressKey, delay, argvHas }

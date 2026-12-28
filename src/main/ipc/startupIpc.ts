@@ -56,6 +56,8 @@ export function registerStartupIpc({
     firstDocument = false
     const state: StartupState = {
       language: language(),
+      gpuOff: settingsStore.gpuOff,
+      configWarning: settingsStore.damaged || settingsStore.backupFailed,
       settings: settingsStore.get(),
       profiles: profiles(),
       themes: themes.list(),

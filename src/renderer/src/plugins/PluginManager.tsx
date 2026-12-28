@@ -21,7 +21,7 @@ const states: Record<string, Message> = {
   prompt: '等待授权',
   denied: '已拒绝'
 }
-const reasons: Record<PluginIssue['reason'], Message> = {
+export const reasons: Record<PluginIssue['reason'], Message> = {
   publisher: '签名密钥与已绑定的来源不符，已阻止加载。',
   signature: '插件包签名无效。',
   preferences: '插件配置无法读取，相关插件已暂停。请修复文件后重启应用。',

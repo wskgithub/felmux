@@ -5,6 +5,7 @@ import { EventEmitter } from 'events'
 import { prepareTests, filesProbe } from '../../tests/e2e/testRunner'
 import { sshProfile } from '../shared/ssh'
 import { findOnPath, ProfileRegistry, type Profile } from './settings/profiles'
+import { SafeStart } from './settings/recovery'
 import { SettingsStore } from './settings/settings'
 import { resolveAgent } from './settings/agents'
 import { SessionStore } from './session/session'
@@ -156,7 +157,7 @@ function registerIpc() {
   registerPluginsIpc({ life, plugins, backend, pluginPerms, pluginState, fsDeps })
   registerSettingsIpc({ settingsStore, life, backend, themes, applyLanguage })
   registerWorkspaceIpc({ registry, resolveProfile })
-  registerSystemIpc({ life, settingsStore, hub, backend, output })
+  registerSystemIpc({ life, plugins,settingsStore, hub, backend, output })
   registerPanesIpc({ backend, output, resolveProfile, persistSession })
   registerTerminalIpc({ backend, output, createTerm, persistSession, trackInput })
   registerAgentsIpc({ registry, settingsStore, backend, agentProfile, persistSession })
@@ -212,6 +213,15 @@ if (
     })
   }
 
+  // 仅由获得单实例锁的主进程消费一次性标志，不退出或重建现有会话。
+  const safeStart = new SafeStart(app.getPath('userData'))
+  const safe = process.argv.includes('--safe-mode') || safeStart.queued
+  settingsStore.gpuOff = safe || process.argv.includes('--disable-gpu')
+  if (settingsStore.gpuOff) app.disableHardwareAcceleration()
+  if (safe) {
+    plugins.safeMode = true
+    try { safeStart.set(false) } catch { console.warn('[settings] safe start still queued') }
+  }
   app.whenReady().then(async () => {
     settingsStore.load()
     applyLanguage()

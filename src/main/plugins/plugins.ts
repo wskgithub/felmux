@@ -404,7 +404,7 @@ export class PluginRegistry {
   constructor(
     private readonly perms?: PluginPermStore,
     private readonly state?: PluginStateStore,
-    private readonly safeMode = false
+    public safeMode = false
   ) {}
 
   private builtin?: LoadedPlugin[]

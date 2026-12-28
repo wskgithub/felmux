@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-rc.3 — 2026-12-28
+
+- 新增运行健康、一次性安全启动、配置备份迁移与恢复点，支持导入前预览和撤回。
+- Add on-demand health checks, one-time safe start, portable preferences and local recovery points with import preview and undo.
+
 ## 1.5.0-rc.2 — 2026-12-28
 
 - 保护自定义 Agent 的最后有效配置，忽略失效标签操作，检查反向 IPC 通知并消除插件打包目录差异。

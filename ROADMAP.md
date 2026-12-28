@@ -1,6 +1,6 @@
 # Roadmap / 路线图
 
-## 1.5.0-rc.1 · Project structure and compatibility / 代码结构与兼容性
+## 1.5.0-rc.3 · Project structure and compatibility / 代码结构与兼容性
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
@@ -11,6 +11,8 @@
 | Alpha 5 | Renderer features and settings sections / 界面功能模块与设置分区 |
 | Alpha 6 | Tab and pane state, tmux input and output / 标签和窗格状态、tmux 输入与输出 |
 | RC 1 | Desktop regression, upgrade, package, performance and soak checks / 桌面回归、升级、打包、性能与长测 |
+| RC 2 | Agent draft protection, stale tabs, event pairing and reproducible plugin builds / 编辑保护、失效标签、事件配对和可复现插件构建 |
+| RC 3 | System health, portable preferences, recovery points and one-time safe start / 运行健康、配置迁移、恢复点和一次性安全启动 |
 
 ## 1.4.0 · Felmux user experience / Felmux 用户体验专项
 
