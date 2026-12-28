@@ -26,43 +26,33 @@ TypeScript development works without a native build. Compiling the addon and pac
 
 ```
 src/
-├── main/            # Electron main process
-│   ├── index.ts     # entry, window, IPC
-│   ├── testRunner.ts # isolated smoke and E2E entry point
-│   ├── testSuites/  # fixtures, helpers and tests by feature
-│   ├── pluginProtocol.ts # tmplug resources and plugin CSP
-│   ├── terminalModes.ts  # fragmented CSI and OSC sequences
-│   ├── tmux.ts      # tmux Control Mode backend (session hosting / input / output / resize / attach & replay)
-│   ├── profiles.ts  # profile registry (JSON persistence)
-│   ├── settings.ts  # app settings (font/size) + fc-list font enumeration
-│   ├── themes.ts    # color-scheme directory loader (themes/*.json, read-only; validation shared in shared/themes.ts)
-│   ├── plugins.ts   # plugin registry (plugins/*/manifest.json; incl. L3 entry validation)
-│   └── session.ts   # session persistence (sessions.json: attach candidate + tab metadata)
-├── shared/          # IPC types, shortcuts, validation, i18n.ts and locales/en.json
-├── preload/         # contextBridge API
-└── renderer/src/
-    ├── App.tsx      # tab state machine + single-point data fan-out + hotkeys + settings state
-    ├── useAutoSnapshot.ts # periodic layout snapshots
-    ├── useTerminalReading.ts # reading controls and scroll anchors
-    ├── styles/      # layered by index.css
-    ├── panes.ts     # active pane selection and group input routing
-    ├── TabBar.tsx   # rename / drag reorder / profile menu / settings entry
-    ├── Sidebar.tsx  # group sidebar tree view (replaces the tab bar when enabled)
-    ├── NewTabMenu.tsx # + split button / profile dropdown (shared by tab bar & sidebar)
-    ├── palette.ts   # command palette registry (command building + fuzzy match scoring)
-    ├── CommandPalette.tsx # command palette overlay (keyboard nav + two-step rename)
-    ├── menus.tsx    # shared tab/group context-menu builders (data-key is the e2e selector)
-    ├── segs.ts      # tab-list segmentation (consecutive same-group runs), shared view model
-    ├── TermView.tsx # xterm instances (single-point output dispatch, adaptive sizing, font settings)
-    ├── PaneLayout.tsx # per-tab pane layout: tmux-authoritative geometry → pixel rects, grip drag, window-size reporting
-    ├── TermSearch.tsx # terminal find bar (Ctrl+Shift+F: decorations, counter, case/word/regex toggles)
-    ├── SettingsPage.tsx # settings page (appearance → font/size + preview; terminal → defaults)
-    ├── fonts.ts     # font stack resolution (auto mode / CJK fallback)
-    ├── pluginHost.ts # code-level plugin host (sandboxed iframes + postMessage RPC server / registries / event fan-out)
-    ├── PluginPermissionModal.tsx # network and file access prompt (Esc denies while focused)
-    ├── PluginManager.tsx # settings "Plugins" section: cards with enable toggle + permission view/re-ask
-    └── e2e.ts       # E2E driving hooks
+  main/
+    index.ts
+    app/  ipc/  terminal/  session/  settings/  plugins/
+  preload/
+  shared/
+    contracts/  defaults/  validation/  locales/  types.ts
+  renderer/src/
+    app/  tabs/  panes/  workspaces/  session/  terminal/  search/
+    commands/  settings/  plugins/  ui/  brand/  styles/
+native/
+plugins-builtin/
+examples/
+catalog/
+tools/
+  build/  plugin-cli/  plugin-sdk/
+tests/
+  unit/  integration/  e2e/  helpers/  performance/  soak/
+ci/
 ```
+
+### Adding a feature
+
+1. Put cross-process data in the relevant domain under `src/shared/contracts/`. Keep the `shared/types.ts` exports stable. Defaults and input checks live in `defaults/` and `validation/`.
+2. Register handlers in `main/ipc/` and expose a narrow API through `preload/`. Keep tmux operations, session storage and plugin permissions in their respective modules. The entry point wires them together. Renderer and shared code must stay independent of Electron and Node built-ins.
+3. Keep UI state close to its feature. For example, change tab ordering in `tabs/tabModel.ts` and check both the tab bar and the sidebar. Settings sections live in `settings/sections/`.
+4. Bundled plugins live in `plugins-builtin/`. Edit examples in `examples/` and keep offline archives and their index in `catalog/`. Run `npm run test:plugins` to exercise the generated SDK and example packages.
+5. Add regression coverage in `tests/`. Run `npm run check:architecture` to check type coverage, dependency direction, cycles and IPC pairing. Only test builds load the E2E drivers. Run desktop regression tests before packaging as described in the [testing guide](testing.md).
 
 ## Common commands
 

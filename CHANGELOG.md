@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-rc.1 — 2026-12-28
+
+- 按功能拆分主进程、界面和共享契约，独立测试、开发工具和插件目录。保留插件 SDK 与旧会话兼容性，修复取消固定标签后的拖拽和长路径链接测试。
+- Separate the main process, UI and shared contracts by feature. Isolate tests, tools and the plugin catalog. Preserve the SDK and session formats, fix tab reordering after unpinning and exercise links across wrapped lines.
+
 ## 1.5.0-alpha.6 — 2026-12-28
 
 - 分离 tmux 帧解析、输入队列和启动参数。统一拖拽规则，修复取消固定后的标签无法互换问题。

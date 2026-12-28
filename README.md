@@ -22,9 +22,13 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
+## 1.5.0-rc.1 · Easier to change and test
+
+This branch is a release candidate. The tab bar and sidebar now share drag rules, so a newly unpinned tab can swap places with a regular tab. Terminal transport, IPC and settings sections have separate modules. See the [developer guide](docs/development.md) to find the right place for a change.
+
 ## 1.4.0 · Term Manager is now Felmux
 
-This branch builds **1.4.0**. Try `Ctrl+Shift+P`, type `?idle` or `?休眠`, then press Enter. Felmux takes you to idle suspension without changing it. Press Tab to edit. Use `Ctrl+Shift+A` to find a tab by group or directory, even in a collapsed group.
+Try `Ctrl+Shift+P`, type `?idle` or `?休眠`, then press Enter. Felmux takes you to idle suspension without changing it. Press Tab to edit. Use `Ctrl+Shift+A` to find a tab by group or directory, even in a collapsed group.
 
 In Settings, preview Nightfall and Daybreak, or [explore the new Plugin Center](docs/screenshots/felmux-plugins.png) and filter installed plugins by enabled state.
 
@@ -72,22 +76,11 @@ Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on de
 Browse the offline examples in **Settings → Plugins → Discover**. Review individual permissions, inspect startup times and subscriptions, or roll back a package update.
 [Build and share your own panel](docs/plugin-sdk.md).
 
-## Install v1.4.0 on Linux x86-64
+## Install on Linux x86-64
 
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). The links below become available when v1.4.0 is published. Until then, build from this branch.
+For everyday use, download a deb, rpm or AppImage and its matching `SHA256SUMS` from the [latest stable release](https://github.com/wskgithub/term-manager/releases/latest). In an empty directory run `sha256sum --check --ignore-missing SHA256SUMS`. Confirm your package reports `OK` and follow that release’s instructions. AppImage users need `tmux` installed.
 
-Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/SHA256SUMS) into an empty directory.
-Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
-
-| Download | Install or run |
-| --- | --- |
-| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux_1.4.0_amd64.deb) | `sudo apt install ./felmux_1.4.0_amd64.deb` |
-| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux-1.4.0.x86_64.rpm) | `sudo dnf install ./felmux-1.4.0.x86_64.rpm` |
-| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/Felmux-1.4.0.AppImage) | Install `tmux` first, then run `chmod +x Felmux-1.4.0.AppImage && ./Felmux-1.4.0.AppImage` |
-
-Launch **Felmux** from the desktop or run `felmux` after installing a deb or rpm.
-Without FUSE, try `./Felmux-1.4.0.AppImage --appimage-extract-and-run`.
-If the desktop blocks the Chromium sandbox, use the native package.
+To try this RC, follow the [build guide](docs/development.md) in a separate checkout. Run `npm ci` and `npm run dist`, then launch `dist/linux-unpacked/term-manager`. It shares settings and sessions with an installed copy. Save your work and quit the previous instance first, or use a separate user account for isolation.
 
 Press `Ctrl+,` and choose **Appearance → Language** to switch between English, 简体中文 and System.
 The bundled Files panel asks for file access on first use. You can decline and still use the terminal.

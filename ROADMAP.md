@@ -1,5 +1,17 @@
 # Roadmap / 路线图
 
+## 1.5.0-rc.1 · Project structure and compatibility / 代码结构与兼容性
+
+| Stage / 阶段 | Scope / 范围 |
+| --- | --- |
+| Alpha 1 | Type coverage for tests, dependency checks and baseline measurements / 测试类型覆盖、依赖检查与性能基线 |
+| Alpha 2 | Separate tests, tools, examples and the offline catalog / 分离测试、工具、示例与离线目录 |
+| Alpha 3 | Shared contracts, defaults, validators and SDK compatibility / 拆分共享契约、默认值和校验，保持 SDK 兼容 |
+| Alpha 4 | Main lifecycle and IPC handlers by domain / 主进程生命周期与分领域 IPC |
+| Alpha 5 | Renderer features and settings sections / 界面功能模块与设置分区 |
+| Alpha 6 | Tab and pane state, tmux input and output / 标签和窗格状态、tmux 输入与输出 |
+| RC 1 | Desktop regression, upgrade, package, performance and soak checks / 桌面回归、升级、打包、性能与长测 |
+
 ## 1.4.0 · Felmux user experience / Felmux 用户体验专项
 
 **1.4.0 · Release validation / 发布验证** · [Design brief and acceptance criteria / 设计与验收](docs/ux-1.4.md) · [Offline settings prototype / 离线设置原型](docs/prototypes/settings-1.4.html)

@@ -21,9 +21,13 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 - **双手留在键盘上。** 放大窗格、拆成独立标签，或把快捷键交给终端程序处理。记不住快捷键时，按 `Ctrl+Shift+P` 搜索操作。
 - **从当前目录继续。** 浏览和预览文件、粘贴带引号的路径，或就地启动已安装的 AI 命令行工具。SSH 连接沿用系统 OpenSSH 配置。
 
+## 1.5.0-rc.1 · 让改动更容易验证
+
+本分支处于候选版本阶段。现在可以在同一处维护标签栏和侧栏的拖拽规则，取消固定后也能与普通标签交换位置。终端传输、IPC 和设置分区也已拆分成独立模块。准备贡献代码？从[目录与扩展指南](docs/development.zh-CN.md)开始。
+
 ## 1.4.0 · Term Manager 更名为 Felmux
 
-当前分支是 **1.4.0**。按 `Ctrl+Shift+P`，输入 `?休眠` 或 `?idle`，回车直达空闲标签休眠。定位不会改动设置，按 `Tab` 才进入控件。按 `Ctrl+Shift+A` 可按组名或目录找回标签，即使组已折叠也能找到。
+按 `Ctrl+Shift+P`，输入 `?休眠` 或 `?idle`，回车直达空闲标签休眠。定位不会改动设置，按 `Tab` 才进入控件。按 `Ctrl+Shift+A` 可按组名或目录找回标签，即使组已折叠也能找到。
 
 在设置里试试夜航和晨光两套配色，也可以打开[新版插件中心](docs/screenshots/felmux-plugins.zh-CN.png)，分别查看已启用和已停用的插件。
 
@@ -71,22 +75,11 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 在 **设置 → 插件 → 发现** 离线试装专注计时器或文本统计。按需勾选权限，用运行诊断查看耗时和订阅。更新出问题时可以预览并恢复上一版。
 想分享自己的工具？从[插件开发快速入门](docs/plugin-sdk.zh-CN.md)开始。
 
-## 在 Linux x86-64 上安装 v1.4.0
+## 在 Linux x86-64 上安装
 
-[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。下列链接在 v1.4.0 发布后生效。发布前可以从当前分支构建。
+日常使用请从[最新正式版](https://github.com/wskgithub/term-manager/releases/latest)下载对应的 deb、rpm 或 AppImage 和同版 `SHA256SUMS`。在空目录中运行 `sha256sum --check --ignore-missing SHA256SUMS`，确认安装包通过校验，再按该版本说明安装。AppImage 需要系统已安装 `tmux`。
 
-在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/SHA256SUMS)，运行
-`sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。
-
-| 下载 | 安装或运行 |
-| --- | --- |
-| [Debian / Ubuntu（deb）](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux_1.4.0_amd64.deb) | `sudo apt install ./felmux_1.4.0_amd64.deb` |
-| [Fedora（rpm）](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/felmux-1.4.0.x86_64.rpm) | `sudo dnf install ./felmux-1.4.0.x86_64.rpm` |
-| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/Felmux-1.4.0.AppImage) | 先安装 `tmux`，再运行 `chmod +x Felmux-1.4.0.AppImage && ./Felmux-1.4.0.AppImage` |
-
-安装 v1.4.0 的 deb 或 rpm 后，从应用菜单打开 **Felmux**，也可以运行 `felmux`。
-系统没有 FUSE 时可尝试 `./Felmux-1.4.0.AppImage --appimage-extract-and-run`。
-如果系统限制 Chromium 沙箱启动，建议使用 deb 或 rpm。
+试用当前 RC 时，请按[构建指南](docs/development.zh-CN.md)在独立检出目录执行 `npm ci` 和 `npm run dist`。可直接运行 `dist/linux-unpacked/term-manager`。试用版与已安装版共用配置和会话，请先保存工作、退出旧实例，需要隔离时使用独立的系统账户。
 
 按 `Ctrl+,` 打开**设置 → 外观 → 界面语言**，可选择简体中文、English 或跟随系统。
 内置文件面板首次加载时会申请文件访问权限。拒绝授权后仍可使用终端，之后可在**设置 → 插件**中重新选择。

@@ -24,43 +24,33 @@
 
 ```
 src/
-├── main/            # Electron 主进程
-│   ├── index.ts     # 入口、窗口、IPC
-│   ├── testRunner.ts # 隔离运行冒烟和 E2E 测试
-│   ├── testSuites/  # 公共夹具、辅助方法及分功能回归
-│   ├── pluginProtocol.ts # tmplug 资源与插件 CSP
-│   ├── terminalModes.ts  # 处理分片 CSI、OSC 控制序列
-│   ├── tmux.ts      # tmux Control Mode 后端（会话托管/输入/输出/尺寸/附着恢复/屏幕回放）
-│   ├── profiles.ts  # profile 注册表（JSON 持久化）
-│   ├── settings.ts  # 应用设置（字体/字号）+ fc-list 字体枚举
-│   ├── themes.ts    # 配色方案目录加载器（themes/*.json，只读；校验在 shared/themes.ts 单源）
-│   ├── plugins.ts   # 插件注册表（plugins/*/manifest.json；含 L3 entry 校验）
-│   └── session.ts   # 会话持久化（sessions.json：附着候选判定 + 标签元数据落盘）
-├── shared/          # IPC 类型、快捷键、校验、i18n.ts 和 locales/en.json
-├── preload/         # contextBridge API
-└── renderer/src/
-    ├── App.tsx      # 标签状态机 + 单点数据分发 + 快捷键 + 设置状态
-    ├── useAutoSnapshot.ts # 定时工作区快照
-    ├── useTerminalReading.ts # 阅读操作与滚动锚点
-    ├── styles/      # 由 index.css 按顺序加载
-    ├── panes.ts     # 活动窗格解析和组内广播路由
-    ├── TabBar.tsx   # 重命名/拖拽排序/profile 菜单/设置入口
-    ├── Sidebar.tsx  # 分组侧栏树视图（开启时取代标签栏）
-    ├── NewTabMenu.tsx # ＋分体按钮/profile 下拉（标签栏与侧栏共用）
-    ├── menus.tsx    # 标签/组右键菜单条目构建（data-key 即 e2e 选择器）
-    ├── segs.ts      # 标签列表分段（连续同组合并），两视图共用模型
-    ├── palette.ts   # 命令面板注册表（命令构建 + 模糊匹配打分）
-    ├── CommandPalette.tsx # 命令面板浮层（键盘导航 + 二段改名）
-    ├── TermView.tsx # xterm 实例（输出单点分发、自适应尺寸、字体设置）
-    ├── PaneLayout.tsx # 标签内分屏布局：tmux 权威几何换算像素矩形、把手拖拽、window 尺寸上报
-    ├── TermSearch.tsx # 终端查找框（Ctrl+Shift+F：高亮装饰 + 计数 + 大小写/全字/正则开关）
-    ├── SettingsPage.tsx # 设置页（外观 → 字体/字号 + 预览；终端 → 默认终端等）
-    ├── fonts.ts     # 字体栈解析（自动模式 / CJK 回退）
-    ├── pluginHost.ts # 代码级插件宿主（沙箱 iframe + postMessage RPC 服务端/注册表/事件扇出）
-    ├── PluginPermissionModal.tsx # 网络和文件权限弹窗（焦点在弹窗内时可按 Esc 拒绝）
-    ├── PluginManager.tsx # 设置页「插件」节：卡片（启用开关 + 权限查看/重新询问）
-    └── e2e.ts       # E2E 驱动钩子
+  main/
+    index.ts
+    app/  ipc/  terminal/  session/  settings/  plugins/
+  preload/
+  shared/
+    contracts/  defaults/  validation/  locales/  types.ts
+  renderer/src/
+    app/  tabs/  panes/  workspaces/  session/  terminal/  search/
+    commands/  settings/  plugins/  ui/  brand/  styles/
+native/
+plugins-builtin/
+examples/
+catalog/
+tools/
+  build/  plugin-cli/  plugin-sdk/
+tests/
+  unit/  integration/  e2e/  helpers/  performance/  soak/
+ci/
 ```
+
+### 如何扩展功能
+
+1. 跨进程数据结构放进 `src/shared/contracts/` 的对应领域。保留 `shared/types.ts` 导出入口。默认值和输入校验分别放在 `defaults/` 和 `validation/`。
+2. 在 `main/ipc/` 注册处理器，通过 `preload/` 暴露最小接口。将 tmux 操作、会话持久化和插件权限放在各自模块，入口负责组装。渲染层和共享层不能直接访问 Electron 或 Node 内置模块。
+3. 界面状态靠近相关功能。比如调整标签顺序时修改 `tabs/tabModel.ts`，同时验证标签栏与侧栏。设置分区位于 `settings/sections/`。
+4. 内置插件放在 `plugins-builtin/`。示例源码在 `examples/`，离线分发包和清单在 `catalog/`。修改插件接口后用 `npm run test:plugins` 验证生成的 SDK 与示例包。
+5. 在 `tests/` 补上相应层次的回归。用 `npm run check:architecture` 检查类型覆盖、依赖方向、循环引用及 IPC 请求配对。仅测试构建加载端到端驱动。运行打包验证前请先完成桌面回归，详见[测试指南](testing.zh-CN.md)。
 
 ## 常用命令
 

@@ -45,6 +45,7 @@ xvfb-run -a bash ci/regressions.sh
 xvfb-run -a bash ci/stress.sh 20
 ```
 
+- `npm run check:architecture` checks type coverage, dependency direction, cycles and IPC request/handler pairs. See the [directory guide](docs/development.md).
 - `npm run check` runs TypeScript, ESLint, incremental Prettier checks,
   the standalone `npm run test:unit` protocol and localization tests, core checks and
   documentation validation. See `format:check` for the current file list.

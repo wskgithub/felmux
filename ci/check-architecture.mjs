@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import assert from 'node:assert/strict'
+import { isBuiltin } from 'node:module'
 import ts from 'typescript'
 
 const sources = (root) =>
@@ -76,7 +77,10 @@ function imports(file) {
         }
         if (target) deps.add(target)
       } else if (file.startsWith('src/renderer/') || file.startsWith('src/shared/')) {
-        assert.ok(!path.startsWith('node:') && path !== 'electron', file + ' → ' + path)
+        assert.ok(
+          !isBuiltin(path) && !path.startsWith('node:') && path.split('/')[0] !== 'electron',
+          file + ' → ' + path
+        )
       }
     }
     ts.forEachChild(node, visit)
