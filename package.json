@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.1.0-rc.4",
+  "version": "1.1.0",
   "description": "Linux terminal workspace with persistent tmux sessions, split panes, SSH and AI command-line tools",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",

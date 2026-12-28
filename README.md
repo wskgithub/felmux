@@ -22,7 +22,7 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-## 1.1.0 RC4 preview · Plugin Center
+## 1.1.0 · Plugin Center
 
 Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on demand.
 
@@ -40,21 +40,21 @@ Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on de
 Browse the offline examples in **Settings → Plugins → Discover**. Review individual permissions, inspect startup times and subscriptions, or roll back a package update.
 [Build and share your own panel](docs/plugin-sdk.md).
 
-## Install v1.0.0 on Linux x86-64
+## Install v1.1.0 on Linux x86-64
 
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). These downloads are for the stable release. Build this branch to try RC4.
+[Latest public release](https://github.com/wskgithub/term-manager/releases/latest).
 
-Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/SHA256SUMS) into an empty directory.
+Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.1.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
 
 | Download | Install or run |
 | --- | --- |
-| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager_1.0.0_amd64.deb) | `sudo apt install ./term-manager_1.0.0_amd64.deb` |
-| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.0.0.x86_64.rpm` |
-| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.0.0/term-manager-1.0.0.AppImage) | Install `tmux` first, then run `chmod +x term-manager-1.0.0.AppImage && ./term-manager-1.0.0.AppImage` |
+| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/term-manager/releases/download/v1.1.0/term-manager_1.1.0_amd64.deb) | `sudo apt install ./term-manager_1.1.0_amd64.deb` |
+| [Fedora (.rpm)](https://github.com/wskgithub/term-manager/releases/download/v1.1.0/term-manager-1.1.0.x86_64.rpm) | `sudo dnf install ./term-manager-1.1.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/term-manager/releases/download/v1.1.0/term-manager-1.1.0.AppImage) | Install `tmux` first, then run `chmod +x term-manager-1.1.0.AppImage && ./term-manager-1.1.0.AppImage` |
 
 Launch **Term Manager** from the desktop or run `term-manager` after installing a deb or rpm.
-Without FUSE, try `./term-manager-1.0.0.AppImage --appimage-extract-and-run`.
+Without FUSE, try `./term-manager-1.1.0.AppImage --appimage-extract-and-run`.
 If the desktop blocks the Chromium sandbox, use the native package.
 
 Press `Ctrl+,` and choose **Appearance → Language** to switch between English, 简体中文 and System.

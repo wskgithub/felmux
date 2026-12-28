@@ -5,6 +5,24 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.1.0 — 2026-12-28
+
+### Plugin Center
+
+Press `Ctrl+Shift+P` to open any of eight built-in panels on demand. Explore Git changes, watch logs, save command snippets, inspect system resources and task results, browse files, format JSON or convert text. Try the two offline examples in **Settings → Plugins → Discover**.
+
+- Preview a package and review its permissions. Grant selected capabilities for one session, check startup time and subscriptions, or restore the previous package while keeping local data.
+- Build API 2 plugins with the [JavaScript and TypeScript guide](https://github.com/wskgithub/term-manager/blob/v1.1.0/docs/plugin-sdk.md). The app and CLI check syntax and local module references.
+- **Upgrading from 1.0** requires a new permission review. Legacy scripts request full terminal access. Rename custom plugins that use a reserved built-in ID and update their `termManager.init` calls. To skip user plugins, quit the application and run `term-manager --safe-plugins`.
+
+### 插件中心
+
+按 `Ctrl+Shift+P` 搜索并打开八款按需加载的内置插件。可以查看 Git 改动、观察日志、保存命令片段、监控系统资源、接收任务通知、浏览文件、格式化 JSON 或转换编码。在 **设置 → 插件 → 发现** 还可试用两个离线示例。
+
+- 安装前预览插件包，逐项检查权限，也可仅授权本次运行。查看启动耗时和订阅，更新后可恢复上一版插件包并保留本地数据。
+- 参阅 [JavaScript 与 TypeScript 插件开发指南](https://github.com/wskgithub/term-manager/blob/v1.1.0/docs/plugin-sdk.zh-CN.md) 开发 API 2 插件。应用和命令行工具都会检查语法与包内模块引用。
+- **从 1.0 升级**需重新确认授权。旧版脚本会请求完整终端权限。使用内置保留 ID 的自定义插件需改名并更新 `termManager.init` 参数。如需跳过用户插件，完全退出后运行 `term-manager --safe-plugins`。
+
 ## 1.1.0-rc.4 — 2026-12-27
 
 ### Plugin Center

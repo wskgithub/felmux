@@ -1,6 +1,8 @@
 # Roadmap / 路线图
 
-## 1.1.0-rc.4 · Plugin Center / 插件中心
+## 1.1.0 · Plugin Center / 插件中心
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.1.0)
 
 | Milestone | Scope / 范围 |
 | --- | --- |
