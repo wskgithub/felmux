@@ -4,7 +4,6 @@ import { randomBytes } from 'node:crypto'
 import { extname, join } from 'node:path'
 import type { PluginRegistry } from './plugins'
 import { BRIDGE_BODY } from './tmplugBridge'
-import { filesProbe } from './testRunner'
 
 const TMPLUG_MIME: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
@@ -79,7 +78,7 @@ function servePluginBridge(plugins: PluginRegistry, id: string): Response {
 }
 
 // Text resources come from the exact snapshot used for permission checks.
-export function registerTmplugProtocol(plugins: PluginRegistry): void {
+export function registerTmplugProtocol(plugins: PluginRegistry, filesProbe?: string): void {
   protocol.handle('tmplug', (request) => {
     try {
       const u = new URL(request.url)
@@ -103,6 +102,7 @@ export function registerTmplugProtocol(plugins: PluginRegistry): void {
       if (!data) return new Response('not found', { status: 404 })
       if (
         __E2E__ &&
+        filesProbe &&
         u.hostname === 'files' &&
         rel === 'main.js' &&
         dir === join(__dirname, '..', '..', 'plugins-builtin', 'files')

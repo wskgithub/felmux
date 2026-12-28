@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-alpha.2 — 2026-12-28
+
+- 分离测试、插件工具和打包资源。构建时验证离线插件目录。
+- Separate tests and author tools. Validate the offline plugin catalog during builds.
+
 ## 1.5.0-alpha.1 — 2026-12-28
 
 - 全量检查测试代码的类型、跨进程引用和循环依赖。

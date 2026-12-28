@@ -6,7 +6,7 @@ import { memoryIsLow } from '../shared/idleTabs'
 import { resolveFileLink } from './fileLink'
 import { OutputQueue } from './outputQueue'
 import { EventEmitter } from 'events'
-import { prepareTests } from './testRunner'
+import { prepareTests, filesProbe } from '../../tests/e2e/testRunner'
 import { constants, statSync } from 'fs'
 import { access, readFile, realpath, stat, writeFile } from 'fs/promises'
 import { extname, isAbsolute, join, resolve } from 'path'
@@ -18,12 +18,6 @@ import { SessionStore } from './session'
 import { ThemeRegistry } from './themes'
 import {parsePackage,summary as packageSummary} from './pluginPackages'
 import {PluginMarket} from './pluginMarket'
-import catalog from '../../examples/catalog.json'
-import compareFiles from '../../examples/diff-viewer.tmplugin?raw'
-import projectTasks from '../../examples/project-tasks.tmplugin?raw'
-import testExplorer from '../../examples/test-explorer.tmplugin?raw'
-import textSample from '../../examples/text-stats.tmplugin?raw'
-import examplePlugin from '../../examples/focus-timer.tmplugin?raw'
 import {readGit,readSystem} from './pluginInsights'
 import { PluginRegistry } from './plugins'
 import { PluginPermStore } from './pluginPerms'
@@ -623,7 +617,8 @@ function registerIpc(): void {
     }finally{insightJobs.delete(id)}
   })
   ipcMain.handle('plugins:issues',()=>plugins.diagnostics())
-  const examples=new Map([['focus-timer',examplePlugin],['text-stats',textSample],['test-explorer',testExplorer],['project-tasks',projectTasks],['diff-viewer',compareFiles]])
+  const catalog = __PLUGIN_CATALOG__
+  const examples = new Map(catalog.map(({ id, raw }) => [id, raw]))
   const readSamples = () => catalog.flatMap(({id,license,sha256})=>{
     const raw=examples.get(id)
     if(!raw)return []
@@ -1127,7 +1122,7 @@ if (!isolatedRun && !app.requestSingleInstanceLock({ openDir: cliOpenDir ?? null
     try {
       // Let Chromium start the document while we synchronously prepare the
       // initial snapshot. No IPC can be delivered before this turn completes.
-      registerTmplugProtocol(plugins)
+      registerTmplugProtocol(plugins, __E2E__ ? filesProbe : undefined)
       if (!testRun?.smoke) createWindow()
       registry.load()
       sessionStore.load()

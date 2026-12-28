@@ -6,5 +6,5 @@
     "jsx": "react-jsx",
     "types": ["node", "electron-vite/node", "vite/client"]
   },
-  "include": ["ci/**/*.ts", "src/**/*.ts", "src/**/*.tsx", "src/**/*.json"]
+  "include": ["tests/**/*.ts", "tools/**/*.ts", "electron.vite.config.ts", "catalog/catalog.json", "src/**/*.ts", "src/**/*.tsx", "src/**/*.json"]
 }

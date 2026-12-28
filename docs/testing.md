@@ -34,7 +34,7 @@ The deterministic comparison replays 1,000 rounds of fragmented frames and check
 Alternate builds on one machine with identical probes and workloads. Save one 100-tab run per log. Pass baseline and candidate logs in pairs. The comparison checks plugins, keyboard input, line counts, ordering and pane identity before averaging the per-run percentiles. The optional `--min-p95 50` requires a reduction of at least 50% in mean foreground echo P95. Other metrics are reported separately.
 
 ```sh
-node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.log old-3.log new-3.log
+node tests/performance/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.log old-3.log new-3.log
 ```
 
 The stress test also checks 100 consecutive final rows in each xterm buffer. When upgrading xterm, review the 5.5 render service adapter in `selectionRefresh.ts`. Missing fields preserve standard behavior. Run `--e2e-scroll` to check moving and clearing selections and the 100-tab benchmark to catch renewed redraws for empty selections.
@@ -54,10 +54,10 @@ Substitute two trusted Linux builds. The Python 3 script runs them in alternatin
 ```sh
 old=dist/baseline/linux-unpacked/term-manager
 new=dist/candidate/linux-unpacked/term-manager
-python3 ci/bench-startup.py --runs 7 "$old" "$new"
-python3 ci/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
-python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader --burst "$old" "$new"
-python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 7 "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 3 --tabs 100 --swiftshader --burst "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 ```
 
 `shownMs` measures process launch to a visible window. `readyMs` waits for a Bash Ctrl+G binding to write a marker and includes key polling overhead. The default run primes a private user font cache. Compare `--empty-font-cache` separately. Neither mode clears the OS page cache.
@@ -67,8 +67,8 @@ python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 Each sample also groups PSS by process role in `initialByProcessMiB`, `workspaceByProcessMiB` and `afterOutputByProcessMiB` when those stages are present. The comparison script verifies alternating pairs, recomputes medians and can fail a run when the permitted percentage increase is exceeded. Thresholds require at least three pairs. Use a quiet host and set budgets from repeated measurements on the same hardware.
 
 ```sh
-python3 ci/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
-python3 ci/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
+python3 tests/performance/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
+python3 tests/performance/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
 ```
 
 The package CI job appends five fresh starts to its Markdown summary and saves the raw samples separately in `linux-startup`. Hosted runner times are informational. On an isolated host with a Vulkan driver, set `TM_GPU_VENDOR=Intel` (or the expected vendor string) before `xvfb-run -a bash ci/stress.sh 100`. The test checks the visible terminal canvas and fails if the requested renderer is missing. Default stress runs keep SwiftShader.

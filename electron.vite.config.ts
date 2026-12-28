@@ -1,10 +1,11 @@
-import { readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { bundleDirectory, parsePackage } from './src/main/pluginPackages'
 import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import catalog from './catalog/catalog.json'
 import { version } from './package.json'
 
 // 生产打包剔除 smoke/e2e 编排（安全加固：测试钩子不进分发物）。
@@ -65,9 +66,20 @@ const checkedPlugins = readdirSync('plugins-builtin', { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
   .map((entry) => parsePackage(bundleDirectory(join('plugins-builtin', entry.name))).digest)
 
+// 只嵌入清单列出的分发包，拒绝重复条目与摘要不符的文件。
+const sampleIds = new Set<string>()
+const samples = catalog.map(({ id, license, sha256 }) => {
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(id) || sampleIds.has(id)) throw Error('Invalid catalog ID ' + id)
+  sampleIds.add(id)
+  const raw = readFileSync(join('catalog', id + '.tmplugin'), 'utf8')
+  const pkg = parsePackage(raw)
+  if (pkg.id !== id || pkg.digest !== sha256) throw Error('Catalog mismatch for ' + id)
+  return { id, raw, license, sha256 }
+})
+
 export default defineConfig({
   main: {
-    define: { ...defines, __BUILTIN_PLUGIN_DIGESTS__: JSON.stringify(checkedPlugins) },
+    define: { ...defines, __PLUGIN_CATALOG__: JSON.stringify(samples), __BUILTIN_PLUGIN_DIGESTS__: JSON.stringify(checkedPlugins) },
     // 默认配置下 rollup 不会摇掉 __E2E__=false 分支里失去引用的函数声明，
     // 'smallest' 把它们连同死分支一起剔除（入口模块顶层语句始终保留，安全）
     build: { minify: keepE2E ? false : 'esbuild', rollupOptions: { treeshake: 'smallest' } }

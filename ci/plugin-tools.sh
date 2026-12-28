@@ -28,22 +28,17 @@ if node "$cli" check "$root/modified.tmplugin" > "$root/error" 2>&1; then exit 1
 grep -q 'signature' "$root/error"
 if node "$cli" sign "$root/signed.tmplugin" "$root/key.pem" "$root/again.tmplugin" 2>/dev/null; then exit 1; fi
 test ! -e "$root/again.tmplugin"
-node --test ci/official.mjs
-for id in diff-viewer project-tasks;do
-  node "$cli" pack "examples/$id" "$root/$id.tmplugin"
-  cmp "examples/$id.tmplugin" "$root/$id.tmplugin"
-done
+node --test tests/integration/official.mjs
 for dir in plugins-builtin/*; do node "$cli" check "$dir"; done
-node "$cli" pack examples/test-explorer "$root/test-explorer.tmplugin"
-cmp examples/test-explorer.tmplugin "$root/test-explorer.tmplugin"
-node "$cli" pack examples/focus-timer "$root/focus-timer.tmplugin"
-cmp examples/focus-timer.tmplugin "$root/focus-timer.tmplugin"
-node "$cli" pack examples/text-stats "$root/text-stats.tmplugin"
-cmp examples/text-stats.tmplugin "$root/text-stats.tmplugin"
+for bundle in catalog/*.tmplugin; do
+  id=$(basename "$bundle" .tmplugin)
+  node "$cli" pack "examples/$id" "$root/$id.tmplugin"
+  cmp "$bundle" "$root/$id.tmplugin"
+done
 node - <<'JS'
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict')
-for(const p of require('./examples/catalog.json')){
- const bytes=fs.readFileSync('examples/'+p.id+'.tmplugin')
+for(const p of require('./catalog/catalog.json')){
+ const bytes=fs.readFileSync('catalog/'+p.id+'.tmplugin')
  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),p.sha256)
 }
 JS

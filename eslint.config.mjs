@@ -4,7 +4,12 @@ import hooks from 'eslint-plugin-react-hooks'
 
 export default [
   {
-    files: ['src/**/*.{ts,tsx}', 'ci/**/*.{ts,mjs}', 'electron.vite.config.ts', 'eslint.config.mjs'],
+    files: [
+      'src/**/*.{ts,tsx}',
+      '{ci,tools,tests}/**/*.{ts,mjs}',
+      'electron.vite.config.ts',
+      'eslint.config.mjs'
+    ],
     languageOptions: { parser },
     plugins: { 'react-hooks': hooks },
     rules: {

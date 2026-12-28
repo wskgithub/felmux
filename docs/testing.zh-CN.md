@@ -34,7 +34,7 @@ TERM_MANAGER_CORE=typescript npm run bench:terminal
 在同一台机器交替运行两个版本，保持计时探针和负载一致，每个日志只保留一次百标签测试。每一对文件按旧版、新版的顺序传入。脚本先检查插件、按键、行数、顺序和目标窗格，再分别计算各轮分位数的算术平均值。可选参数 `--min-p95 50` 要求前台回显 P95 的平均值至少降低 50%。它不约束其他指标。
 
 ```sh
-node ci/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.log old-3.log new-3.log
+node tests/performance/compare-terminal.mjs --min-p95 50 old-1.log new-1.log old-2.log new-2.log old-3.log new-3.log
 ```
 
 压测还检查每个 xterm 缓冲区末尾连续 100 行。升级 xterm 时，复查 `selectionRefresh.ts` 对 5.5 内部渲染服务的适配。缺少预期字段时保留原有处理。用 `--e2e-scroll` 检查选区的移动和清除，再用百标签压测检查空选区重绘是否复现。
@@ -54,10 +54,10 @@ RC5 还校验采样顺序、末次心跳覆盖时长、安装和活跃数量。�
 ```sh
 old=dist/baseline/linux-unpacked/term-manager
 new=dist/candidate/linux-unpacked/term-manager
-python3 ci/bench-startup.py --runs 7 "$old" "$new"
-python3 ci/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
-python3 ci/bench-startup.py --runs 3 --tabs 100 --swiftshader --burst "$old" "$new"
-python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 7 "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 5 --empty-font-cache "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 3 --tabs 100 --swiftshader --burst "$old" "$new"
+python3 tests/performance/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 ```
 
 从创建进程计时。`shownMs` 记录窗口可见时间，`readyMs` 等到 Bash 的 Ctrl+G 绑定写出标记，包含按键轮询开销。默认预先填充独立的用户字体缓存，`--empty-font-cache` 每轮重新生成。两种模式都保留系统磁盘缓存，结果分开比较。
@@ -67,8 +67,8 @@ python3 ci/bench-startup.py --runs 3 --swiftshader --eager-gpu "$old" "$new"
 每次测量按进程角色记录 `initialByProcessMiB`、`workspaceByProcessMiB` 和 `afterOutputByProcessMiB`，未测阶段省略。比较脚本核对交替顺序并重算中位数。可选的阈值指定允许增加的百分比，至少需要三组对照，超出时返回非零退出码。建议在同一台空闲设备上重复测量后设置阈值。
 
 ```sh
-python3 ci/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
-python3 ci/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
+python3 tests/performance/bench-startup.py --runs 6 --tabs 100 --burst "$old" "$new" > startup.jsonl
+python3 tests/performance/compare-startup.py startup.jsonl --max-ready-regression 10 --max-memory-regression 5
 ```
 
 CI 的打包任务在摘要中记录五次新进程启动的中位数，原始采样单独保存在 `linux-startup`。共享运行器的读数仅供参考。有 Vulkan 驱动时，在独立测试环境执行 `TM_GPU_VENDOR=Intel xvfb-run -a bash ci/stress.sh 100`，按设备替换厂商。脚本会核对可见终端画布的渲染器，未使用指定硬件则失败。默认压力测试仍使用 SwiftShader。

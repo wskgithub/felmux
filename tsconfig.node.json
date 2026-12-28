@@ -15,5 +15,5 @@
     "isolatedModules": true,
     "moduleDetection": "force"
   },
-  "include": ["electron.vite.config.ts", "ci/plugin-cli.ts", "ci/plugin-sdk.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts", "src/shared/**/*.json"]
+  "include": ["electron.vite.config.ts", "catalog/catalog.json", "tools/plugin-cli/index.ts", "tools/plugin-sdk/index.ts", "tests/e2e/*.ts", "tests/e2e/suites/**/*.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts", "src/shared/**/*.json"]
 }

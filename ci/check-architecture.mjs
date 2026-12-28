@@ -11,7 +11,7 @@ const config = ts.readConfigFile('tsconfig.test.json', ts.sys.readFile)
 const { fileNames, errors } = ts.parseJsonConfigFileContent(config.config, ts.sys, '.')
 assert.deepEqual(errors, [])
 const files = sources('src')
-for (const file of [...files, ...sources('ci')]) {
+for (const file of [...files, ...sources('tests'), ...sources('tools'), 'electron.vite.config.ts']) {
   assert.ok(fileNames.includes(file), 'Missing type coverage for ' + file)
 }
 
@@ -37,6 +37,13 @@ function imports(file) {
           (f) => files.includes(f)
         )
         const layer = file.split('/')[1]
+        if (base.startsWith('tests/') || base.startsWith('tools/')) {
+          assert.ok(
+            (file === 'src/main/index.ts' && base === 'tests/e2e/testRunner') ||
+              (file === 'src/renderer/src/App.tsx' && base === 'tests/e2e/renderer/driver'),
+            file + ' → ' + base
+          )
+        }
         if (base.startsWith('src/')) {
           assert.ok(
             base.startsWith('src/' + layer + '/') || base.startsWith('src/shared/'),

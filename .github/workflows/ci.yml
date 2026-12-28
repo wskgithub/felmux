@@ -81,7 +81,7 @@ jobs:
       - run: bash ci/verify-packages.sh
       - name: Record fresh process latency and memory
         run: |
-          python3 ci/bench-startup.py --runs 5 --summary-file "$GITHUB_STEP_SUMMARY" \
+          python3 tests/performance/bench-startup.py --runs 5 --summary-file "$GITHUB_STEP_SUMMARY" \
             dist/linux-unpacked/term-manager > startup.jsonl
       - uses: actions/upload-artifact@v6
         with:

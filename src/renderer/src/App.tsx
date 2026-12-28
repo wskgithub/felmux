@@ -52,7 +52,7 @@ import {
   subscribeScheme,
 } from './theme'
 import { THEME_UI_VARS } from '../../shared/themes'
-import { setupE2E } from './e2e'
+import { setupE2E } from '../../../tests/e2e/renderer/driver'
 
 // 拉回前台时守住「固定块在头部连续、同组连续」。固定与分组互斥
 function insertTab(ts: TermInfo[], tab: TermInfo): TermInfo[] {
