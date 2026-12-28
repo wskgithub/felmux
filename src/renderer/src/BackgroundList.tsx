@@ -2,7 +2,7 @@ import { tr } from '../../shared/i18n'
 // 后台终端列表：从新建终端菜单打开。每一项现查命令和工作目录，可单独恢复、
 // 单独结束，或一次把全部拉回前台。
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, type BackgroundTerm, type UnparkedTab } from './api'
 import { taskLabel } from './TaskStatus'
 
@@ -20,6 +20,7 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
   const [revision, setRevision] = useState(0)
   const filter = useRef<HTMLInputElement>(null)
   const selectedRow = useRef<HTMLElement | null>(null)
+  const returnFocus = useRef<'row' | 'filter' | null>(null)
   const needle = query.trim().toLowerCase()
   const results = rows?.filter((row) =>
     [row.title, row.command, row.cwd].some((field) => field?.toLowerCase().includes(needle))
@@ -51,11 +52,22 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
     }
   }, [busy, confirm, revision])
 
+  // The confirm buttons unmount and the filter is disabled while busy.
+  // Restore focus in the commit that enables it, before a fast Escape can be lost.
+  useLayoutEffect(() => {
+    if (busy || confirm || !returnFocus.current) return
+    const end =
+      returnFocus.current === 'row'
+        ? selectedRow.current?.querySelector<HTMLButtonElement>('[data-choice=end]')
+        : null
+    returnFocus.current = null
+    const target = end?.isConnected ? end : filter.current
+    target?.focus()
+  }, [busy, confirm, revision])
+
   const cancel = () => {
+    returnFocus.current = 'row'
     setConfirm('')
-    requestAnimationFrame(() =>
-      (selectedRow.current?.querySelector<HTMLButtonElement>('[data-choice=end]') ?? filter.current)?.focus()
-    )
   }
   const act = async (kind: 'end' | 'restore' | 'all', id = '') => {
     if (busy) return
@@ -78,10 +90,10 @@ export function BackgroundList({ onClose, onRestored }: Props): JSX.Element {
     } catch {
       setError(tr('操作失败，请刷新列表后重试。'))
     } finally {
+      returnFocus.current = 'filter'
       setConfirm('')
       setBusy(false)
       reload()
-      requestAnimationFrame(() => filter.current?.focus())
     }
   }
 

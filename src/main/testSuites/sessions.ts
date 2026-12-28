@@ -608,7 +608,20 @@ export async function runParkSequence(win: BrowserWindow, ctx: SuiteContext, mod
         ))
     )
     await js("document.querySelector('[data-choice=end]').click()")
+    // A quick Escape may arrive before the next animation frame. Inspect focus
+    // as soon as React re-enables the filter after the destructive action.
+    const endFocus = js<boolean>(`new Promise(resolve => {
+      const field = document.querySelector('.bg-filter')
+      const observer = new MutationObserver(() => {
+        if (field.disabled) return
+        observer.disconnect()
+        resolve(document.activeElement === field)
+      })
+      observer.observe(field, {attributes:true, attributeFilter:['disabled']})
+      setTimeout(() => { observer.disconnect(); resolve(false) }, 8000)
+    })`)
     await js("document.querySelector('[data-choice=confirm-end]').click()")
+    check('end-focus-on-enable', await endFocus)
     check('end-confirmed', (await waitBg(0)) && (await tabIds())[0] === backId)
     await pressKey(win, 'Escape')
     check('end-close', await waitUntil(async () => (await dialog()) === '', 5000))

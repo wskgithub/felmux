@@ -119,7 +119,8 @@ export function PluginPanel({
         onPointerUp={endResize}
       />
       <header className="plugin-panel-header">
-        {panels.length > 3 && active?.icon && (
+        {/* A hidden image still starts the plugin protocol during terminal startup. */}
+        {open && panels.length > 3 && active?.icon && (
           <img
             className="plugin-active-icon"
             src={`tmplug://${active.pluginId}/${active.icon}`}
@@ -151,7 +152,7 @@ export function PluginPanel({
                 onClick={() => onSelect(p.pluginId)}
                 title={p.builtin && p.pluginId === 'files' ? tr('文件面板') : p.name}
               >
-                {p.icon && <img src={`tmplug://${p.pluginId}/${p.icon}`} alt="" draggable={false} />}
+                {open && p.icon && <img src={`tmplug://${p.pluginId}/${p.icon}`} alt="" draggable={false} />}
                 <span>{title(p)}</span>
               </button>
             ))

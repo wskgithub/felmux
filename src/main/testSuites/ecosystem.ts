@@ -93,6 +93,12 @@ export async function runEcosystem(win: BrowserWindow, ctx: SuiteContext) {
     await check('open-' + id, "!!document.querySelector('.plugin-panel.open')")
   }
   await check('terminal', 'window.__e2eIds().length===1')
+  await check(
+    'no-hidden-panel-icons',
+    `document.querySelectorAll('.plugin-panel-header option').length >= 8 &&
+      !document.querySelector('.plugin-panel-header img') &&
+      !performance.getEntriesByType('resource').some(e => e.name.startsWith('tmplug:'))`
+  )
   await settings()
   await check('lazy', "!document.querySelector('.plugin-panel-frame,.perm-overlay')")
   await js(`const q=document.querySelector('.plugin-filter')
@@ -497,6 +503,10 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
   )
   await check('snippet-saved', () =>
     inside('snippets', "document.querySelector('section strong')?.textContent==='Demo'")
+  )
+  await check(
+    'active-panel-icon',
+    'document.querySelector(\'.plugin-panel-header img[src^="tmplug://snippets/"]\')?.naturalWidth > 0'
   )
   await check('snippet-create-visible', () =>
     inside(
