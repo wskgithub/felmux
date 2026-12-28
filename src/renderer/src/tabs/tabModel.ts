@@ -23,8 +23,9 @@ export function insertTab(ts: TermInfo[], tab: TermInfo): TermInfo[] {
 export function takeTabOut(
   ts: TermInfo[],
   id: string
-): { list: TermInfo[]; tab: TermInfo; insertAt: number } {
+): { list: TermInfo[]; tab: TermInfo; insertAt: number } | undefined {
   const idx = ts.findIndex((t) => t.id === id)
+  if (idx < 0) return
   const tab = ts[idx]
   const list = ts.filter((_, i) => i !== idx)
   let insertAt = idx

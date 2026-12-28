@@ -18,8 +18,9 @@ const validStored = (d: CustomDraft): StoredAgent | null => {
   if (!validAgentArgs(argv)) return null
   return { id: d.id, name, argv }
 }
-const storedOfDrafts = (ds: CustomDraft[]): StoredAgent[] =>
-  ds.map(validStored).filter((c): c is StoredAgent => c !== null)
+// 编辑中的无效行保留最后一次有效值。只有显式删除才会移除该 id。
+const storedOfDrafts = (ds: CustomDraft[], saved: StoredAgent[]): StoredAgent[] =>
+  ds.flatMap((d) => validStored(d) ?? saved.find((c) => c.id === d.id) ?? [])
 const sameStored = (a: StoredAgent[], b: StoredAgent[]): boolean =>
   a.length === b.length &&
   a.every((x, i) => x.id === b[i]?.id && x.name === b[i]?.name && x.argv.join(' ') === b[i]?.argv.join(' '))
@@ -133,19 +134,19 @@ export function useAgentDrafts({ settings, onChange }: SectionProps) {
   const [customDrafts, setCustomDrafts] = useState<CustomDraft[]>([])
   useEffect(() => {
     setCustomDrafts((prev) => {
-      if (sameStored(storedOfDrafts(prev), settings.customAgents)) return prev
+      if (sameStored(storedOfDrafts(prev, settings.customAgents), settings.customAgents)) return prev
       return settings.customAgents.map((c) => ({ id: c.id, name: c.name, cmd: c.argv.join(' ') }))
     })
   }, [settings.customAgents])
   const commitCustom = () => {
-    const stored = storedOfDrafts(customDrafts)
+    const stored = storedOfDrafts(customDrafts, settings.customAgents)
     if (!sameStored(stored, settings.customAgents)) onChange({ customAgents: stored })
   }
   const newCustomId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const removeCustom = (i: number) => {
     const kept = customDrafts.filter((_, j) => j !== i)
     setCustomDrafts(kept)
-    onChange({ customAgents: storedOfDrafts(kept) })
+    onChange({ customAgents: storedOfDrafts(kept, settings.customAgents) })
   }
 
   return { customDrafts, setCustomDrafts, commitCustom, newCustomId, removeCustom }
@@ -222,6 +223,11 @@ export function AgentsSection({
               <button className="agent-btn danger" title={tr('删除')} onClick={() => removeCustom(i)}>
                 {tr('删除')}
               </button>
+              {!validStored(d) && (d.name || d.cmd || settings.customAgents.some((a) => a.id === d.id)) && (
+                <span className="agent-error" role="status">
+                  {tr('名称或命令无效，修改尚未保存。')}
+                </span>
+              )}
             </div>
           ))}
           <Note>

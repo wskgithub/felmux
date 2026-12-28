@@ -1,7 +1,7 @@
 const PASTE_DEBOUNCE_MS = 5
 const FLUSH_CHUNK = 2048
 const HEX_DIGITS = Buffer.from('0123456789abcdef')
-// Reinterpret the same four bytes on both sides, including on big-endian machines.
+// 按相同字节序写入和读取四字节，兼容大端机器。
 const OCTAL_WORDS = new Uint32Array(256)
 const octets = new Uint8Array(OCTAL_WORDS.buffer)
 for (let b = 0; b < 256; b++) {
@@ -31,8 +31,7 @@ export class InputQueue {
     acc.push(typeof data === 'string' ? Buffer.from(data) : data)
     this.inputBuffers.set(id, acc)
     if (acc.length !== 1) return
-    // Drain interactive input at the end of this turn. An invalidated batch must
-    // never flush a new batch created for the same pane after a mode change.
+    // 本轮微任务结束时发出输入。旧任务不能提前发送同一窗格的新一批数据。
     if (data.length < 128) {
       queueMicrotask(() => {
         if (this.inputBuffers.get(id) === acc) this.flush(id)

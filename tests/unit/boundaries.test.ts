@@ -9,7 +9,8 @@ test('停泊标签返回时恢复连续分组，取消固定后可与普通标�
   const tab = (id: string, groupId?: string) => ({ id, groupId, title: id, profileId: 'bash' })
   const before = [{ ...tab('p'), pinned: true }, tab('a', 'g'), tab('b', 'g'), tab('z')]
   const restored = insertTab(before, tab('c', 'g'))
-  assert.equal(takeTabOut(restored, 'b').insertAt, 3)
+  assert.equal(takeTabOut(restored, 'gone'), undefined)
+  assert.equal(takeTabOut(restored, 'b')?.insertAt, 3)
   const pinned = togglePinned(restored, 'b')
   assert.equal(pinned[1].groupId, undefined)
   assert.equal(pinned[1].pinned, true)

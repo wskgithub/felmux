@@ -23,8 +23,11 @@ export interface PluginCommandDef {
 
 // plugins:list 下发的插件信息：profiles 的 id 已重写为「插件id:局部id」防与
 // 用户 profiles.json 撞车；themes 的 id 已命名空间化为「插件id/stem」
-export interface PluginChoice { omit:string[]; session:boolean }
-export type TerminalScope = 'git'|'system'|'selection'|'tasks'|'tabs' | 'output' | 'input' | 'create'
+export interface PluginChoice {
+  omit: string[]
+  session: boolean
+}
+export type TerminalScope = 'git' | 'system' | 'selection' | 'tasks' | 'tabs' | 'output' | 'input' | 'create'
 
 export interface PluginSummary {
   /** SHA-256 of the verified Ed25519 public key, independent of the author label. */
@@ -36,7 +39,7 @@ export interface PluginSummary {
   version?: string
   apiVersion?: 1 | 2
   activation?: 'startup' | 'panel'
-  suspendAfter?:number
+  suspendAfter?: number
   locale?: { name?: string; title?: string; description?: string }
   permissions?: PluginPermissions
   panel?: PluginPanelDef
@@ -44,39 +47,42 @@ export interface PluginSummary {
 }
 
 export interface MarketItem {
-  id:string
-  name:string
-  version:string
-  author:string
-  description:string
-  license:string
-  signer:string
-  digest:string
+  id: string
+  name: string
+  version: string
+  author: string
+  description: string
+  license: string
+  signer: string
+  digest: string
 }
 export interface PackagePreview extends PluginSummary {
   digest: string
   previous?: string
-  previousAuthor?:string
-  previousPermissions?:PluginPermissions
+  previousAuthor?: string
+  previousPermissions?: PluginPermissions
 }
-export interface PluginIssue { source: string; reason: 'invalid' | 'duplicate' | 'limit' | 'unsupported' | 'preferences' | 'publisher' | 'signature' }
+export interface PluginIssue {
+  source: string
+  reason: 'invalid' | 'duplicate' | 'limit' | 'unsupported' | 'preferences' | 'publisher' | 'signature'
+}
 
 export interface PluginInfo extends PluginSummary {
   // Only reviewed, single-file packages can be removed by the manager.
-  canRollback?:boolean
-  packageDigest?:string
+  canRollback?: boolean
+  packageDigest?: string
   profiles: Profile[]
   commands: PluginCommandDef[]
   themes: ThemeDef[]
   // Opaque identity of the source and executable resources, also binds permission decisions.
-  requestId?:string
-  builtin?:boolean
-  permDecision?:PluginPermDecision
-  disabled?:boolean
+  requestId?: string
+  builtin?: boolean
+  permDecision?: PluginPermDecision
+  disabled?: boolean
 }
 
 export interface PluginPermissions {
-  terminal?:TerminalScope[]
+  terminal?: TerminalScope[]
   /** fetch/XHR/WebSocket 可达的 origin 白名单（https 任意主机；http 仅 localhost） */
   connect?: string[]
   /** pick 每次由用户指定单个文本文件。read、write 是独立的全局档位。 */
@@ -104,8 +110,8 @@ export interface PluginPanelDef {
 // 一套语义：允许 = 声明全集一次授予（弹窗二选一，无逐项勾选），fsGranted
 // 是 fs 侧的实授权（fs gate 的口径）
 export interface PluginPermDecision {
-  omit?:string[]
-  session?:boolean
+  omit?: string[]
+  session?: boolean
   hosts: string[]
   granted: string[]
   fs: PluginFsScope[]
@@ -127,8 +133,8 @@ export type TmPluginEventName =
   | 'scheme-changed'
 
 export interface TmPluginEvents {
-  'task-completed': {id:string;code:number;seconds:number}
-  'panel-visibility': {visible:boolean}
+  'task-completed': { id: string; code: number; seconds: number }
+  'panel-visibility': { visible: boolean }
   'tab-created': { id: string; profileId?: string }
   'tab-closed': { id: string }
   'tab-activated': { id: string }
@@ -231,7 +237,7 @@ export type FsCallShape<T = unknown> = { ok: true; value: T } | { ok: false; err
 
 /** HostSnapshot.panels 条目：面板 header 切换器的展示数据 */
 export interface TmPanelEntry {
-  locale?:PluginSummary['locale']
+  locale?: PluginSummary['locale']
   builtin?: boolean
   pluginId: string
   /** 插件名（fallback 展示） */
@@ -246,23 +252,37 @@ export interface TmPanelEntry {
 // 卸载（插件目录被删）时一并摘除。Tier 2 隔离宿主下 API 经 postMessage RPC
 // 落地，带返回值的方法（registerCommand/registerTheme/tabs.list/tabs.active）
 // 为 Promise 形态；事件/数据订阅的取消函数在插件帧内本地生效
-export interface GitSnapshot {status:string;history:string;diff:string}
+export interface GitSnapshot {
+  status: string
+  history: string
+  diff: string
+}
 export interface GitWorkbenchSnapshot extends GitSnapshot {
   root?: string
   changes?: { code: string; path: string; from?: string }[]
 }
-export interface SystemSnapshot {cores:number;idle:number;ticks:number;free:number;total:number;diskFree:number;diskTotal:number;load:number[];uptime:number}
+export interface SystemSnapshot {
+  cores: number
+  idle: number
+  ticks: number
+  free: number
+  total: number
+  diskFree: number
+  diskTotal: number
+  load: number[]
+  uptime: number
+}
 // The main process shares these definitions without loading lib.dom.
 type TmPanelElement = typeof globalThis extends { HTMLElement: { prototype: infer E } } ? E : never
 export interface TmScopedApi {
-  insights:{git():Promise<GitSnapshot>;system():Promise<SystemSnapshot>}
-  workspace:{active():Promise<{id:string;cwd?:string}|undefined>}
-  editor:{selection():Promise<string>}
-  storage:TmStorage
-  settings:TmStorage
-  notifications:{show(text:string):Promise<boolean>}
-  i18n:{text(zh:string,en:string):Promise<string>}
-  commands:{execute(id:string):Promise<boolean>}
+  insights: { git(): Promise<GitSnapshot>; system(): Promise<SystemSnapshot> }
+  workspace: { active(): Promise<{ id: string; cwd?: string } | undefined> }
+  editor: { selection(): Promise<string> }
+  storage: TmStorage
+  settings: TmStorage
+  notifications: { show(text: string): Promise<boolean> }
+  i18n: { text(zh: string, en: string): Promise<string> }
+  commands: { execute(id: string): Promise<boolean> }
   version: '1' | '2'
   info: { id: string; name: string; version?: string }
   registerCommand(def: TmRuntimeCommandDef): Promise<boolean>
@@ -291,7 +311,7 @@ export interface TmScopedApi {
     /** 帧启动时的已授权范围，仅供界面提示。 */
     has(scope: TerminalScope): boolean
     /** 订阅某标签的实时输出流（不含历史回放）；返回取消函数 */
-    subscribe(id: string, cb: (data: string, dropped:number) => void): () => void
+    subscribe(id: string, cb: (data: string, dropped: number) => void): () => void
     /** 向指定标签注入输入（直达 tmux，不经广播扇出） */
     write(id: string, data: string): void
     writeChecked(id: string, data: string): Promise<boolean>
@@ -308,8 +328,8 @@ export interface TmScopedApi {
     /** 仅显示中的面板可请求。用户取消时返回 null，不提供绝对路径。 */
     pickText(): Promise<{ name: string; text: string } | null>
     /** 返回所选目录的直接文件名，令牌只在当前授权与会话中有效。 */
-    pickFolder(): Promise<{ name:string; token:string; files:string[]; truncated:boolean } | null>
-    readFolderText(token:string, name:string): Promise<string>
+    pickFolder(): Promise<{ name: string; token: string; files: string[]; truncated: boolean } | null>
+    readFolderText(token: string, name: string): Promise<string>
     /** 读二进制为 base64（≤8MB 截断；图片预览用） */
     readBase64(path: string): Promise<FsBlobResult>
     /** 排他创建空文件，已有同名目录项时拒绝 */
@@ -333,7 +353,7 @@ export interface TmScopedApi {
     find(root: string, pattern: string): Promise<FsFindResult>
   }
   panel: {
-    useTheme():void
+    useTheme(): void
     copyText(text: string): boolean
     useKit(render: () => void): {
       t(zh: string, en: string): string
@@ -352,11 +372,11 @@ export interface TmScopedApi {
 
 // 插件脚本可见的全局对象（module 脚本直接读全局名 termManager）
 export interface TmStorage {
-  get<T=unknown>(key:string):T|undefined
-  set(key:string,value:unknown):void
-  remove(key:string):void
+  get<T = unknown>(key: string): T | undefined
+  set(key: string, value: unknown): void
+  remove(key: string): void
 }
 export interface TermManagerGlobal {
-  version: '1'|'2'
+  version: '1' | '2'
   init(pluginId: string): TmScopedApi
 }

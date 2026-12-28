@@ -6,7 +6,8 @@ import { findOnPath, ProfileRegistry } from '../settings/profiles'
 import { SettingsStore } from '../settings/settings'
 import { ThemeRegistry } from '../settings/themes'
 import { PluginRegistry } from '../plugins/plugins'
-import { TmuxBackend, type TermInfo } from '../terminal/tmux'
+import type { CreateTerm } from './types'
+import { TmuxBackend } from '../terminal/tmux'
 import type { StartupState } from '../../shared/types'
 import { Lifecycle } from '../app/lifecycle'
 
@@ -18,7 +19,7 @@ interface Dependencies {
   themes: ThemeRegistry
   backend: TmuxBackend
   output: OutputQueue
-  createTerm: (profileId: string, cwd?: unknown) => Promise<TermInfo>
+  createTerm: CreateTerm
 }
 
 export function registerStartupIpc({

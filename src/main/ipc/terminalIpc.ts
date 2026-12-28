@@ -1,13 +1,14 @@
 import { ipcMain } from 'electron'
 import { resolveFileLink } from '../terminal/fileLink'
 import { OutputQueue } from '../terminal/outputQueue'
-import { TmuxBackend, type TermInfo } from '../terminal/tmux'
+import type { CreateTerm } from './types'
+import { TmuxBackend } from '../terminal/tmux'
 import { type SessionActions } from '../app/lifecycle'
 
 interface Dependencies {
   backend: TmuxBackend
   output: OutputQueue
-  createTerm: (profileId: string, cwd?: unknown) => Promise<TermInfo>
+  createTerm: CreateTerm
   persistSession: SessionActions['persistSession']
   trackInput: () => void
 }

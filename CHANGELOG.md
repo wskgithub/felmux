@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-rc.2 — 2026-12-28
+
+- 保护自定义 Agent 的最后有效配置，忽略失效标签操作，检查反向 IPC 通知并消除插件打包目录差异。
+- Keep the last valid agent configuration, ignore stale tab actions, check IPC notifications and make TypeScript plugin builds independent of the working directory.
+
 ## 1.5.0-rc.1 — 2026-12-28
 
 - 按功能拆分主进程、界面和共享契约，独立测试、开发工具和插件目录。保留插件 SDK 与旧会话兼容性，修复取消固定标签后的拖拽和长路径链接测试。

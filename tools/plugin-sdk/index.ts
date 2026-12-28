@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { buildSync } from 'esbuild'
 import ts from 'typescript'
 
@@ -57,7 +57,9 @@ export function compile(root: string) {
       })
     )
   return buildSync({
-    entryPoints: [entry],
+    // 统一源文件相对路径，避免在分发包注释中写入调用者的目录。
+    absWorkingDir: resolve(root),
+    entryPoints: ['./main.ts'],
     format: 'esm',
     platform: 'browser',
     bundle: true,

@@ -51,6 +51,8 @@ grep -q 'SyntaxError' "$root/bad"
 node "$cli" create-ts "$root/demo-ts"
 node "$cli" build "$root/demo-ts" "$root/demo-ts.tmplugin"
 node "$cli" check "$root/demo-ts.tmplugin"
+(cd "$root" && node "$OLDPWD/$cli" build "$root/demo-ts" "$root/alternate.tmplugin")
+cmp "$root/demo-ts.tmplugin" "$root/alternate.tmplugin"
 node "$cli" stage "$root/demo-ts" "$root/ts-preview"
 cmp "$root/demo-ts.tmplugin" "$root/ts-preview/plugin-packages/demo-ts.tmplugin"
 printf '\ntermManager.init(42)\n' >> "$root/demo-ts/main.ts"

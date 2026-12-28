@@ -2,7 +2,8 @@ import { tr } from '../../shared/i18n'
 import { dialog, ipcMain } from 'electron'
 import { OutputQueue } from '../terminal/outputQueue'
 import { SessionStore } from '../session/session'
-import { TmuxBackend, type TermInfo } from '../terminal/tmux'
+import type { CreateTerm } from './types'
+import { TmuxBackend } from '../terminal/tmux'
 import type { SessionStart, SessionUiSync } from '../../shared/types'
 import { Lifecycle, type SessionActions } from '../app/lifecycle'
 
@@ -11,7 +12,7 @@ interface Dependencies {
   backend: TmuxBackend
   sessionStore: SessionStore
   output: OutputQueue
-  createTerm: (profileId: string, cwd?: unknown) => Promise<TermInfo>
+  createTerm: CreateTerm
   actions: SessionActions
   skipPersistence: () => boolean
 }

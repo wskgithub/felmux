@@ -55,14 +55,16 @@ export function useTabGroups(
     pruneGroups(next)
   }
   // 归入新组：同步建组（默认名+轮选色）并返回组对象，供 TabBar 把组头置入重命名编辑态
-  const addToNewGroup = (id: string): TabGroup => {
+  const addToNewGroup = (id: string): TabGroup | undefined => {
+    const item = takeTabOut(tabsRef.current, id)
+    if (!item || item.tab.pinned) return
     const group: TabGroup = {
       id: crypto.randomUUID(),
       name: nextGroupName(groupsRef.current),
       color: nextGroupColor(groupsRef.current)
     }
     setGroups((gs) => [...gs, group])
-    const { list, tab, insertAt } = takeTabOut(tabsRef.current, id)
+    const { list, tab, insertAt } = item
     const next = [...list.slice(0, insertAt), { ...tab, groupId: group.id }, ...list.slice(insertAt)]
     setTabs(next)
     // 原组可能因此变空（换组场景）
@@ -72,7 +74,9 @@ export function useTabGroups(
 
   // 移入既有组：改组并挪到目标组块末尾
   const moveToGroup = (id: string, gid: string) => {
-    const { list, tab } = takeTabOut(tabsRef.current, id)
+    const item = takeTabOut(tabsRef.current, id)
+    if (!item || item.tab.pinned || !groupsRef.current.some((g) => g.id === gid)) return
+    const { list, tab } = item
     let at = list.length
     for (let i = 0; i < list.length; i++) if (list[i].groupId === gid) at = i + 1
     const next = [...list.slice(0, at), { ...tab, groupId: gid }, ...list.slice(at)]
@@ -82,7 +86,9 @@ export function useTabGroups(
 
   // 移出组：挪到原组块右侧（原地清组会切断组）
   const removeFromGroup = (id: string) => {
-    const { list, tab, insertAt } = takeTabOut(tabsRef.current, id)
+    const item = takeTabOut(tabsRef.current, id)
+    if (!item) return
+    const { list, tab, insertAt } = item
     const next = [...list.slice(0, insertAt), { ...tab, groupId: undefined }, ...list.slice(insertAt)]
     setTabs(next)
     pruneGroups(next)
@@ -135,7 +141,9 @@ export function useTabGroups(
     }
     // 其余组合（未分组入组行走菜单/拖组头、固定↔未固定交叉）静默忽略
     if (!from.groupId || to.groupId || !!from.pinned !== !!to.pinned) return
-    const { list, tab, insertAt } = takeTabOut(ts, fromId)
+    const item = takeTabOut(ts, fromId)
+    if (!item) return
+    const { list, tab, insertAt } = item
     const cleared = [...list.slice(0, insertAt), { ...tab, groupId: undefined }, ...list.slice(insertAt)]
     const src = cleared.findIndex((t) => t.id === fromId)
     const dst = cleared.findIndex((t) => t.id === to.id)

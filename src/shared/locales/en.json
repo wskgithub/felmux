@@ -1,4 +1,5 @@
 {
+  "名称或命令无效，修改尚未保存。": "Invalid name or command. Your changes have not been saved.",
   "项目目录无效，请使用非根绝对路径。": "Choose an absolute project path other than /.",
   "当前标签含项目外的窗格或非本地 Shell。": "The active tab contains a pane outside this project or a non-local shell.",
   "仅保存当前项目": "Save current project",

@@ -465,6 +465,45 @@ export async function runAgentsSequence(win: BrowserWindow, ctx: SuiteContext): 
   check('custom-add-persisted', !!stored && stored.name === 'E2E新增' && stored.argv[0] === 'fake-claude')
   await js('window.__e2eSettings(false)')
   await delay(200)
+  // 编辑已有行时，暂时无效的文本不能覆盖磁盘上的最后有效配置。
+  await js('window.__e2eSettings(true)')
+  await delay(300)
+  const openAgent = async () => {
+    await js(`document.querySelector('.settings-nav-item[data-key="nav-agents"]').click()`)
+    await delay(200)
+  }
+  await openAgent()
+  const selector = JSON.stringify('.agent-custom-row[data-id="' + added.id + '"] .agent-cmd-input')
+  for (const [scenario, cmd] of [
+    ['empty', ''],
+    ['quoted', 'fake-claude "demo"']
+  ]) {
+    await js(`(() => {
+      const el=document.querySelector(${selector})
+      el.focus()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(cmd)})
+      el.dispatchEvent(new Event('input',{bubbles:true}))
+    })()`)
+    await delay(90)
+    await js(`document.querySelector(${selector}).blur()`)
+    await delay(250)
+    check(
+      'invalid-' + scenario,
+      !!(await js("document.querySelector('.agent-error')!==null")) &&
+        settingsStore.get().customAgents.some((c) => c.id === added.id && c.argv[0] === 'fake-claude')
+    )
+  }
+  await js('window.__e2eSettings(false)')
+  await delay(180)
+  await js('window.__e2eSettings(true)')
+  await delay(300)
+  await openAgent()
+  check(
+    'restore-valid-editor',
+    await js<boolean>(`document.querySelector(${selector})?.value==='fake-claude'`)
+  )
+  await js('window.__e2eSettings(false)')
+  await delay(200)
   // 子菜单出现与否有异步刷新（settings:set → 主进程 sanitize 回包 → refreshAgents），
   // 轮询直到新增条目出现或超时取末次快照
   let menu2 = { items: [] as Array<{ key: string; label: string }> }

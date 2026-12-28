@@ -755,6 +755,7 @@ select.settings-select {
 /* 自定义 agent 编辑行：名称 + 命令（含参数） + 删除；输入走统一控件语言 */
 .agent-custom-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
@@ -867,3 +868,5 @@ select.settings-select {
     box-shadow: none;
   }
 }
+
+.agent-error { grid-column: 1 / -1; flex-basis: 100%; color: var(--danger, #ef806b); font-size: 12px; }

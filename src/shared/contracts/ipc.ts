@@ -1,8 +1,25 @@
 import type { Profile, TermInfo, SplitDir, PaneGeom } from './terminal'
 import type { ThemeDef } from './themes'
-import type { PluginChoice, MarketItem, PackagePreview, PluginIssue, PluginInfo, FsCallShape, GitWorkbenchSnapshot, SystemSnapshot } from './plugins'
+import type {
+  PluginChoice,
+  MarketItem,
+  PackagePreview,
+  PluginIssue,
+  PluginInfo,
+  FsCallShape,
+  GitWorkbenchSnapshot,
+  SystemSnapshot
+} from './plugins'
 import type { AgentEntry, OpenDirRequest, AppSettings } from './settings'
-import type { PaneSummary, CommandStatus, ResourceRow, BackgroundTerm, UnparkedTab, SessionStart, SessionUiSync } from './session'
+import type {
+  PaneSummary,
+  CommandStatus,
+  ResourceRow,
+  BackgroundTerm,
+  UnparkedTab,
+  SessionStart,
+  SessionUiSync
+} from './session'
 import type { Language } from '../i18n'
 
 // contextBridge 公开接口。两端共用同一份签名。
@@ -26,37 +43,53 @@ export interface Api {
   listFonts(): Promise<string[]>
   listThemes(): Promise<ThemeDef[]>
   listPlugins(): Promise<PluginInfo[]>
-  pluginInsight(id:string,request:string,pane:string,kind:'git'|'system'):Promise<GitWorkbenchSnapshot|SystemSnapshot>
-  pluginIssues():Promise<PluginIssue[]>
-  marketLoad(source:string):Promise<MarketItem[]>
-  marketPreview(id:string,digest:string):Promise<PackagePreview>
-  pluginCatalog():Promise<{samples:(PackagePreview & {license:string})[],safe:boolean}>
-  previewPlugin(example?:boolean|string):Promise<PackagePreview|null>
-  reviewPrevious(id:string,digest:string):Promise<PackagePreview>
-  installPlugin(digest:string):Promise<void>
-  removePlugin(id:string,digest:string):Promise<void>
+  pluginInsight(
+    id: string,
+    request: string,
+    pane: string,
+    kind: 'git' | 'system'
+  ): Promise<GitWorkbenchSnapshot | SystemSnapshot>
+  pluginIssues(): Promise<PluginIssue[]>
+  marketLoad(source: string): Promise<MarketItem[]>
+  marketPreview(id: string, digest: string): Promise<PackagePreview>
+  pluginCatalog(): Promise<{ samples: (PackagePreview & { license: string })[]; safe: boolean }>
+  previewPlugin(example?: boolean | string): Promise<PackagePreview | null>
+  reviewPrevious(id: string, digest: string): Promise<PackagePreview>
+  installPlugin(digest: string): Promise<void>
+  removePlugin(id: string, digest: string): Promise<void>
   // Tier 2 权限批准落盘（allow=false 表示拒绝；允许 = 主进程侧声明全集）
-  grantPluginPermission(id: string, requestId: string, allow: boolean, choice?:PluginChoice): Promise<boolean>
+  grantPluginPermission(
+    id: string,
+    requestId: string,
+    allow: boolean,
+    choice?: PluginChoice
+  ): Promise<boolean>
   // 插件 fs 通道（透传给主进程 pluginFs gate）：{ok,value}|{ok,error} 永不 reject
-  pluginFsCall(
-    pluginId: string,
-    op: string,
-    args: unknown[]
-  ): Promise<FsCallShape>
+  pluginFsCall(pluginId: string, op: string, args: unknown[]): Promise<FsCallShape>
   // 标签活动 pane 的当前工作目录（插件 terminals.cwd 的数据源）
   visiblePanes(ids: string[]): void
   memoryIsLow(): Promise<boolean>
   paneIndex(compact?: boolean): Promise<PaneSummary[]>
   projectInfo(id: string, git: boolean): Promise<{ cwd: string; root?: string; branch?: string }>
-  transferPane(from: string, to?: string): Promise<{ id: string; dest: string; created?: TermInfo; removed?: string }>
+  transferPane(
+    from: string,
+    to?: string
+  ): Promise<{ id: string; dest: string; created?: TermInfo; removed?: string }>
   swapPanes(from: string, to: string): Promise<void>
-  arrangePanes(id: string, layout: 'tiled' | 'even-horizontal' | 'even-vertical' | 'main-vertical' | 'main-horizontal' | 'undo'): Promise<void>
+  arrangePanes(
+    id: string,
+    layout: 'tiled' | 'even-horizontal' | 'even-vertical' | 'main-vertical' | 'main-horizontal' | 'undo'
+  ): Promise<void>
   snooze(id: string): void
   resources(): Promise<ResourceRow[]>
   protectPane(id: string, value: boolean): Promise<void>
   saveText(kind: 'keys' | 'log', text: string): Promise<boolean>
   exportWorkspace(json: string): Promise<boolean>
-  checkWorkspace(profiles: string[], directories: string[], localOnly?: boolean): Promise<{ unavailable: string[]; paths: (string | null)[] }>
+  checkWorkspace(
+    profiles: string[],
+    directories: string[],
+    localOnly?: boolean
+  ): Promise<{ unavailable: string[]; paths: (string | null)[] }>
   backgroundRows(id: string): Promise<string[]>
   taskComplete(code: number, seconds: number): void
   onTask(cb: (id: string, status: CommandStatus, completed: boolean) => void): () => void
@@ -100,7 +133,7 @@ export interface Api {
   dismissRestorePrompt(): Promise<void>
   // 关程序对话框。idle 返回被关掉的空闲标签 id；all/park 会退出进程
   quitChoice(choice: 'all' | 'park' | 'idle' | 'cancel'): Promise<string[]>
-  onPanelShortcut(chords: string[], cb: (chord:string)=>void): () => void
+  onPanelShortcut(chords: string[], cb: (chord: string) => void): () => void
   onQuitPrompt(cb: () => void): () => void
   onOpenDir(cb: (req: OpenDirRequest) => void): () => void
   write(id: string, data: string | Uint8Array): void

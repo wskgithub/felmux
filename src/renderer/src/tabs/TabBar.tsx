@@ -44,7 +44,7 @@ interface Props {
   // ── 固定/分组 ──
   onTogglePin: (id: string) => void
   // 归入新组，返回新组对象（组头随即进入重命名编辑态）
-  onGroupNew: (id: string) => TabGroup
+  onGroupNew: (id: string) => TabGroup | undefined
   onGroupMove: (id: string, groupId: string) => void
   onGroupLeave: (id: string) => void
   onGroupRename: (groupId: string, name: string) => void
@@ -233,6 +233,7 @@ export function TabBar(props: Props) {
     onTogglePin,
     onMenuNewGroup: (id: string) => {
       const g = onGroupNew(id)
+      if (!g) return
       setEditingGroupId(g.id)
       setGroupDraft(g.name)
     },

@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.5.0-rc.1",
+  "version": "1.5.0-rc.2",
   "description": "Felmux — Linux terminal workspace with persistent tmux sessions, split panes, SSH and AI command-line tools",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -24,7 +24,7 @@
     "typecheck": "tsc -b",
     "docs:check": "node ci/check-docs.mjs",
     "lint": "eslint --max-warnings 0 src ci tests tools electron.vite.config.ts eslint.config.mjs",
-    "format:check": "prettier --check eslint.config.mjs ci/*.mjs src/renderer/src/settings/sections src/renderer/src/settings/usePreferences.ts src/renderer/src/tabs/tabModel.ts src/renderer/src/tabs/useTabGroups.ts src/renderer/src/plugins/usePluginPanel.ts src/renderer/src/panes/adjacentPane.ts src/renderer/src/app/usePaneEvent.ts src/renderer/src/settings/SettingsControls.tsx src/renderer/src/settings/SettingsPage.tsx src/main/app src/main/ipc src/main/terminal/controlStream.ts src/main/terminal/shellProfile.ts src/main/terminal/inputQueue.ts src/shared/validation tests/unit/*.test.ts tests/**/*.mjs tools/**/*.ts tests/e2e/testRunner.ts src/main/plugins/pluginProtocol.ts src/main/terminal/terminalModes.ts tests/e2e/suites src/renderer/src/workspaces/useAutoSnapshot.ts src/renderer/src/terminal/useTerminalReading.ts",
+    "format:check": "prettier --check eslint.config.mjs ci/*.mjs src/renderer/src/settings/sections src/renderer/src/settings/usePreferences.ts src/renderer/src/tabs/tabModel.ts src/renderer/src/tabs/useTabGroups.ts src/renderer/src/plugins/usePluginPanel.ts src/renderer/src/panes/adjacentPane.ts src/renderer/src/app/usePaneEvent.ts src/renderer/src/settings/SettingsControls.tsx src/renderer/src/settings/SettingsPage.tsx src/main/app src/main/ipc src/main/terminal/controlStream.ts src/main/terminal/shellProfile.ts src/main/terminal/inputQueue.ts src/shared/contracts src/shared/defaults src/shared/validation tests/unit/*.test.ts tests/**/*.mjs tools/**/*.ts tests/e2e/testRunner.ts src/main/plugins/pluginProtocol.ts src/main/terminal/terminalModes.ts tests/e2e/suites src/renderer/src/workspaces/useAutoSnapshot.ts src/renderer/src/terminal/useTerminalReading.ts",
     "test:plugins": "bash ci/plugin-tools.sh",
     "test:unit": "esbuild tests/unit/unit.ts --bundle --platform=node --alias:electron=./tests/helpers/electron-stub.ts --outfile=node_modules/.tmp/unit.cjs && node node_modules/.tmp/unit.cjs",
     "bench:transport": "TM_BENCH_TRANSPORT=1 npm run test:unit",
