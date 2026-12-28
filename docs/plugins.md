@@ -319,7 +319,7 @@ Runtime model essentials:
 
 ## termManager API reference
 
-Full type definitions live in `TmScopedApi` in [`src/shared/types.ts`](../src/shared/types.ts)
+Full type definitions live in `TmScopedApi` in [`src/shared/contracts/plugins.ts`](../src/shared/contracts/plugins.ts)
 (point your IDE there for completions). Grouped walkthrough below.
 
 ### General

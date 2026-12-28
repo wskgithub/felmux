@@ -292,7 +292,7 @@ plugins/my-tools/
 
 ## termManager API 参考
 
-完整类型定义在 [`src/shared/types.ts`](../src/shared/types.ts) 的 `TmScopedApi`（IDE 补全可
+完整类型定义在 [`src/shared/contracts/plugins.ts`](../src/shared/contracts/plugins.ts) 的 `TmScopedApi`（IDE 补全可
 直接引用该文件）。以下按分组展开。
 
 ### 通用

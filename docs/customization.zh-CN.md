@@ -107,7 +107,7 @@ tm.on('tab-created', async (e) => console.log('new tab', e.id))
 tm.statusbar.setItem('clock', { text: '⏳', onClick: () => tm.tabs.create() })
 ```
 
-API 面（v1；完整类型见 `src/shared/types.ts` 的 `TmScopedApi`）。隔离宿主下 API
+API 面（v1；完整类型见 `src/shared/contracts/plugins.ts` 的 `TmScopedApi`）。隔离宿主下 API
 经 RPC 落地，带返回值的方法（`registerCommand` / `registerTheme` /
 `tabs.list` / `tabs.active`）返回 **Promise**，其余方法语义不变：
 

@@ -65,7 +65,7 @@ The app and CLI parse JavaScript and resolve relative imports, re-exports and li
 
 - Start the ID with a lowercase letter. Use lowercase letters, digits and hyphens, up to 64 characters. Keep it stable because it identifies the storage origin. Built-in IDs take priority, followed by managed packages and developer folders.
 - Entry points must be nonempty .js or .mjs modules. Panels load when first opened. Use `activation: "startup"` for background commands and status items. This is the default without a panel.
-- `termManager.init('my-panel')` returns [TmScopedApi](../src/shared/types.ts). Call `tm.panel.useTheme()` for host controls and colors. Read `tm.ui.language()` and subscribe to `language-changed`. Optional English strings in `locale` appear in the plugin center.
+- `termManager.init('my-panel')` returns [TmScopedApi](../src/shared/contracts/plugins.ts). Call `tm.panel.useTheme()` for host controls and colors. Read `tm.ui.language()` and subscribe to `language-changed`. Optional English strings in `locale` appear in the plugin center.
 - A package is UTF-8 JSON shaped like `{"format":1,"files":{"manifest.json":"...","main.js":"..."}}`. Limits are 2 MiB total, 64 text resources, 1,000,000 bytes per file and 64 KiB for the manifest. Use ASCII names starting with a letter or digit. Supported resources are .js, .mjs, .css, .json and .svg. The packer skips hidden files and node_modules and rejects symlinks. Package a clean directory and check its contents for private configuration.
 
 ## Panel controls in 1.4

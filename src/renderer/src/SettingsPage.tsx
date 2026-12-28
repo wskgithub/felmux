@@ -1,3 +1,4 @@
+import type { CustomAgent as StoredAgent } from '../../shared/types'
 import { tr } from '../../shared/i18n'
 import { findSettings, type SectionKey, type SettingHit } from '../../shared/settingIndex'
 import type { SaveState } from '../../shared/settingsWriter'
@@ -24,32 +25,19 @@ import { SCROLLBACK_MAX, SCROLLBACK_MIN } from '../../shared/types'
 import { PluginManager } from './PluginManager'
 import { BotIcon, PackageIcon, PaletteIcon, TerminalIcon } from './ContextMenu'
 
-const FONT_SIZE_MIN = 8
-const FONT_SIZE_MAX = 48
-
-// 自定义 agent 命令 token 白名单：与主进程 settings.ts sanitize 的 AGENT_ARG_RE
-// 同口径（输入侧即时拒形，主进程侧仍是权威校验）
-const AGENT_ARG_RE = /^[A-Za-z0-9_./=,:@%+-]+$/
-const AGENT_NAME_MAX = 40
-const AGENT_ARGV_MAX = 8
-const AGENT_ARG_MAX = 200
+import { FONT_SIZE_MIN, FONT_SIZE_MAX } from '../../shared/validation/settings'
+import { AGENT_NAME_MAX, CUSTOM_AGENTS_MAX, validAgentArgs } from '../../shared/validation/agents'
 
 interface CustomDraft {
   id: string
   name: string
   cmd: string
 }
-interface StoredAgent {
-  id: string
-  name: string
-  argv: string[]
-}
 const validStored = (d: CustomDraft): StoredAgent | null => {
   const name = d.name.trim()
   const argv = d.cmd.trim().split(/\s+/).filter(Boolean)
   if (!name || name.length > AGENT_NAME_MAX) return null
-  if (!argv.length || argv.length > AGENT_ARGV_MAX) return null
-  if (!argv.every((t) => t.length <= AGENT_ARG_MAX && AGENT_ARG_RE.test(t))) return null
+  if (!validAgentArgs(argv)) return null
   return { id: d.id, name, argv }
 }
 const storedOfDrafts = (ds: CustomDraft[]): StoredAgent[] =>
@@ -1202,6 +1190,7 @@ export function SettingsPage({
                     {tr('自定义 Agent')}
                     <button
                       className="agent-btn agent-add"
+                      disabled={customDrafts.length >= CUSTOM_AGENTS_MAX}
                       aria-label={tr('添加自定义 Agent')}
                       onClick={() =>
                         setCustomDrafts((ds) => [...ds, { id: newCustomId(), name: '', cmd: '' }])

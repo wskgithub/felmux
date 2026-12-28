@@ -1,3 +1,4 @@
+import { validAgentArgs } from '../../src/shared/validation/agents'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_SETTINGS as base, type AppSettings } from '../../src/shared/types'
@@ -107,4 +108,24 @@ test('新 SSH 连接只在写入成功后才可编辑和连接', async () => {
   )
   await writer.save({ connections })
   assert.deepEqual(counts, [0, 1])
+})
+
+test('Agent 参数在设置页和持久化层使用相同的输入范围', () => {
+  assert.equal(validAgentArgs(['/opt/code', '--key=a:b', '@me', 'a'.repeat(200)]), true)
+  assert.equal(validAgentArgs(Array(8).fill('x')), true)
+  for (const invalid of [
+    null,
+    [],
+    Array(1),
+    Array(9).fill('x'),
+    [''],
+    [false],
+    ['a'.repeat(201)],
+    ['$(id)'],
+    ['a b'],
+    ['cmd;'],
+    ['x\n']
+  ]) {
+    assert.equal(validAgentArgs(invalid), false)
+  }
 })

@@ -75,7 +75,7 @@ Run `npm run check`, then `npm run build` and
 
 Keep changes focused. Follow the TypeScript and React conventions nearby.
 Use Chinese comments for non-obvious constraints, keep IPC types in
-`src/shared/types.ts` and use argument arrays when spawning subprocesses.
+`src/shared/contracts/` and use argument arrays when spawning subprocesses.
 Update both languages when changing documented behavior.
 
 The commit convention is `area: 中文摘要 — 详细说明`. Include the reason for

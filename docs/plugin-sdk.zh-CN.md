@@ -66,7 +66,7 @@ npm run plugin -- check "$work/my-panel.tmplugin"
 
 - `id` 必须以小写字母开头，随后可用小写字母、数字和连字符，最多 64 个字符。内置 ID 优先，其次是已安装包和开发目录。ID 同时决定本地存储的来源，发布后请保持稳定。
 - `entry` 是相对路径，指向一个非空 JS 模块。面板默认首次打开时加载。需要从启动时就注册命令或状态栏的插件可使用 `activation: "startup"`。无面板插件默认使用该模式。
-- `termManager.init('my-panel')` 返回 [TmScopedApi](../src/shared/types.ts)。在入口调用 `tm.panel.useTheme()` 可使用宿主提供的表单样式和主题变量。通过 `tm.ui.language()` 获取初始语言，并订阅 `language-changed`。用户在插件中心看到的英文名来自可选的 `locale` 字段。
+- `termManager.init('my-panel')` 返回 [TmScopedApi](../src/shared/contracts/plugins.ts)。在入口调用 `tm.panel.useTheme()` 可使用宿主提供的表单样式和主题变量。通过 `tm.ui.language()` 获取初始语言，并订阅 `language-changed`。用户在插件中心看到的英文名来自可选的 `locale` 字段。
 - 一个包是 UTF-8 JSON，外层为 `{ "format": 1, "files": { "manifest.json": "...", "main.js": "..." } }`。最多 2 MiB、64 个文本文件、单文件 1,000,000 字节，清单最多 64 KiB。只打包 .js、.mjs、.css、.json、.svg 资源。使用以字母或数字开头的 ASCII 文件名。隐藏文件和 node_modules 会被忽略，拒绝符号链接。请在干净的发布目录打包，检查文件列表，避免带入私有配置。
 
 ## 1.4 面板控件

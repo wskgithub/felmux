@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-alpha.3 — 2026-12-28
+
+- 按领域划分共享定义，统一 Agent 校验，保留插件接口。
+- Split shared contracts by domain and reuse agent validation across processes.
+
 ## 1.5.0-alpha.2 — 2026-12-28
 
 - 分离测试、插件工具和打包资源。构建时验证离线插件目录。

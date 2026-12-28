@@ -1,6 +1,6 @@
 {
   "name": "term-manager",
-  "version": "1.5.0-alpha.2",
+  "version": "1.5.0-alpha.3",
   "description": "Felmux — Linux terminal workspace with persistent tmux sessions, split panes, SSH and AI command-line tools",
   "main": "./out/main/index.js",
   "author": "wskgithub <wskgithub@users.noreply.github.com>",
@@ -24,7 +24,7 @@
     "typecheck": "tsc -b",
     "docs:check": "node ci/check-docs.mjs",
     "lint": "eslint --max-warnings 0 src ci tests tools electron.vite.config.ts eslint.config.mjs",
-    "format:check": "prettier --check eslint.config.mjs ci/*.mjs tests/unit/*.test.ts tests/**/*.mjs tools/**/*.ts tests/e2e/testRunner.ts src/main/pluginProtocol.ts src/main/terminalModes.ts tests/e2e/suites src/renderer/src/useAutoSnapshot.ts src/renderer/src/useTerminalReading.ts",
+    "format:check": "prettier --check eslint.config.mjs ci/*.mjs src/shared/validation tests/unit/*.test.ts tests/**/*.mjs tools/**/*.ts tests/e2e/testRunner.ts src/main/pluginProtocol.ts src/main/terminalModes.ts tests/e2e/suites src/renderer/src/useAutoSnapshot.ts src/renderer/src/useTerminalReading.ts",
     "test:plugins": "bash ci/plugin-tools.sh",
     "test:unit": "esbuild tests/unit/unit.ts --bundle --platform=node --alias:electron=./tests/helpers/electron-stub.ts --outfile=node_modules/.tmp/unit.cjs && node node_modules/.tmp/unit.cjs",
     "bench:transport": "TM_BENCH_TRANSPORT=1 npm run test:unit",

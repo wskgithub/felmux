@@ -118,7 +118,7 @@ tm.on('tab-created', async (e) => console.log('new tab', e.id))
 tm.statusbar.setItem('clock', { text: '⏳', onClick: () => tm.tabs.create() })
 ```
 
-API surface (v1; full types in `src/shared/types.ts`, `TmScopedApi`). Under the isolated
+API surface (v1; full types in `src/shared/contracts/plugins.ts`, `TmScopedApi`). Under the isolated
 host the API travels over RPC: methods that return values (`registerCommand` /
 `registerTheme` / `tabs.list` / `tabs.active`) resolve **Promises**; everything else
 keeps its semantics:

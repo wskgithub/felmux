@@ -16,8 +16,9 @@ import {
 export type { AppSettings, ThemeOption } from '../shared/types'
 export { DEFAULT_SETTINGS }
 
-const FONT_SIZE_MIN = 8
-const FONT_SIZE_MAX = 48
+import { FONT_SIZE_MIN, FONT_SIZE_MAX } from '../shared/validation/settings'
+import { AGENT_NAME_MAX, CUSTOM_AGENTS_MAX, validAgentArgs } from '../shared/validation/agents'
+
 const FONT_FAMILY_MAX = 200
 const DEFAULT_PROFILE_MAX = 100
 // 配色方案 id：字符集不含空格与控制字符（/ 为插件命名空间 id 预留）；
@@ -26,14 +27,6 @@ const SCHEME_ID_MAX = 80
 const SCHEME_ID_RE = /^[A-Za-z0-9/_-]+$/
 // agent id（内置注册表/自定义/hiddenAgents 键）：小写字母数字与连字符
 const AGENT_ID_RE = /^[a-z0-9][a-z0-9-]*$/
-const AGENT_NAME_MAX = 40
-const AGENT_ARGV_MAX = 8
-const AGENT_ARG_MAX = 200
-const CUSTOM_AGENTS_MAX = 20
-// argv 白名单：命令名/绝对路径/常见参数形态，禁空格与全部 shell 元字符——
-// 自定义 agent 最终经 tmux sh -c 执行，从输入侧根绝注入面（主进程侧另有
-// shQuote/tmuxToken 双层转义，这里是最外一道）
-const AGENT_ARG_RE = /^[A-Za-z0-9_./=,:@%+-]+$/
 const CONFIG_VERSION = 1
 
 interface ConfigFile extends AppSettings {
@@ -118,17 +111,8 @@ function sanitize(input: unknown, base: AppSettings): AppSettings {
       if (typeof r.name !== 'string') continue
       const name = r.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, AGENT_NAME_MAX)
       if (!name) continue
-      if (!Array.isArray(r.argv) || r.argv.length === 0 || r.argv.length > AGENT_ARGV_MAX) continue
-      const argv: string[] = []
-      let bad = false
-      for (const a of r.argv) {
-        if (typeof a !== 'string' || !a || a.length > AGENT_ARG_MAX || !AGENT_ARG_RE.test(a)) {
-          bad = true
-          break
-        }
-        argv.push(a)
-      }
-      if (bad) continue
+      if (!validAgentArgs(r.argv)) continue
+      const argv = [...r.argv]
       if (list.some((x) => x.id === r.id)) continue
       list.push({ id: r.id, name, argv })
     }

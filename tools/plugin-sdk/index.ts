@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildSync } from 'esbuild'
 import ts from 'typescript'
@@ -7,11 +7,18 @@ import ts from 'typescript'
 // interface and all host bindings out of author projects.
 export function writeSdk(root: string) {
   const types = new Map<string, ts.InterfaceDeclaration | ts.TypeAliasDeclaration>()
-  for (const name of ['types', 'i18n']) {
-    const file = 'src/shared/' + name + '.ts'
+  const rootDir = 'src/shared/contracts'
+  const contracts = readdirSync(rootDir)
+    .filter((f) => f.endsWith('.ts'))
+    .sort()
+    .map((f) => join(rootDir, f))
+  for (const file of [...contracts, 'src/shared/i18n.ts']) {
     const module = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
     for (const node of module.statements)
-      if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) types.set(node.name.text, node)
+      if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) {
+        if (types.has(node.name.text)) throw Error('Ambiguous SDK type: ' + node.name.text)
+        types.set(node.name.text, node)
+      }
   }
   const needed = new Set(['TermManagerGlobal', 'TmScopedApi'])
   const lines: string[] = []
@@ -21,7 +28,8 @@ export function writeSdk(root: string) {
     ts.forEachChild(node, visit)
   }
   for (const key of needed) {
-    const node = types.get(key)!
+    const node = types.get(key)
+    if (!node) throw Error('Unknown SDK type: ' + key)
     visit(node)
     lines.push(node.getText())
   }

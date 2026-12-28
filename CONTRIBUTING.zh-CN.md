@@ -81,7 +81,7 @@ X 属性热生效……
 - TypeScript 和 React 函数组件遵循 ESLint 与 Hooks 规则。Prettier 增量检查测试、脚本和部分应用模块，新增模块时同步扩充 `format:check`。
 - 更新 electron-builder 时复核 `package.json` 中的构建依赖覆盖项，并运行 `npm ci`、`npm ls --all`、依赖审计和三种格式的安装包验证。
 - 注释用中文，且只写代码本身表达不了的约束（为什么这么做、边界条件、坑），不复述代码逻辑。
-- 跨进程共享的类型只写在 `src/shared/types.ts`（单源），不要在主/渲染两侧手抄。
+- 跨进程共享的类型只写在 `src/shared/contracts/`（单源），不要在主/渲染两侧手抄。
 - 涉及进程/命令执行面的改动，保持既有安全约定：列表形参数、不经 shell、不字符串拼接。
 
 ## 身份与隐私
