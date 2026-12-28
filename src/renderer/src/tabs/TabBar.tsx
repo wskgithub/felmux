@@ -1,3 +1,4 @@
+import {canReorder} from './tabModel'
 import { tr } from '../../../shared/i18n'
 import { useShortcutHints } from '../commands/useShortcuts'
 import { TaskStatus } from '../terminal/TaskStatus'
@@ -166,7 +167,7 @@ export function TabBar(props: Props) {
         // 拖拽约束：仅同区（固定态相同）且同组内可重排；跨区/跨组静默忽略，归并只走菜单
         const a = tabs[from]
         const b = tabs[i]
-        if (a?.pinned === b?.pinned && a?.groupId === b?.groupId) onReorder(from, i)
+        if (canReorder(a,b)) onReorder(from, i)
       }}
       onClick={() => onSelect(t.id)}
       onDoubleClick={() => {

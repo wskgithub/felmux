@@ -1,3 +1,5 @@
+import type { ControlStream } from '../../src/main/terminal/controlStream'
+import type { InputQueue } from '../../src/main/terminal/inputQueue'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { nativeTransport, type TransportCodec } from '../../src/main/terminal/nativeTransport'
@@ -24,14 +26,13 @@ function fixture(codec?: TransportCodec | null) {
     modeTail: Map<string, string>
     pending: { inBlock: boolean; seq: string; lines: string[] }[]
     registerPane(id: string, tab: string, pane: string): void
-    onData(chunk: Buffer): void
+    stream: ControlStream
     resetProtocol(): void
     emitOutput(pane: string, chunk: Buffer): void
     fire(line: string): void
     syncPanes(): Promise<void>
     send(line: string, check?: boolean, timeout?: number, end?: () => void): Promise<string[]>
-    inputTimers: Map<string, NodeJS.Timeout>
-    flushInput(id: string): void
+    input: InputQueue
   }
   driver.proc = {}
   driver.tabs.set('a', { alive: true, window: '@1', info: { id: 'a' } })
@@ -44,8 +45,7 @@ function fixture(codec?: TransportCodec | null) {
     return line.startsWith('capture') ? ['snapshot'] : ['0 0 0 bash']
   }
   function flush(id: string) {
-    clearTimeout(driver.inputTimers.get(id))
-    driver.flushInput(id)
+    driver.input.flush(id)
   }
   return { backend, driver, sent, received, flush }
 }
@@ -76,7 +76,7 @@ test('逐字节输入和同批多帧均保持窗格顺序、八进制转义与 U
   for (const size of [1, 7, frame.length * 2]) {
     const { driver, received } = fixture()
     const wire = Buffer.from(frame)
-    for (let i = 0; i < wire.length; i += size) driver.onData(wire.subarray(i, i + size))
+    for (let i = 0; i < wire.length; i += size) driver.stream.accept(wire.subarray(i, i + size))
     assert.deepEqual(received, ['b:other\r\n', 'a:中文\\'])
   }
 })
@@ -128,7 +128,7 @@ test('普通键在本轮末合并发送，各分屏字节顺序不变且无需�
   backend.write('b', 'x')
   backend.write('a', Uint8Array.of(91, 65, 13, 10, 255))
   assert.equal(sent.length, 0)
-  assert.equal(driver.inputTimers.size, 0)
+  assert.equal(driver.input.pendingPastes, 0)
   await Promise.resolve()
   assert.deepEqual(sent, ['send-keys -t %1 -H 1b 5b 41 0d 0a ff', 'send-keys -t %2 -H 78'])
 })
@@ -141,7 +141,7 @@ test('撤销按键后同一窗格的粘贴不会被旧回调抢发', async () =>
   backend.write('a', 'x'.repeat(128))
   await Promise.all([locked, unlocked])
   assert.equal(sent.length, 0)
-  assert.equal(driver.inputTimers.size, 1)
+  assert.equal(driver.input.pendingPastes, 1)
   flush('a')
   assert.deepEqual(sent, ['send-keys -t %1 -l -- "' + '\\170'.repeat(128) + '"'])
 })
@@ -169,9 +169,9 @@ test('暂存窗格到达上限时，已有窗格的追加输出不得淘汰其�
 
 test('断线清除未完成的帧，重连的第一帧从头解析', () => {
   const { driver, received } = fixture()
-  driver.onData(Buffer.from('%output %1 abandoned'))
+  driver.stream.accept(Buffer.from('%output %1 abandoned'))
   driver.resetProtocol()
-  driver.onData(Buffer.from('%output %2 recovered\n'))
+  driver.stream.accept(Buffer.from('%output %2 recovered\n'))
   assert.deepEqual(received, ['b:recovered'])
 })
 
@@ -183,7 +183,7 @@ test('多窗格交替输出，混合 UTF-8、八进制、标题和控制帧按�
   for (let width = 1; width <= 64; width++) {
     const { driver, received } = fixture()
     const data = Buffer.from(bytes)
-    for (let i = 0; i < data.length; i += width) driver.onData(data.subarray(i, i + width))
+    for (let i = 0; i < data.length; i += width) driver.stream.accept(data.subarray(i, i + width))
     assert.equal(received.join(''), 'a:\x1b]2;甲\x1b\\b:🙂a:行\r\n'.repeat(25), 'width ' + width)
   }
 })
@@ -243,7 +243,7 @@ if (process.env.TM_BENCH_TRANSPORT === '1') {
       const frame = Buffer.from('%output %1 ' + 'x'.repeat(size) + '\n')
       measure('frame-' + size + '-chunk-' + width, () => {
         received.length = 0
-        for (let i = 0; i < frame.length; i += width) driver.onData(frame.subarray(i, i + width))
+        for (let i = 0; i < frame.length; i += width) driver.stream.accept(frame.subarray(i, i + width))
         assert.equal(received.length, 1)
         assert.equal(received[0].length, size + 2)
       })
@@ -284,7 +284,7 @@ if (process.env.TM_BENCH_TRANSPORT === '1') {
         received.length = 0
         const bytes = Buffer.from(wire)
         const start = performance.now()
-        for (let i = 0; i < bytes.length; i += 32768) driver.onData(bytes.subarray(i, i + 32768))
+        for (let i = 0; i < bytes.length; i += 32768) driver.stream.accept(bytes.subarray(i, i + 32768))
         if (n >= 5) samples.push(performance.now() - start)
         assert.ok(received.length > 0 && !received.join('').includes('\ufffd'))
       }
@@ -330,7 +330,7 @@ if (nativeTransport) {
       const width = 1 + (next() % 8192)
       for (let at = 0; at < input.length; at += width) {
         const wire = input.subarray(at, at + width)
-        for (const { driver } of [actual, reference]) driver.onData(Buffer.from(wire))
+        for (const { driver } of [actual, reference]) driver.stream.accept(Buffer.from(wire))
       }
       assert.deepEqual(actual.received.splice(0), reference.received.splice(0))
       assert.deepEqual(actual.sent.splice(0), reference.sent.splice(0))
@@ -341,7 +341,7 @@ if (nativeTransport) {
     const reply = '%output %1 ' + 'x'.repeat(1024)
     const block = { inBlock: false, seq: '', lines: [] }
     actual.driver.pending.push(block)
-    actual.driver.onData(Buffer.from('%begin 1 1 1\n' + reply + '\n'))
+    actual.driver.stream.accept(Buffer.from('%begin 1 1 1\n' + reply + '\n'))
     assert.deepEqual(block.lines, [reply])
     assert.deepEqual(actual.received, [])
   })

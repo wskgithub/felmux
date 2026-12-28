@@ -1,113 +1,68 @@
-import { prepareGraphemes, selectUnicode } from '../terminal/unicode'
+import { usePaneEvent } from './usePaneEvent'
+import { useTabGroups } from '../tabs/useTabGroups'
+import { insertTab } from '../tabs/tabModel'
+import { usePreferences,useWorkspaceTheme } from '../settings/usePreferences'
+import { usePluginPanel } from '../plugins/usePluginPanel'
+import { adjacentPane } from '../panes/adjacentPane'
+import { prepareGraphemes,selectUnicode } from '../terminal/unicode'
 import { useGpuPanes } from '../terminal/gpuPanes'
 import { terminalWrites } from '../terminal/terminalWrites'
-import { tr, type Language } from '../../../shared/i18n'
-import { hasOutputMarker, transcript } from '../terminal/transcript'
+import { tr,type Language } from '../../../shared/i18n'
+import { hasOutputMarker,transcript } from '../terminal/transcript'
 import { useAutoSnapshot } from '../workspaces/useAutoSnapshot'
 import { useTerminalReading } from '../terminal/useTerminalReading'
-import { Resources, useIdleTabs } from '../terminal/Resources'
-import { GlobalSearch, highlightHit, type Hit } from '../search/GlobalSearch'
-import { capture, type Workspace, type WindowState } from '../workspaces/workspaceData'
-import { attachStatus, commandLines, detachStatus, markOutput, observeProcesses } from '../terminal/TaskStatus'
-import { PastePrompt, deliver, type Paste } from '../ui/PastePrompt'
-import { activeDialog, ShortcutContext, useShortcuts, type Tool } from '../commands/useShortcuts'
+import { Resources,useIdleTabs } from '../terminal/Resources'
+import { GlobalSearch,highlightHit,type Hit } from '../search/GlobalSearch'
+import { capture,type Workspace,type WindowState } from '../workspaces/workspaceData'
+import { attachStatus,commandLines,detachStatus,markOutput,observeProcesses } from '../terminal/TaskStatus'
+import { PastePrompt,deliver,type Paste } from '../ui/PastePrompt'
+import { activeDialog,ShortcutContext,useShortcuts,type Tool } from '../commands/useShortcuts'
 import type { ClosedTab } from '../tabs/TabPicker'
-import { enableHistory } from '../commands/history'
 import { TerminalStatus } from '../terminal/TerminalStatus'
 import { combo } from '../../../shared/shortcuts'
-import { activePane, inputTargets } from '../panes/panes'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { activePane,inputTargets } from '../panes/panes'
+import { lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { SearchAddon } from '@xterm/addon-search'
 import {
-  api,
-  nextGroupColor,
-  nextGroupName,
-  type AgentEntry,
-  type AppSettings,
-  type PaneGeom,
-  type PluginInfo,
-  type Profile,
-  type SplitDir,
-  type TabGroup,
-  type TermInfo,
-  type ThemeDef,
-  type UnparkedTab,
+api,type AgentEntry,
+type AppSettings,
+type PaneGeom,
+type PluginInfo,
+type Profile,
+type SplitDir,type TermInfo,
+type ThemeDef,
+type UnparkedTab
 } from './api'
-import { settingsWriter, type SaveState } from '../../../shared/settingsWriter'
 import { TabBar } from '../tabs/TabBar'
-import { Sidebar, type SideDropTarget } from '../tabs/Sidebar'
+import { Sidebar } from '../tabs/Sidebar'
 import { PaneLayout } from '../panes/PaneLayout'
 import { TermSearch } from '../search/TermSearch'
 import type { SettingHit } from '../../../shared/settingIndex'
-import { buildCommands, type PaletteCommand } from '../commands/palette'
+import { buildCommands,type PaletteCommand } from '../commands/palette'
 import type { StartupState } from '../../../shared/types'
-import { ContextMenu, CopyIcon, PasteIcon, SplitHIcon, SplitVIcon, MaximizeIcon, XIcon, BotIcon, GearIcon, type MenuEntry } from '../ui/ContextMenu'
+import { ContextMenu,CopyIcon,PasteIcon,SplitHIcon,SplitVIcon,MaximizeIcon,XIcon,BotIcon,GearIcon,type MenuEntry } from '../ui/ContextMenu'
 import {
-  applyUiVars,
-  pickScheme,
-  rememberSchemeVars,
-  rememberTheme,
-  resolveDark,
-  subscribeScheme,
+pickScheme,resolveDark
 } from './theme'
 import { THEME_UI_VARS } from '../../../shared/themes'
 import { setupE2E } from '../../../../tests/e2e/renderer/driver'
 
-// 拉回前台时守住「固定块在头部连续、同组连续」。固定与分组互斥
-function insertTab(ts: TermInfo[], tab: TermInfo): TermInfo[] {
-  if (tab.pinned) {
-    let anchor = -1
-    for (let i = 0; i < ts.length; i++) if (ts[i]!.pinned) anchor = i
-    const next = [...ts]
-    next.splice(anchor + 1, 0, { ...tab, groupId: undefined })
-    return next
-  }
-  if (tab.groupId) {
-    let at = -1
-    for (let i = 0; i < ts.length; i++) if (ts[i]!.groupId === tab.groupId) at = i
-    if (at < 0) return [...ts, tab]
-    const next = [...ts]
-    next.splice(at + 1, 0, tab)
-    return next
-  }
-  return [...ts, tab]
-}
 import { PluginPermissionModal } from '../plugins/PluginPermissionModal'
 import { SessionPrompt } from '../session/SessionPrompt'
 import {
-  dispatchTermData,
-  emitTmEvent,
-  focusPanelFrame,
-  revealInFiles,
-  initPluginHost,showPanel,
-  loadCodePlugins,
-  onHostChange,
-  setActivePanel,
-  type HostSnapshot,
-  type PluginPermPrompt,
+dispatchTermData,
+emitTmEvent,initPluginHost,loadCodePlugins,
+onHostChange,type HostSnapshot,
+type PluginPermPrompt
 } from '../plugins/pluginHost'
-import {pluginLabel} from '../../../shared/pluginRuntime'
+import { pluginLabel } from '../../../shared/pluginRuntime'
 import { PluginPanel } from '../plugins/PluginPanel'
 import { PluginStatusBar } from '../plugins/PluginStatusBar'
 
 // agent 子菜单条目的首字母圆标（monogram）：不引入品牌资产，取显示名首字符
 function agentMono(name: string): string {
   return (name.trim()[0] ?? '?').toUpperCase()
-}
-
-// 摘出标签并给出插回锚点：原本在组内则锚在原组块末尾之后（原地改组会把同组切成
-// 前后两段，破坏「同组连续」不变量），未分组则锚在原位置
-function takeTabOut(ts: TermInfo[], id: string): { list: TermInfo[]; tab: TermInfo; insertAt: number } {  const idx = ts.findIndex((t) => t.id === id)
-  const tab = ts[idx]
-  const list = ts.filter((_, i) => i !== idx)
-  let insertAt = idx
-  if (tab.groupId) {
-    let last = -1
-    for (let i = 0; i < list.length; i++) if (list[i].groupId === tab.groupId) last = i
-    if (last >= 0) insertAt = last + 1
-  }
-  return { list, tab, insertAt }
 }
 
 const CommandPalette = lazy(() => import('../commands/CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
@@ -131,12 +86,6 @@ function PendingDialog({ close }: { close: () => void }) {
 const emptyPanes: PaneGeom[] = []
 const noGpu = new Set<string>()
 
-// Memoized layouts must still use the latest broadcast, paste and permission state.
-function usePaneEvent<A extends unknown[]>(fn: (...args: A) => void) {
-  const latest = useRef(fn)
-  latest.current = fn
-  return useCallback((...args: A) => latest.current(...args), [])
-}
 
 export default function App({ language, initial }: { language: Language; initial: StartupState }) {
   useEffect(() => {
@@ -155,23 +104,13 @@ export default function App({ language, initial }: { language: Language; initial
   const [pluginInfos, setPluginInfos] = useState<PluginInfo[]>(initial.plugins)
   // themes 目录的配色方案（不含内建/插件包），themes:list 每次调用都重扫。
   const [themeList, setThemeList] = useState<ThemeDef[]>(initial.themes)
-  const [{settings, draft, saveState}, setPreferences] = useState({
-    settings: initial.settings, draft: initial.settings, saveState: 'idle' as SaveState
-  })
-  const [writer] = useState(() => settingsWriter(
-    initial.settings,
-    (patch) => api.setSettings(patch),
-    (settings, saveState, draft) => setPreferences({ settings, saveState, draft })
-  ))
+  const {settings,draft,saveState,writer} = usePreferences(initial.settings)
   // 关标签 / 关程序 / 启动恢复，三张确认框互斥
   const [choice, setChoice] = useState<
     { type: 'tab'; id: string; pane?: string } | { type: 'quit' } | { type: 'boot' } | null
   >(null)
   const choiceRef = useRef(choice)
   choiceRef.current = choice
-  useEffect(() => {
-    enableHistory(settings.commandHistory, settings.historyDays, settings.historyExclusions)
-  }, [settings.commandHistory, settings.historyDays, settings.historyExclusions])
   const gpuPanes = useGpuPanes(settings.gpuRendering, activeId, activePanes[activeId], tabs, paneGeoms)
   const currentPanes = paneGeoms[activeId]
   useEffect(() => {
@@ -241,14 +180,28 @@ export default function App({ language, initial }: { language: Language; initial
         } else if (!activeDialog()) focusActiveTerm()
       })
   }
-  // 标签分组：UI 态由渲染层维护，经 session:sync 上报主进程随会话持久化（跨重启恢复）
-  const [groups, setGroups] = useState<TabGroup[]>([])
-  // 广播中的组 id：纯运行时态，刻意不进 session:sync——重启/重开应用后广播一律
-  // 复位为关，避免用户忘记广播仍开着而把密码敲进多台机器
-  const [pausedGroup, pauseBroadcast] = useState('')
-  const [broadcastGroups, setBroadcastGroups] = useState<Set<string>>(() => new Set())
-  const broadcastRef = useRef(new Set<string>())
-  broadcastRef.current = broadcastGroups
+  const tabsRef = useRef<TermInfo[]>([])
+  const {
+    groups,
+    setGroups,
+    groupsRef,
+    pausedGroup,
+    pauseBroadcast,
+    broadcastGroups,
+    broadcastRef,
+    pruneGroups,
+    reorder,
+    togglePin,
+    addToNewGroup,
+    moveToGroup,
+    removeFromGroup,
+    dissolveGroup,
+    toggleGroupBroadcast,
+    sidebarDrop,
+    renameGroup,
+    setGroupColor,
+    toggleGroupCollapse
+  } = useTabGroups(tabsRef, setTabs, settings.groupBroadcast)
   // 终端右键菜单：坐标 + 打开瞬间的可复制状态与目标 pane（随打开冻结，避免
   // 后续选择/焦点变化影响已开菜单；右键前的 mousedown 已把该 pane 切成活跃）
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; canCopy: boolean; termId: string } | null>(null)
@@ -283,15 +236,7 @@ export default function App({ language, initial }: { language: Language; initial
   // 代码级插件（L3）的注册物快照：面板命令/动态主题/状态栏项/面板清单。
   // pluginHost 单订阅推送，插件脚本异步注册时经 onHostChange 到达这里
   const [hostSnap, setHostSnap] = useState<HostSnapshot>({ commands: [], themes: [], panels: [], runtime: {} })
-  // 插件面板（panel 型代码插件的可见宿主）：开关与激活项是纯运行时态（同
-  // paletteOpen，不持久化）；body 容器 ref 交给 pluginHost 命令式挂帧
-  const [pluginPanelOpen, setPluginPanelOpen] = useState(false)
-  const [activePanel, setActivePanel_] = useState<string | null>(null)
-  const [pendingFile, setPendingFile] = useState<{ path: string } | null>(null)
-  const fileRequest = useRef(0)
   const pluginPanelBodyRef = useRef<HTMLDivElement>(null)
-  const pluginPanelOpenRef = useRef(false)
-  pluginPanelOpenRef.current = pluginPanelOpen
   // 用户手动重命名后，shell 上报的标题不再覆盖
   const [tabDirectories, setTabDirectories] = useState<Record<string, string>>({})
   const updateTabDirectory = useCallback((id: string, cwd: string) => {
@@ -346,7 +291,6 @@ export default function App({ language, initial }: { language: Language; initial
     if (t || buf.length < 400) buf.push(d) // 上限防永不注册的 id 泄漏
     earlyData.current.set(id, buf)
   }
-  const tabsRef = useRef<TermInfo[]>([])
   const activeRef = useRef('')
   tabsRef.current = tabs
   activeRef.current = activeId
@@ -370,8 +314,6 @@ export default function App({ language, initial }: { language: Language; initial
   const activePaneOf = useCallback((tabId: string) =>
     activePane(tabId, paneGeomsRef.current[tabId], activePanesRef.current[tabId]), [])
   const resolveActiveTermId = useCallback(() => activePaneOf(activeRef.current), [activePaneOf])
-  const groupsRef = useRef<TabGroup[]>([])
-  groupsRef.current = groups
   const pluginInfosRef = useRef<PluginInfo[]>([])
   pluginInfosRef.current = pluginInfos
   // 合并视图：用户 profiles + 插件注入的 profile（id 已是「插件:局部」全局唯一）。
@@ -395,44 +337,12 @@ export default function App({ language, initial }: { language: Language; initial
   const settingsRef = useRef(settings)
   settingsRef.current = settings
 
-  // 主题三态 → 实际深浅：显式深/浅是常量；system 跟随 prefers-color-scheme
-  // （主进程 themeSource 驱动，含运行中的系统深浅切换），订阅同一通路即可全覆盖
-  const theme = settings.theme
-  const dark = useSyncExternalStore(subscribeScheme, () => resolveDark(theme))
-  // 生效配色方案：themes 异步加载前列表为空 → pickScheme 回退内建，数据到位自然切换；
-  // memo 保证无关渲染不产生新对象（下面的 [scheme] effect 靠引用相等去重）
-  const scheme = useMemo(
-    () => pickScheme(themeDefs, dark, settings),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [themeDefs, dark, settings.darkTheme, settings.lightTheme]
-  )
-  // 深浅落到 <html data-theme>（CSS 变量组挂这里），并记 localStorage 供下次启动预应用
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    rememberTheme(theme)
-  }, [dark, theme])
-  // 自定义配色的 UI 变量走 <html> 内联样式覆盖 :root 基线（清除即回退级联），
-  // 同时缓存两侧最近生效值，供 preapplyTheme 防自定义主题首帧闪内建色
-  useEffect(() => {
-    applyUiVars(scheme.ui)
-    rememberSchemeVars(dark, scheme)
-    // 等宿主的 CSS 变量生效后再通知插件读取，包含系统深浅切换。
-    emitTmEvent('scheme-changed', { schemeId: scheme.id })
-  }, [scheme, dark])
+  const {scheme,dark} = useWorkspaceTheme(settings,themeDefs)
   // xterm 画布不走 CSS：所有已开终端随方案整体换调色板（partial 已在 pickScheme
   // 与内建合并成套，不会出现缺省色打回 xterm 默认的问题）
   useEffect(() => {
     for (const t of terms.current.values()) t.options.theme = scheme.terminal
   }, [scheme])
-
-  // 总开关关闭时广播态全部撤下（设置页即时生效）：组头开关随 UI 消失，
-  // 残留的广播组会让输入悄悄复制，必须显式清空
-  useEffect(() => {
-    if (!settings.groupBroadcast) {
-      setBroadcastGroups(new Set())
-      pauseBroadcast('')
-    }
-  }, [settings.groupBroadcast])
 
   useEffect(() => {
     if (!activeId) return
@@ -449,18 +359,18 @@ export default function App({ language, initial }: { language: Language; initial
   }, [activeId, focusedId])
 
   // 正常变化合并上报，停泊和退出前立即刷新，避免刚改过的标题或分组丢失。
-  const syncSession = () => {
+  const syncSession = useCallback(() => {
     api.syncSession({
       tabs: tabsRef.current.map((t) => ({ ...t, renamed: renamed.current.has(t.id) })),
       groups: groupsRef.current,
       activeId: activeRef.current
     })
-  }
+  }, [groupsRef])
   useEffect(() => {
     if (!tabs.length) return
     const timer = setTimeout(syncSession, 300)
     return () => clearTimeout(timer)
-  }, [tabs, groups, activeId])
+  }, [tabs, groups, activeId, syncSession])
 
   const applySettings = useCallback((patch: Partial<AppSettings>) => {
     void writer.save(patch).then(() => {
@@ -479,7 +389,7 @@ export default function App({ language, initial }: { language: Language; initial
     if (gid) {
       setGroups((gs) => gs.map((g) => (g.id === gid && g.collapsed ? { ...g, collapsed: false } : g)))
     }
-  }, [activePaneOf])
+  }, [activePaneOf, setGroups])
 
   const focusActiveTerm = useCallback(() => {
     terms.current.get(resolveActiveTermId())?.focus()
@@ -518,6 +428,16 @@ export default function App({ language, initial }: { language: Language; initial
     return info
   }, [])
 
+  const {
+    pluginPanelOpen,
+    setPluginPanelOpen,
+    activePanel,
+    selectPluginPanel,
+    togglePluginPanel,
+    openFileLink
+  } = usePluginPanel({
+  hostSnap,settingsOpen,settingsOpenRef,settings,paneGeoms,tabs,tabOfPane,activeRef,showNotice,focusActiveTerm,setPermPrompts
+  })
   const previewChange = usePaneEvent((id: string, path: string) => openFileLink(id, path, true))
   useLayoutEffect(() => {
     let alive = true
@@ -692,7 +612,7 @@ export default function App({ language, initial }: { language: Language; initial
       window.cancelIdleCallback(agentScan)
       window.removeEventListener('focus', refreshAgents)
     }
-  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, initial.firstTab, initial.firstTabError, newTab, previewChange, refreshAgents, showNotice])
+  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, initial.firstTab, initial.firstTabError, newTab, previewChange, refreshAgents, showNotice, setPluginPanelOpen, groupsRef, setGroups])
 
   // 在指定目录（dir，外部指名）或某 pane 的当前工作目录（fromTermId，右键菜单）
   // 新标签启动 AI Agent：与 newTab 同构收尾。解析失败主进程已回退为普通终端标签
@@ -844,21 +764,7 @@ export default function App({ language, initial }: { language: Language; initial
     }
     const cur = panes.find((p) => p.id === activePaneOf(tabId))
     if (!cur) return
-    let best: PaneGeom | undefined
-    for (const p of panes) {
-      if (p.id === cur.id) continue
-      const overlapY = p.y < cur.y + cur.rows && p.y + p.rows > cur.y
-      const overlapX = p.x < cur.x + cur.cols && p.x + p.cols > cur.x
-      if (dir === 'left' && p.x + p.cols <= cur.x && overlapY) {
-        if (!best || p.x > best.x) best = p
-      } else if (dir === 'right' && p.x >= cur.x + cur.cols && overlapY) {
-        if (!best || p.x < best.x) best = p
-      } else if (dir === 'up' && p.y + p.rows <= cur.y && overlapX) {
-        if (!best || p.y > best.y) best = p
-      } else if (dir === 'down' && p.y >= cur.y + cur.rows && overlapX) {
-        if (!best || p.y < best.y) best = p
-      }
-    }
+    const best = adjacentPane(panes,cur,dir)
     if (best) {
       if (swap) void swapPanes(cur.id, best.id)
       else focusPane(best.id)
@@ -924,7 +830,7 @@ export default function App({ language, initial }: { language: Language; initial
   const pluginCommands: PaletteCommand[] = useMemo(() => {
     const out: PaletteCommand[] = []
     for (const info of pluginInfos) {
-      if(info.panel&&!info.disabled)out.push({key:'panel:'+info.id,label:tr('打开插件 · {0}',pluginLabel(info).name),keywords:'plugin panel '+info.id,action:()=>{setActivePanel_(info.id);setPluginPanelOpen(true)}})
+      if(info.panel&&!info.disabled)out.push({key:'panel:'+info.id,label:tr('打开插件 · {0}',pluginLabel(info).name),keywords:'plugin panel '+info.id,action:()=>{selectPluginPanel(info.id);setPluginPanelOpen(true)}})
       for (const c of info.commands) {
         const base = { key: `plugin:${info.id}:${c.id}`, label: c.label, keywords: c.keywords, hint: c.hint }
         if (c.action.type === 'launch') {
@@ -957,16 +863,6 @@ export default function App({ language, initial }: { language: Language; initial
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pluginInfos, allProfiles, themeDefs, language])
-
-  // 组内最后一个成员离开（关闭/移出/固定）时组自动消失
-  const pruneGroups = (ts: TermInfo[]) => {
-    setGroups((gs) => {
-      const live = new Set(ts.map((t) => t.groupId).filter((g): g is string => !!g))
-      const next = gs.filter((g) => live.has(g.id))
-      if (next.length !== gs.length) groupsRef.current = next
-      return next.length === gs.length ? gs : next
-    })
-  }
 
   // 从界面拿掉标签，不碰 tmux。先写 ref，避免紧接着的 term:exit 还把已关标签画成「会话已退出」
   const removeTabs = (ids: string[]) => {
@@ -1089,192 +985,9 @@ export default function App({ language, initial }: { language: Language; initial
     setTabs((ts) => ts.map((t) => (t.id === tabId ? { ...t, title } : t)))
   }
 
-  const reorder = (from: number, to: number) => {
-    setTabs((ts) => {
-      const next = [...ts]
-      const [moved] = next.splice(from, 1)
-      next.splice(to, 0, moved)
-      return next
-    })
-  }
-
-  // ── 固定/分组操作。不变量：固定标签是数组头部连续块、同组标签连续、固定标签永无 groupId ──
-
-  // 固定：移到固定块尾并移出原组（固定与分组互斥）；取消固定：移到未固定区头部
-  const togglePin = (id: string) => {
-    const ts = tabsRef.current
-    const t = ts.find((x) => x.id === id)
-    if (!t) return
-    const rest = ts.filter((x) => x.id !== id)
-    // 锚点 = 其余标签里最后一个固定标签：固定插到它后面（固定块尾），取消固定也插到它后面（未固定区头）
-    let anchor = -1
-    for (let i = 0; i < rest.length; i++) if (rest[i].pinned) anchor = i
-    const updated: TermInfo = t.pinned ? { ...t, pinned: false } : { ...t, pinned: true, groupId: undefined }
-    const next = [...rest.slice(0, anchor + 1), updated, ...rest.slice(anchor + 1)]
-    setTabs(next)
-    pruneGroups(next)
-  }
-
-  // 归入新组：同步建组（默认名+轮选色）并返回组对象，供 TabBar 把组头置入重命名编辑态
-  const addToNewGroup = (id: string): TabGroup => {
-    const group: TabGroup = {
-      id: crypto.randomUUID(),
-      name: nextGroupName(groupsRef.current),
-      color: nextGroupColor(groupsRef.current),
-    }
-    setGroups((gs) => [...gs, group])
-    const { list, tab, insertAt } = takeTabOut(tabsRef.current, id)
-    const next = [...list.slice(0, insertAt), { ...tab, groupId: group.id }, ...list.slice(insertAt)]
-    setTabs(next)
-    // 原组可能因此变空（换组场景）
-    pruneGroups(next)
-    return group
-  }
-
-  // 移入既有组：改组并挪到目标组块末尾
-  const moveToGroup = (id: string, gid: string) => {
-    const { list, tab } = takeTabOut(tabsRef.current, id)
-    let at = list.length
-    for (let i = 0; i < list.length; i++) if (list[i].groupId === gid) at = i + 1
-    const next = [...list.slice(0, at), { ...tab, groupId: gid }, ...list.slice(at)]
-    setTabs(next)
-    pruneGroups(next)
-  }
-
-  // 移出组：挪到原组块右侧（原地清组会切断组）
-  const removeFromGroup = (id: string) => {
-    const { list, tab, insertAt } = takeTabOut(tabsRef.current, id)
-    const next = [...list.slice(0, insertAt), { ...tab, groupId: undefined }, ...list.slice(insertAt)]
-    setTabs(next)
-    pruneGroups(next)
-  }
-
-  // 解散组：成员就地变回未分组（连续块整体清组不会切断任何东西，无需挪位）
-  const dissolveGroup = (gid: string) => {
-    setTabs(tabsRef.current.map((t) => (t.groupId === gid ? { ...t, groupId: undefined } : t)))
-    setGroups((gs) => gs.filter((g) => g.id !== gid))
-    setBroadcastGroups((bs) => {
-      if (!bs.has(gid)) return bs
-      const next = new Set(bs)
-      next.delete(gid)
-      return next
-    })
-  }
-
-  // 组内广播开关（总开关 groupBroadcast 开启时组头/组菜单可见）
-  const toggleGroupBroadcast = (gid: string) => {
-    pauseBroadcast((paused) => paused === gid ? '' : paused)
-    setBroadcastGroups((bs) => {
-      const next = new Set(bs)
-      if (next.has(gid)) next.delete(gid)
-      else next.add(gid)
-      return next
-    })
-  }
-
   // 分组侧栏开关（持久化设置；侧栏开启时标签栏隐藏，侧栏承担全部管理）
   const toggleSidebar = () => {
     applySettings({ sidebarVisible: !settingsRef.current.sidebarVisible })
-  }
-
-  // 插件面板开关（Ctrl+Shift+G / palette / 标签栏按钮三入口）：打开时把焦点
-  // 交给面板帧（键鼠直达插件 UI），关闭归还活跃终端。无面板插件时打开只是
-  // 空壳（header 关闭钮可退）——面板插件的加载走 plugins:list 常规链路
-  const togglePluginPanel = () => {
-    const next = !pluginPanelOpenRef.current
-    setPluginPanelOpen(next)
-    if (!next) focusActiveTerm()
-  }
-  // 切换可见面板帧（多面板插件共用一个 body 区）：pluginHost 侧同步显隐，
-  // 渲染层 state 驱动 header 高亮，焦点随切换进帧
-  const selectPluginPanel = (pluginId: string) => {
-    setActivePanel_(pluginId)
-  }
-
-  // 全局快捷键只在初次渲染时绑定，等面板可见且帧已加载再交接焦点。
-  const focusSelectedPanel = usePaneEvent((id: string) => {
-    // Opening a preview from output should leave the user free to keep typing in the CLI.
-    if (!pendingFile) focusPanelFrame(id)
-  })
-  const panelId = hostSnap.panels.find((p) => p.pluginId === activePanel)?.pluginId ??
-    hostSnap.panels.find(p=>p.builtin&&p.pluginId==='files')?.pluginId ?? hostSnap.panels[0]?.pluginId
-  useEffect(() => {
-    setPermPrompts(showPanel(pluginPanelOpen&&!settingsOpen&&panelId?panelId:null))
-    if (!panelId) return
-    setActivePanel_(panelId)
-    setActivePanel(panelId)
-    if (pluginPanelOpen&&!settingsOpen) focusSelectedPanel(panelId)
-  }, [pluginPanelOpen, panelId, settingsOpen, focusSelectedPanel])
-
-  const openFileLink = async (id: string, raw: string, gitPath = false) => {
-    const request = ++fileRequest.current
-    const tab = tabOfPane(id)
-    const profileId = (tab && paneGeoms[tab]?.find(p => p.id === id)?.profileId) ??
-      tabs.find(t => t.id === tab)?.profileId
-    if (settings.connections.some(c => c.id === profileId)) {
-      showNotice(tr('SSH 会话中的路径无法在本机预览'))
-      return
-    }
-    if (!hostSnap.panels.some(p => p.builtin && p.pluginId === 'files')) {
-      showNotice(tr('请在设置中启用内置文件面板'))
-      return
-    }
-    const path = gitPath ? raw : await api.resolveFileLink(id, raw).catch(() => undefined)
-    if (request !== fileRequest.current || activeRef.current !== tab || settingsOpenRef.current) return
-    if (!path) {
-      showNotice(tr('无法解析本机文件路径'))
-      return
-    }
-    setPendingFile({ path })
-    setActivePanel_('files')
-    setPluginPanelOpen(true)
-  }
-
-  // The first click may have to wait for a permission decision and a lazy iframe.
-  // Discard it if the user closes the panel or chooses another plugin.
-  const filesState = hostSnap.runtime.files?.state
-  useEffect(() => {
-    if (!pendingFile) return
-    if (pluginPanelOpen && !settingsOpen && panelId === 'files') {
-      if (filesState === 'prompt' || filesState === 'idle' || filesState === 'loading') return
-      if (filesState !== 'running' || !revealInFiles(pendingFile.path)) {
-        showNotice(tr('无法预览，请检查内置文件面板及其读取权限'))
-      }
-    }
-    setPendingFile(null)
-  }, [pendingFile, pluginPanelOpen, settingsOpen, panelId, filesState, showNotice])
-
-  // 侧栏树拖拽落点执行（不变量仍由本组件单点维护）：
-  // 组头落点 = 入组（固定标签永不入组、同组无意义，静默忽略）；标签行落点 =
-  // 同父（固定态与分组都相同）重排；分组标签落到未分组行 = 出组后插到目标旁
-  //（单次数组操作完成，避免两次 setTabs 之间索引漂移）
-  const sidebarDrop = (fromId: string, target: SideDropTarget) => {
-    const ts = tabsRef.current
-    const from = ts.find((t) => t.id === fromId)
-    if (!from) return
-    if (target.kind === 'group') {
-      if (from.pinned || from.groupId === target.groupId) return
-      moveToGroup(fromId, target.groupId)
-      return
-    }
-    const to = ts.find((t) => t.id === target.id)
-    if (!to || to.id === fromId) return
-    if (from.pinned === to.pinned && from.groupId === to.groupId) {
-      reorder(ts.findIndex((t) => t.id === fromId), ts.findIndex((t) => t.id === to.id))
-      return
-    }
-    // 其余组合（未分组入组行走菜单/拖组头、固定↔未固定交叉）静默忽略
-    if (!from.groupId || to.groupId || from.pinned !== to.pinned) return
-    const { list, tab, insertAt } = takeTabOut(ts, fromId)
-    const cleared = [...list.slice(0, insertAt), { ...tab, groupId: undefined }, ...list.slice(insertAt)]
-    const src = cleared.findIndex((t) => t.id === fromId)
-    const dst = cleared.findIndex((t) => t.id === to.id)
-    if (src < 0 || dst < 0) return
-    const next = [...cleared]
-    const [moved] = next.splice(src, 1)
-    next.splice(dst, 0, moved)
-    setTabs(next)
-    pruneGroups(next)
   }
 
   const locked = (id: string) => !!paneGeomsRef.current[tabOfPane(id) ?? id]?.find((p) => p.id === id)?.readOnly
@@ -1307,18 +1020,6 @@ export default function App({ language, initial }: { language: Language; initial
       } else setCreateError(tr('粘贴目标已变化，已取消发送'))
     }
     focusActiveTerm()
-  }
-
-  const renameGroup = (gid: string, name: string) => {
-    setGroups((gs) => gs.map((g) => (g.id === gid ? { ...g, name } : g)))
-  }
-
-  const setGroupColor = (gid: string, color: string) => {
-    setGroups((gs) => gs.map((g) => (g.id === gid ? { ...g, color } : g)))
-  }
-
-  const toggleGroupCollapse = (gid: string) => {
-    setGroups((gs) => gs.map((g) => (g.id === gid ? { ...g, collapsed: !g.collapsed } : g)))
   }
 
   // 激活标签：切入折叠组的成员时自动展开该组（点选与 Ctrl+Tab 共用）。
@@ -1813,7 +1514,7 @@ export default function App({ language, initial }: { language: Language; initial
               connect={(id) => { setSettingsSection(null); void newTab(id) }}
               onPluginsChanged={refreshProfiles}
               runtime={hostSnap.runtime}
-              onOpenPlugin={id=>{setSettingsOpen(false);setSettingsSection(null);setActivePanel_(id);setPluginPanelOpen(true)}}
+              onOpenPlugin={id=>{setSettingsOpen(false);setSettingsSection(null);selectPluginPanel(id);setPluginPanelOpen(true)}}
               onChange={applySettings}
               onClose={() => {
                 setSettingsOpen(false)

@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-alpha.6 — 2026-12-28
+
+- 分离 tmux 帧解析、输入队列和启动参数。统一拖拽规则，修复取消固定后的标签无法互换问题。
+- Isolate tmux framing, input queues and shell arguments. Restore reordering between unpinned and new tabs.
+
 ## 1.5.0-alpha.5 — 2026-12-28
 
 - 按功能组织渲染层，拆分设置分区并保留 Agent 编辑草稿。
