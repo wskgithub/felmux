@@ -421,6 +421,7 @@ test('session permission choices restrict each bridge and expire on reload', (t)
     reg.decide('sample', key, true, { omit: ['input', 'write', 'https://example.org'], session: true })
   )
   assert.deepEqual(reg.effectiveFs('sample'), ['read'])
+  assert.deepEqual(reg.getMeta('sample')?.terminal, ['tabs'])
   assert.deepEqual(reg.effectiveConnect('sample'), [])
   assert.equal(allowedMethod(reg.list()[0], 'terminals.write', []), false)
   assert.equal(allowedMethod(reg.list()[0], 'tabs.list', []), true)
@@ -449,6 +450,21 @@ test('read-only project signals follow a real repository with spaces', async (t)
   assert.match(result.status, /notes/)
   assert.match(result.history, /first snapshot/)
   assert.match(result.diff, /\+after/)
+  assert.equal('root' in result, false)
+  git('restore', 'notes')
+  git('mv', 'notes', 'notes -> today.md')
+  writeFileSync(join(root, 'draft\nname.txt'), 'draft')
+  const nested = join(root, 'nested')
+  mkdirSync(nested)
+  const snapshot = await readGit(nested, true)
+  assert.equal(snapshot.root, root)
+  assert.deepEqual(
+    snapshot.changes?.map((r) => [r.code, r.path, r.from]),
+    [
+      ['R ', 'notes -> today.md', 'notes'],
+      ['??', 'draft\nname.txt', undefined]
+    ]
+  )
   const stats = await readSystem()
   assert.ok(stats.total > 0 && stats.free >= 0 && stats.cores >= 1)
 })
@@ -507,6 +523,9 @@ test('lazy panels request access on first open, denied terminal grants never exe
   assert.ok(!allowedMethod(p, 'terminals.write', []))
   assert.ok(!allowedMethod(p, 'tabs.create', []))
   assert.ok(!allowedMethod(p, 'constructor', []))
+  const git = { ...p, id: 'git-workbench', permissions: { terminal: ['git' as const] } }
+  assert.equal(allowedMethod(git, 'insights.previewChange', []), false)
+  assert.equal(allowedMethod({ ...git, builtin: true }, 'insights.previewChange', []), true)
   p.permDecision!.denied = true
   assert.equal(activationState(p, true), 'denied')
   assert.ok(!allowedMethod(p, 'sub', []))

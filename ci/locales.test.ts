@@ -38,7 +38,8 @@ test('all translations preserve placeholders and all files panel messages are tr
       assert.deepEqual(placeholders(translation), placeholders(source), source)
     }
   }
-  for (const [, key] of readFileSync('plugins-builtin/files/main.js', 'utf8').matchAll(/\btr\('([^']+)'/g)) {
-    assert.ok(Object.hasOwn(panel, key), key)
+  for (const file of ['main.js', 'preview.js']) {
+    const source = readFileSync('plugins-builtin/files/' + file, 'utf8')
+    for (const [, key] of source.matchAll(/\btr\('([^']+)'/g)) assert.ok(Object.hasOwn(panel, key), key)
   }
 })

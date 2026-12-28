@@ -7,6 +7,15 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## 1.4.0 — 2026-12-27
 
+- 升级八个官方插件。Git 改动可直接预览，系统监控新增趋势，片段可分类和置顶。支持日志定位与暂停滚动、JSON 树与路径复制、编码实时转换、任务结果筛选、文件导航与预览复制。插件 SDK 和新建模板提供可选的双语面板控件。
+- All eight bundled panels gain new interactions. Preview Git changes, track resource trends, pin snippets, freeze logs, copy JSON paths, convert text live, filter task results and navigate Files. The SDK and templates include optional bilingual controls.
+
+- 单击终端中的本地文件链接或路径，右侧文件面板会自动打开并预览目标。程序接管鼠标时可用 Shift + 单击。
+- Click local OSC 8 links and paths in the terminal to preview them in Files. Use Shift + click when a program captures the mouse.
+
+- 右侧文件栏支持缩放图片、静态预览 HTML、阅读 Markdown 和格式化 JSON。可拖动调整预览高度，按 Enter 放大，按 Esc 返回列表。刷新保留选中的文件。
+- The Files panel now supports image zoom, static HTML, Markdown and formatted JSON. Drag to resize, press Enter to expand and Esc to return. Refresh keeps the selected file.
+
 - Term Manager 更名为 **Felmux**。deb 和 rpm 增加 `felmux` 命令，保留 `term-manager`、应用标识、配置路径、插件和 tmux 会话。升级无需迁移数据。
 - 新版设置提供夜航与晨光配色、文字和终端预览、保存反馈、失败重试及撤销。在命令面板输入 `?休眠` 直达对应选项。标签和侧栏共用搜索，插件中心支持筛选。
 - 拖动分隔线预览目标行列数，按 Esc 取消。可用键盘调整尺寸。后台终端支持搜索，结束进程前需再次确认。

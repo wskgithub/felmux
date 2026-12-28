@@ -23,6 +23,8 @@ import type {
   PluginFsScope,
   PluginInfo,
   TermInfo,
+  GitWorkbenchSnapshot,
+  SystemSnapshot,
   ThemeDef,
   ThemeOption,
   TmPanelEntry,
@@ -37,7 +39,9 @@ import type { PaletteCommand } from './palette'
 export interface PluginHostDeps {
   newTab(profileId?: string, cwd?: string): Promise<TermInfo | undefined>
   activateTab(id: string): void
-  insight(id: string, request: string, kind: 'git' | 'system'): Promise<unknown>
+  insight(id: string, request: string, pane: string, kind: 'git' | 'system'): Promise<GitWorkbenchSnapshot | SystemSnapshot>
+  activePane(): string
+  previewChange(pane: string, path: string): void
   selection(): string
   showNotice(text: string): void
   getTabs(): TermInfo[]
@@ -346,16 +350,35 @@ function validToken(t: unknown): t is number {
  * 这里重建为向帧推送 invoke/event/data 的桩）
  */
 function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown> {
+  let preview: ((index: number) => boolean) | undefined
   let lastSample = 0
   const sample = (kind: 'git' | 'system') => {
     const request = frames.get(id)?.info.requestId
     if (!deps || !request || Date.now() - lastSample < 500) throw Error('Please wait')
     lastSample = Date.now()
-    return deps.insight(id, request, kind)
+    const pane = deps.activePane()
+    preview = undefined
+    return deps.insight(id, request, pane, kind).then(result => {
+      if (!('changes' in result)) return result
+      const { root, ...info } = result
+      // Keep absolute paths in the host. Only allow rows from this frame's
+      // latest snapshot, while the same panel and terminal are still active.
+      preview = (index) => {
+        const path = info.changes?.[index]?.path
+        if (!deps || deps.activePane() !== pane || !root?.startsWith('/') || !path ||
+            path.startsWith('/') || path.split('/').includes('..') || path.includes('\ufffd')) return false
+        deps.previewChange(pane, root.replace(/\/$/, '') + '/' + path)
+        return true
+      }
+      return info
+    })
   }
   let notified = 0
   return {
     'insights.git': () => sample('git'),
+    'insights.previewChange': (index) =>
+      id === 'git-workbench' && visible === id && frames.get(id)?.info.builtin === true &&
+      typeof index === 'number' && Number.isInteger(index) && !!preview?.(index),
     'insights.system': () => sample('system'),
     'workspace.active': async () => {
       const active = deps?.getActiveId()
@@ -500,11 +523,12 @@ function buildImpls(id: string): Record<string, (...args: unknown[]) => unknown>
     },
     'ui.openSettings': () => deps?.openSettings(),
     'terminals.write': (termId, data) => {
-      if (!deps || typeof termId !== 'string' || typeof data !== 'string' || !data) return
-      if (data.length > MAX_WRITE_CHUNK) return
+      if (!deps || typeof termId !== 'string' || typeof data !== 'string' || !data) return false
+      if (data.length > MAX_WRITE_CHUNK) return false
       // 只允许向当前存在的标签写入，防注册物残留期向幽灵 id 灌数据
-      if (!deps.getTabs().some((t) => t.id === termId)) return
+      if (!deps.getTabs().some((t) => t.id === termId)) return false
       deps.writeInput(termId, data)
+      return true
     },
     'terminals.cwd': (termId) => {
       if (!deps || typeof termId !== 'string') return Promise.resolve(undefined)
@@ -719,6 +743,16 @@ export function setActivePanel(pluginId: string) {
   activePanelId = pluginId
   for (const f of frames.values()) if (f.panel) f.frame.style.display = f.id === pluginId ? '' : 'none'
 }
+// Private delivery only. A plugin with the same ID, or an event subscriber, must
+// never receive a path clicked in a terminal.
+export function revealInFiles(path: string): boolean {
+  const frame = frames.get('files')
+  if (visible !== 'files' || !frame?.ready || !frame.info.builtin ||
+      !frame.info.permDecision?.fsGranted.includes('read')) return false
+  postTo('files', { __tmplug: 1, kind: 'event', event: 'files-reveal', payload: path })
+  return true
+}
+
 export function focusPanelFrame(id: string) {
   frames.get(id)?.frame.focus()
 }

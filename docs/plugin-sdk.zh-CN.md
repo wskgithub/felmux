@@ -69,6 +69,31 @@ npm run plugin -- check "$work/my-panel.tmplugin"
 - `termManager.init('my-panel')` 返回 [TmScopedApi](../src/shared/types.ts)。在入口调用 `tm.panel.useTheme()` 可使用宿主提供的表单样式和主题变量。通过 `tm.ui.language()` 获取初始语言，并订阅 `language-changed`。用户在插件中心看到的英文名来自可选的 `locale` 字段。
 - 一个包是 UTF-8 JSON，外层为 `{ "format": 1, "files": { "manifest.json": "...", "main.js": "..." } }`。最多 2 MiB、64 个文本文件、单文件 1,000,000 字节，清单最多 64 KiB。只打包 .js、.mjs、.css、.json、.svg 资源。使用以字母或数字开头的 ASCII 文件名。隐藏文件和 node_modules 会被忽略，拒绝符号链接。请在干净的发布目录打包，检查文件列表，避免带入私有配置。
 
+## 1.4 面板控件
+
+从 1.4.0 起，`create` 和 `create-ts` 生成的示例直接使用 `tm.panel.useKit(render)`。每个面板初始化一次。首次取得语言或切换语言时会调用 `render`，主题变量随宿主更新。若要兼容旧版，可继续使用 `useTheme()` 和原来的语言事件。
+
+```js
+const tm = termManager.init('my-panel')
+const ui = tm.panel.useKit(render)
+const title = ui.el('h2')
+const copy = ui.el('button', 'primary')
+const header = ui.el('header')
+header.append(title, copy)
+document.body.append(header)
+function render() {
+  title.textContent = ui.t('本地工具', 'Local tools')
+  copy.textContent = ui.t('复制', 'Copy')
+}
+copy.onclick = () => ui.copy(title.textContent)
+```
+
+- `ui.el(tag, className, text)` 用纯文本创建节点。用 `.tools` 放置工具栏，`.segments` 配合按钮的 `aria-pressed` 表示选择。用 `.badge`、`.empty`、`.timeline`、`.event` 和 `.editor` 显示状态、空白提示、时间线及文本区。主题变量包括 `--ink`、`--amber`、`--muted` 和 `--line`。
+- `ui.feedback(text)` 短暂显示状态。复制要由当前面板的用户操作触发。自定义布局可用 `tm.panel.copyText(text)` 获取成功与否，自行给出反馈。两者均无剪贴板读取接口。
+- Ctrl+F 定位第一个搜索框，Esc 先清空搜索，再收起面板。重绘时保留用户输入，隐藏时停掉采样和输出订阅。用 260 像素宽度检查双语控件和长路径。
+- `tm.terminals.has(scope)` 报告这个帧启动时已获准的终端权限。可用它禁用对应控件并提示用户，宿主仍逐次校验请求。
+- `await tm.terminals.writeChecked(id, data)` 返回宿主是否接受输入，缺少 `terminal.input` 权限时会拒绝请求。返回成功不表示命令已经执行。
+
 ## 权限与生命周期
 
 按需声明 `permissions`。例如日志观察器声明 `{"terminal":["tabs","output"]}`。API 2 支持逐项取消勾选，还可选择仅本次运行有效。来源或内容改变时需要重新确认。带终端权限的插件被拒绝后不会运行。仅请求网络或文件的脚本被拒绝后仍可运行，但没有相应访问能力。

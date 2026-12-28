@@ -27,13 +27,17 @@ body {
   align-items: center;
   gap: 4px;
   flex: none;
-  height: 30px;
+  height: 35px;
   padding: 0 8px;
   border-bottom: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
 }
 
-#path {
+#pathbar #path {
+  display: block;
   flex: 1;
+  padding: 3px 5px;
+  border: 1px solid var(--hairline);
+  background: var(--bg-inset);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -42,7 +46,7 @@ body {
   text-align: left;
   color: var(--text-bright, #fff);
   font-size: 11.5px;
-  cursor: default;
+  cursor: pointer;
   user-select: none;
 }
 
@@ -60,12 +64,19 @@ body {
   border: none;
   border-radius: 6px;
   color: var(--text, #cdd6f4);
-  opacity: 0.6;
+  opacity: 0.84;
   font-size: 12px;
   cursor: pointer;
 }
 
-#pathbar button:hover {
+#pathbar button:disabled { opacity: .35; cursor: default }
+#pathbar button:focus-visible { outline: 2px solid var(--key); outline-offset: 1px }
+#pathbar #path:hover { border-color: var(--key) }
+@media (max-width: 319px) {
+  #pathbar { padding-inline: 4px; gap: 1px }
+  #pathbar button:not(#path) { min-width: 20px; padding-inline: 3px }
+}
+#pathbar button:enabled:hover {
   opacity: 1;
   background: var(--hover-wash, rgba(255, 255, 255, 0.06));
 }
@@ -88,23 +99,23 @@ body {
 /* 滚动条与主窗口同款（side-tree/settings 一致）：8px 细条 + 主题色圆角
   滑块 + 透明轨道。thumb 变量经 ui.colors 注入帧内，深浅主题自动联动 */
 #list::-webkit-scrollbar,
-#preview::-webkit-scrollbar {
+.pv-body::-webkit-scrollbar {
   width: 8px;
 }
 
 #list::-webkit-scrollbar-thumb,
-#preview::-webkit-scrollbar-thumb {
+.pv-body::-webkit-scrollbar-thumb {
   background: var(--thumb, rgba(255, 255, 255, 0.18));
   border-radius: 4px;
 }
 
 #list::-webkit-scrollbar-thumb:hover,
-#preview::-webkit-scrollbar-thumb:hover {
+.pv-body::-webkit-scrollbar-thumb:hover {
   background: var(--thumb-hover, rgba(255, 255, 255, 0.3));
 }
 
 #list::-webkit-scrollbar-track,
-#preview::-webkit-scrollbar-track {
+.pv-body::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -210,105 +221,138 @@ body {
   display: none;
 }
 
-/* ── 预览区 ──
-   定高窗格（随面板高度伸缩、上限封顶）而不是内容自适应：行导航时预览内容
-   变了高度不变，列表不抖。没有条目时（:empty）整块隐藏把空间还给列表 */
+/* ── 文件类型 ── */
+:root {
+  --key: #81ead4;
+  --ember: #ffca83;
+  --dim: color-mix(in srgb, var(--text, #cdd6f4) 78%, var(--bg-deep, #181825));
+}
+.file-icon { display: grid; place-items: center; flex: none; color: var(--dim) }
+.file-icon[data-type="dir"], .file-icon[data-type="markdown"] { color: var(--accent) }
+.file-icon[data-type="image"], .file-icon[data-type="json"] { color: var(--key) }
+.file-icon[data-type="html"] { color: var(--ember) }
+.row:not(.marked) .mk, .row.marked .file-icon { display: none }
+.row { gap: 8px; padding-inline: 12px }
+.row.sel { box-shadow: inset 3px 0 var(--key); background: color-mix(in srgb, var(--key) 11%, var(--bg-deep)) }
+.row .sz { font-variant-numeric: tabular-nums; font-size: 11px; opacity: .75 }
+
+/* ── 文件预览 ── */
 #preview {
-  flex: none;
-  height: clamp(96px, 24%, 200px);
-  min-height: 0;
-  overflow: auto;
-  border-top: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
-  background: var(--bg-inset, #11111b);
-  padding: 8px 10px;
-  font-family: ui-monospace, 'JetBrains Mono', monospace;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-#preview:empty {
-  display: none;
-}
-
-/* 折叠态：只留标题行，高度收到内容（标题）高 */
-#preview.folded {
-  height: auto;
-}
-
-#preview.folded > :not(.pv-title) {
-  display: none;
-}
-
-#preview .pv-title {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
-  font-weight: 600;
-  color: var(--text-bright, #fff);
-  margin-bottom: 6px;
+  position: relative;
+  flex-direction: column;
+  flex: none;
+  height: clamp(min(128px, 48%), var(--preview-height, 40%), 75%);
+  min-height: 0;
+  background: var(--bg-inset, #11111b);
+  border-top: 1px solid var(--hairline);
+  font: 12px/1.55 system-ui, 'Noto Sans CJK SC', sans-serif;
+}
+#preview[hidden], #preview.folded > :not(.pv-bar), #preview.expanded .pv-grip { display: none }
+#preview.expanded { flex: 1; height: auto }
+#preview.folded { height: auto }
+.pv-grip {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 9px;
+  cursor: ns-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.pv-grip::before { content: ''; width: 32px; height: 3px; border-radius: 2px; background: var(--surface-hover, #575a71) }
+.pv-grip:hover::before, .pv-grip:focus-visible::before { background: var(--key) }
+.pv-bar, .pv-tools, .pv-button { display: flex; align-items: center }
+.pv-bar {
+  flex: none;
+  min-height: 37px;
+  padding: 5px 7px;
+  gap: 4px;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--hairline);
+}
+.pv-tools { gap: 1px; flex: none }
+.pv-button {
+  flex: none;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 5px;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  min-width: 25px;
+  height: 25px;
   cursor: pointer;
-  user-select: none;
+  justify-content: center;
 }
-
-#preview .pv-fold {
-  flex: none;
-  font-size: 10px;
-  opacity: 0.55;
+.pv-button:focus-visible { outline: 1px solid var(--key) }
+.pv-button:hover { background: var(--surface); color: var(--text-bright) }
+.pv-button[aria-pressed="true"], .pv-button[data-action="mode"] { color: var(--key); background: color-mix(in srgb, var(--key) 12%, transparent) }
+.pv-title { flex: 1; min-width: 0; gap: 7px; justify-content: flex-start; user-select: none }
+.pv-fold { font-size: 10px }
+.pv-tag { flex: none; font-weight: 600; color: var(--key) }
+.pv-name { font-weight: 550; font-size: 12px; color: var(--text-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.pv-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain }
+.pv-info {
+  color: var(--dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 12px;
+  border-top: 1px solid var(--hairline);
+  background: var(--bg-deep);
+  overflow-wrap: anywhere;
 }
-
-#preview .pv-tag {
-  flex: none;
-  font-size: 10px;
-  font-weight: 500;
-  opacity: 0.6;
-  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.14));
-  border-radius: 4px;
-  padding: 0 4px;
-  line-height: 14px;
-}
-
-#preview .pv-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#preview .pv-meta {
-  font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
-  opacity: 0.55;
-  margin-bottom: 6px;
-  user-select: none;
-}
-
-#preview img {
-  max-width: 100%;
-  max-height: calc(100% - 20px);
-  display: block;
-  margin: 4px auto;
-}
-
-#preview pre {
+.pv-info:empty { display: none }
+.pv-note { color: var(--dim); padding: 14px; overflow-wrap: anywhere }
+.pv-dir-line { padding: 3px 14px; overflow-wrap: anywhere }
+.pv-dir-line:first-child { margin-top: 6px }
+.pv-source {
   margin: 0;
   white-space: pre;
-  color: var(--text, #cdd6f4);
+  tab-size: 4;
+  padding: 11px 13px;
+  font: 12px/1.6 ui-monospace, monospace;
 }
-
-#preview .pv-dir-line {
-  font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
+.pv-source.wrap { white-space: pre-wrap; overflow-wrap: anywhere }
+.pv-html { width: 100%; height: 100%; border: 0; display: block; background: white; color-scheme: light }
+.pv-image {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  padding: 8px;
+  background: repeating-conic-gradient(var(--hairline) 0 25%, transparent 0 50%) 0/16px 16px;
 }
-
-#preview .pv-dim {
-  opacity: 0.5;
-  font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
-}
-
-#preview .pv-trunc {
-  opacity: 0.45;
-  font-style: italic;
-  font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
+.pv-image img { display: block; margin: auto; flex: none; max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in }
+.pv-image.scaled img { max-width: none; max-height: none; cursor: zoom-out }
+.pv-image:has(.pv-loading) img { display: none }
+.pv-loading { margin: auto; color: var(--dim) }
+.pv-markdown { padding: 12px 16px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6 }
+.pv-markdown > :first-child { margin-top: 0 }
+.pv-markdown h1 { font-size: 20px }
+.pv-markdown h2 { font-size: 17px }
+.pv-markdown .md-badges { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 12px }
+.pv-markdown .md-badges span { font-size: 11px; padding: 2px 7px; border-radius: 6px; color: var(--key); background: color-mix(in srgb, var(--key) 12%, transparent) }
+.pv-markdown .md-link { color: var(--accent) }
+.pv-markdown .md-image { font-style: italic; color: var(--dim) }
+.pv-markdown table { border-collapse: collapse; font-size: 12px; width: 100% }
+.pv-markdown :is(th,td) { padding: 5px 7px; border: 1px solid var(--hairline); text-align: left }
+.pv-markdown th { background: var(--surface) }
+.pv-markdown :is(h1, h2, h3) { margin-bottom: 5px; color: var(--text-bright) }
+.pv-markdown :is(p, ol, ul) { margin: 6px 0 }
+.pv-markdown :is(ol, ul) { padding-left: 22px }
+.pv-markdown pre, .pv-markdown code { background: var(--surface); border-radius: 5px; font-size: 12px; padding: 2px 4px; white-space: pre-wrap }
+.pv-markdown pre { padding: 10px }
+.pv-markdown blockquote { border-left: 2px solid var(--key); margin: 8px 0; padding-left: 10px; color: var(--dim) }
+@media (max-width: 340px) {
+  .pv-tag { display: none }
+  .pv-title { gap: 4px }
+  .pv-button { min-width: 23px; padding: 0 4px }
+  .pv-bar { padding-inline: 4px; gap: 2px }
 }
 
 /* ── 行内输入（过滤/新建/改名共用）── */
@@ -351,12 +395,12 @@ body {
   align-items: center;
   gap: 1px 8px;
   flex: none;
-  min-height: 24px;
-  padding: 2px 10px;
+  min-height: 29px;
+  padding: 3px 10px;
   border-top: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
   font-size: 11px;
   line-height: 17px;
-  opacity: 0.65;
+  color: var(--dim);
   user-select: none;
 }
 
@@ -370,8 +414,21 @@ body {
   display: none;
 }
 
+#help {
+  cursor: pointer;
+  color: var(--dim);
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font: inherit;
+  background: transparent;
+}
+#help:hover, #help[aria-expanded="true"] { color: var(--key); background: var(--surface) }
 #status .hint {
-  flex: 1 1 auto;
+  flex: 0 0 100%;
+  max-height: 25vh;
+  overflow: auto;
+  padding: 4px 0;
 }
 
 #status.confirm {

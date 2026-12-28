@@ -1,9 +1,9 @@
 {
   "id": "snippets",
   "name": "命令片段",
-  "version": "1.1.0",
+  "version": "1.4.0",
   "apiVersion": 2,
-  "author": "Term Manager",
+  "author": "Felmux",
   "entry": "main.js",
   "description": "保存、查找和复用常用单行命令。只插入到当前终端，由你决定何时回车。",
   "panel": {

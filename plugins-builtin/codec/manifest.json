@@ -2,8 +2,8 @@
   "apiVersion": 2,
   "id": "codec",
   "name": "编码转换",
-  "author": "Term Manager",
-  "version": "1.1.0",
+  "author": "Felmux",
+  "version": "1.4.0",
   "entry": "main.js",
   "description": "离线处理 UTF-8 Base64 和 URL 编解码。",
   "panel": {

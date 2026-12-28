@@ -156,13 +156,16 @@ export async function runLinksSequence(win: BrowserWindow, ctx: SuiteContext): P
     url2
   )
 
-  // 9) OSC 8 非 http 协议：内核过滤（allowNonHttpProtocols=false），点击无动作
+  // 9) 未支持的 OSC 8 协议不能交给系统或本地文件面板。
   const label3 = `BADLINK${rnd}`
-  backend.write(tid, `printf '\\033]8;;file:///etc/passwd\\033\\\\${label3}\\033]8;;\\033\\\\\\n'\r`)
+  backend.write(
+    tid,
+    `printf '\\033]8;;ssh://example.invalid/tmp/a.png\\033\\\\${label3}\\033]8;;\\033\\\\\\n'\r`
+  )
   await waitUntil(() => paneHas(label3), 8000)
   await clickLink(label3)
   await delay(700)
-  check('osc8-nonhttp-ignored', lastOpened === url2)
+  check('osc8-ssh-ignored', lastOpened === url2)
 
   // 10) 纯文本非 http URL：addon 正则只认 https?，点击无动作
   const ftp = `ftp://ftp-e2e-${rnd}.example.com/x`

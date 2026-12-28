@@ -79,6 +79,10 @@ export function prepareFixtures(root: string, suite: string) {
     mkdirSync(AGENTS_BIN, { recursive: true })
     writeFileSync(join(AGENTS_BIN, 'fake-claude'), '#!/bin/sh\nprintf "AGENT_FAKE_READY\\n"\nsleep 60\n')
     chmodSync(join(AGENTS_BIN, 'fake-claude'), 0o755)
+    // 即使测试机没装 CLI，也能验证隐藏的可用条目和超长路径的布局。
+    const longBin = join(AGENTS_BIN, 'node-versions-'.repeat(8), 'bin')
+    mkdirSync(longBin, { recursive: true })
+    writeFileSync(join(longBin, 'gemini'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
     writeFileSync(
       join(AGENTS_UD, 'settings.json'),
       JSON.stringify(
@@ -94,7 +98,7 @@ export function prepareFixtures(root: string, suite: string) {
         2
       )
     )
-    process.env.PATH = `${AGENTS_BIN}:${process.env.PATH ?? ''}`
+    process.env.PATH = `${AGENTS_BIN}:${longBin}:${process.env.PATH ?? ''}`
     app.setPath('userData', AGENTS_UD)
   }
 

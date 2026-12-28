@@ -22,7 +22,7 @@ export function validateSoak(text, seconds, native) {
   if (native) assert.equal(start.transport, 'rust')
   assert.equal(result.ok, true)
   assert.equal(result.n, samples.length)
-  const maxGap = (seconds > 120 ? 60000 : 3000) + 15000
+  const maxGap = (seconds > 600 ? 60000 : 3000) + 15000
   let previous = -1
   for (const [index, sample] of samples.entries()) {
     assert.equal(sample.n, index + 1)

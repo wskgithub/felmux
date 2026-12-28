@@ -75,6 +75,8 @@
   touch-action: none;
 }
 
+.plugin-active-icon { width: 17px; height: 17px; margin-right: 4px }
+.plugin-panel-handle:focus-visible,
 .plugin-panel-handle:hover,
 .plugin-panel-handle:active {
   /* 拖宽把手悬停/拖拽中的可感知反馈：accent 细条 */
@@ -282,6 +284,9 @@
 }
 .plugin-picker {
   padding: 3px 8px;
+  font-weight: 600;
+  color: var(--text-bright);
+  background: var(--bg-deep);
 }
 .plugin-problem {
   padding: 18px;

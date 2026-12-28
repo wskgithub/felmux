@@ -130,7 +130,10 @@ export const BRIDGE_BODY = `
     }
   }
   var api = {
-    insights: {git:function(){return call('insights.git',[])},system:function(){return call('insights.system',[])}},
+    insights: {
+      git:function(){return call('insights.git',[])},
+      system:function(){return call('insights.system',[])}
+    },
     workspace: {active:function(){return call('workspace.active',[])}},
     editor: {selection:function(){return call('editor.selection',[])}},
     storage: store('tm.data.'),
@@ -186,6 +189,7 @@ export const BRIDGE_BODY = `
       colors: function () { return call('ui.colors', []) }
     },
     terminals: {
+      has: function (scope) { return (META.terminal || []).indexOf(scope) >= 0 },
       subscribe: function (termId, cb) {
         if (typeof termId !== 'string' || typeof cb !== 'function') return function () {}
         seq += 1
@@ -200,6 +204,7 @@ export const BRIDGE_BODY = `
         }
       },
       write: function (termId, data) { notify('terminals.write', [termId, data]) },
+      writeChecked: function (termId, data) { return call('terminals.write', [termId, data]) },
       cwd: function (termId) { return call('terminals.cwd', [termId]) }
     },
     fs: {
@@ -221,6 +226,82 @@ export const BRIDGE_BODY = `
       find: function (root, q) { return fsCall('find', [root, q]) }
     },
     panel: {
+      copyText: function (text) {
+        if (!navigator.userActivation.isActive || !document.hasFocus() || !text) return false
+        var field = document.createElement('textarea')
+        var active = document.activeElement
+        field.value = text
+        field.style.position = 'fixed'
+        field.style.left = '-100vw'
+        document.body.appendChild(field)
+        field.select()
+        try { return document.execCommand('copy') }
+        catch (_) { return false }
+        finally {
+          field.remove()
+          if (active) active.focus({preventScroll:true})
+        }
+      },
+      // Optional UI layer. No HTML interpolation, clipboard RPC or implicit permissions.
+      useKit: function (render) {
+        api.panel.useTheme()
+        document.body.classList.add('kit')
+        var english = false, localized = false
+        function t(zh,en) { return english ? en : zh }
+        function el(tag, cls, text) {
+          var node = document.createElement(tag)
+          if (cls) node.className = cls
+          if (text != null) node.textContent = text
+          return node
+        }
+        function localize(lang) {
+          if (note && localized && english !== (lang === 'en')) {
+            clearTimeout(timer)
+            note.hidden = true
+          }
+          localized = true
+          document.documentElement.lang = lang
+          english = lang === 'en'
+          render()
+        }
+        api.on('language-changed', function (e) { localize(e.language) })
+        api.ui.language().then(function(lang) {
+          if (!localized) localize(lang)
+        }).catch(logErr)
+        document.addEventListener('keydown', function(e) {
+          if (e.isComposing || e.defaultPrevented) return
+          var search = document.querySelector('input[type="search"]')
+          if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'f' && search) {
+            e.preventDefault()
+            search.select()
+          }
+          if (e.key !== 'Escape') return
+          e.preventDefault()
+          if (search && search.value) {
+            search.value = ''
+            search.dispatchEvent(new Event('input', {bubbles:true}))
+            search.focus()
+          } else api.panel.close()
+        })
+        var note, timer
+        function feedback(text) {
+          if (!note) {
+            note = el('div','toast')
+            note.setAttribute('role','status')
+            document.body.appendChild(note)
+          }
+          note.textContent = text
+          note.hidden = false
+          clearTimeout(timer)
+          timer = setTimeout(function(){ note.hidden = true },2000)
+        }
+        function copy(text) {
+          var ok = api.panel.copyText(text)
+          feedback(ok ? t('已复制','Copied') : t('请选中文本后复制','Select text to copy'))
+          return ok
+        }
+        return { t:t, el:el, copy:copy, feedback:feedback }
+      },
       useTheme: function () {
         if(document.getElementById('tm-panel-theme')) return
         var link=document.createElement('link')
@@ -259,7 +340,11 @@ export const BRIDGE_BODY = `
     }
   }
 
-    window.termManager = {
+  if (META.id === 'git-workbench') {
+    api.insights.previewChange = function(index) { return call('insights.previewChange',[index]) }
+  }
+
+  window.termManager = {
     version: api.version,
     init: function (id) {
       if (typeof id !== 'string' || id !== META.id) {

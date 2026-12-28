@@ -1,6 +1,7 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, clipboard } from 'electron'
 import { existsSync, lstatSync, symlinkSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { pathToFileURL } from 'url'
 import { pluginFsCall } from '../pluginFs'
 import type { SuiteContext } from './context'
 import { delay, argvFlag, pressKey, argvHas } from './helpers'
@@ -69,6 +70,26 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
     fjs<Record<string, unknown>>('files', 'window.__e2ePlugin ? window.__e2ePlugin() : null')
 
   const FIX = FILES_E2E_FIXTURE
+  const osc = (file: string, label: string) =>
+    '\x1b]8;;' + pathToFileURL(file).href + '\x1b\\' + label + '\x1b]8;;\x1b\\'
+  const clickOutput = async (line: string, label = line) => {
+    const [id] = await js<string[]>('window.__e2eIds()')
+    if (!id) return false
+    // Keep searchable text out of shell echo. Click the actual xterm output via Electron.
+    backend.write(id, "printf %s '" + Buffer.from(line + '\n').toString('base64') + "' | base64 -d\r")
+    const point = () =>
+      js<{ visible: boolean; x: number; y: number } | null>(
+        'window.__e2eLinkPoint(' + JSON.stringify(label) + ')'
+      )
+    if (!(await waitUntil(async () => !!(await point())?.visible, 3000, 50))) return false
+    const { x, y } = (await point())!
+    win.webContents.sendInputEvent({ type: 'mouseMove', x, y })
+    await delay(150)
+    for (const type of ['mouseDown', 'mouseUp'] as const) {
+      win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 })
+    }
+    return true
+  }
 
   // 1) 注册表：内置目录的 files 被加载，声明与展示位齐全
   plugins.refresh()
@@ -102,7 +123,7 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
   // 3) 权限弹窗：files 声明 fs → 首次加载弹批准框（文案含文件系统权益行），
   //    批准前帧不挂（未决策插件不进面板/隐藏容器）
   check('lazy-files', await js<boolean>("!document.querySelector('.perm-card, .plugin-panel-frame')"))
-  await js('window.__e2ePanelToggle()')
+  check('terminal-click', await clickOutput(osc(join(FIX, 'img.png'), '图片预览'), '图片预览'))
   const promptShown = await waitUntil(
     async () => (await js<boolean>("!!document.querySelector('.perm-card')")) === true,
     8000,
@@ -136,6 +157,14 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
     JSON.stringify({ g })
   )
 
+  check(
+    'terminal-osc8-after-grant',
+    await waitUntil(async () => {
+      const state = await snapOf()
+      return state?.cwd === FIX && state.sel === 'img.png' && state.preview === 'image'
+    }, 4000)
+  )
+  await key('Home')
   await js('window.__e2ePanelToggle()')
   await delay(160)
   // 真实快捷键必须把焦点从终端移交给面板，Esc 再还给终端。
@@ -208,6 +237,17 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
     JSON.stringify({ sIn: sIn?.cwd, sBack })
   )
 
+  const action = (id: string) => fjs('files', "document.getElementById('" + id + "').click()")
+  await action('back')
+  check('toolbar-back', await waitUntil(async () => (await snapOf())?.cwd === join(FIX, 'a-dir'), 2500))
+  await action('forward')
+  check('toolbar-forward', await waitUntil(async () => (await snapOf())?.cwd === FIX, 2500))
+  await action('path')
+  check('toolbar-path', (await snapOf())?.mode === 'goto')
+  await key('Escape')
+  await action('search')
+  check('toolbar-search', (await snapOf())?.mode === 'filter')
+  await key('Escape')
   // 7) 过滤：/ 进入过滤模式（直接打字进模式但合成键不产字符，文本经 type 注
   //    入），子序列匹配收敛到唯一项；Esc 清除回到全量
   await key('/')
@@ -241,6 +281,296 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
     pvDir === 'dir' && pvText === 'text' && pvBin === 'binary' && pvImg === 'image',
     JSON.stringify({ pvDir, pvText, pvBin, pvImg })
   )
+
+  // 真实解码和布局。仅通过 kind 不能发现图片破损、CSP 或零尺寸问题。
+  const view = (expr: string) => fjs<boolean>('files', expr).then(Boolean)
+  const clickPreview = (action: string) =>
+    view(`document.querySelector('[data-action="${action}"]')?.click()`)
+  const loaded = (kind: string) =>
+    waitUntil(() => view(`document.querySelector('#preview')?.dataset.kind === '${kind}'`), 3000, 50)
+  const previewRect = () =>
+    js<Electron.Rectangle>(`(() => {
+      const r = document.querySelector('.plugin-panel-frame').getBoundingClientRect()
+      return { x:Math.floor(r.x), y:Math.floor(r.y), width:Math.floor(r.width), height:Math.floor(r.height) }
+    })()`)
+  const snapPreview = async (name: string) => {
+    if (!argvFlag('--e2e-out')) return
+    await delay(150)
+    writeFileSync(
+      join(outDir, 'files-' + name + '.png'),
+      (await win.webContents.capturePage(await previewRect())).toPNG()
+    )
+  }
+  check('png-decoded', await view(`document.querySelector('.pv-image img')?.naturalWidth === 1`))
+  const gallery = join(FILES_E2E_UD, 'preview')
+  mkdirSync(gallery)
+  const put = (file: string, content: Buffer | string) => writeFileSync(join(gallery, file), content)
+  put('Felmux.PNG', readFileSync('build/icon.png'))
+  put('Logo.svg', readFileSync('build/mark.svg'))
+  put('Broken.jpg', 'Not an image')
+  put('Large.png', Buffer.alloc(8_000_001))
+  put('Example.JSON', '{"id":9007199254740993,"list":[1,2]}')
+  put(
+    'Notes.md',
+    [
+      '<h1><img src="icon.png">Felmux</h1>',
+      '[![CI](badge.svg)](workflow)',
+      '## Workspace',
+      '- **CLI** and `tmux`',
+      '- <script>Text</script>',
+      '[Read more](README.md)',
+      '| Name | State |',
+      '| --- | --- |',
+      '| Files | Ready |',
+      '```sh',
+      'ls',
+      '```'
+    ].join('\n')
+  )
+  put('Invalid.json', '{"x":')
+  put(
+    'Report.HTML',
+    `<!doctype html><html><head><style>
+    body{background:#f1f7fd;color:#192541} main{border-radius:12px;padding:18px;background:white;border-top:5px solid #00705e}
+    h1{color:rgb(0,112,94);font-size:22px;margin:0}p{margin:4px 0}
+    </style><meta http-equiv="refresh" content="0;url=about:blank"></head>
+    <body onload="document.body.remove()"><main><h1>Felmux</h1>
+    <p style="font-weight:700;background:#c3f0e9">Workspace overview</p>
+    <p>3 tabs · 2 projects · 1 running task</p></main>
+    <script>document.body.remove()</script><iframe></iframe>
+    <form><input></form><a href="file:///tmp/">Link</a>
+    <img src="https://example.invalid/test.png" onerror="document.body.remove()"></body></html>`
+  )
+  const go = async (path: string) => {
+    await key(':')
+    await type(path)
+    await key('Enter')
+  }
+  const show = async (file: string, kind: string) => {
+    await go(join(gallery, file))
+    return loaded(kind)
+  }
+  check(
+    'preview-actual-image',
+    (await show('Felmux.PNG', 'image')) &&
+      (await waitUntil(
+        () =>
+          view(`(() => {
+      const img = document.querySelector('.pv-image img')
+      return img?.complete && img.naturalHeight > 100 && img.clientHeight > 50 &&
+        img.clientHeight <= img.parentElement.clientHeight && document.querySelector('.pv-info').textContent.includes('×')
+    })()`),
+        2000,
+        60
+      ))
+  )
+  await snapPreview('image')
+  await clickPreview('actual')
+  check(
+    'preview-zoom',
+    await view(`(() => {
+    const img = document.querySelector('.pv-image img')
+    return img?.clientWidth === img?.naturalWidth && img?.clientWidth > 0
+  })()`)
+  )
+  await clickPreview('fit')
+  await key('Enter')
+  check(
+    'preview-expand',
+    await view(
+      "document.querySelector('#list').hidden && document.querySelector('#preview').classList.contains('expanded')"
+    )
+  )
+  await key('Escape')
+  check(
+    'preview-restore',
+    await view("!document.querySelector('#list').hidden && !!document.querySelector('.pv-image img')")
+  )
+  await clickPreview('fold')
+  await go(join(gallery, 'Logo.svg'))
+  await delay(160)
+  check(
+    'preview-folded',
+    await view(
+      "document.querySelector('#preview.folded') && !document.querySelector('.pv-body').childElementCount"
+    )
+  )
+  await clickPreview('fold')
+  check(
+    'preview-svg',
+    await waitUntil(() => view("document.querySelector('.pv-image img')?.naturalWidth > 0"), 2000, 60)
+  )
+  check('preview-decode-error', await show('Broken.jpg', 'broken'))
+  check('preview-large-image', await show('Large.png', 'oversize'))
+  check(
+    'preview-markdown',
+    (await show('Notes.md', 'markdown')) &&
+      (await view(
+        "document.querySelector('.pv-markdown h1')?.textContent === 'Felmux' && !!document.querySelector('.pv-markdown li strong') && !document.querySelector('.pv-markdown script,.pv-markdown img') && document.querySelector('.md-badges span')?.textContent === 'CI' && document.querySelector('.pv-markdown td')?.textContent === 'Files' && document.querySelector('.md-link')?.textContent === 'Read more'"
+      ))
+  )
+  check(
+    'preview-json',
+    (await show('Example.JSON', 'json')) &&
+      (await view(
+        "document.querySelector('.pv-source').textContent.includes('9007199254740993') && document.querySelector('.pv-source').textContent.split('\\n').length > 3"
+      ))
+  )
+  await view("document.querySelector('[data-action=copy]').focus()")
+  await clickPreview('copy')
+  check('preview-copy', (await clipboard.readText()).includes('9007199254740993'))
+  check(
+    'preview-invalid-json',
+    (await show('Invalid.json', 'text')) &&
+      (await view("document.querySelector('.pv-info').textContent.includes('JSON')"))
+  )
+  check(
+    'preview-html',
+    (await show('Report.HTML', 'html')) &&
+      (await view(`(() => {
+    const html = document.querySelector('.pv-html')
+    return html?.getAttribute('sandbox') === '' && html.contentDocument === null &&
+      !html.srcdoc.includes('example.invalid') && !html.srcdoc.includes('file:///') &&
+      !/<(script|iframe|form|input)|onload=|onerror=|http-equiv="refresh"/i.test(html.srcdoc)
+  })()`))
+  )
+  // 脚本被禁用的子帧也会拒绝 executeJavaScript。检查最终绘制的两个色块，
+  // 分别覆盖文档样式表和元素内联样式，确认 CSP 没把整个页面变成空白。
+  const documentReady = async () => {
+    if (!frameFor('files')?.frames.some((f) => f.url === 'about:srcdoc')) return false
+    const pixels = (await win.webContents.capturePage(await previewRect())).toBitmap()
+    let border = 0
+    let highlight = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 94 && pixels[i + 1] === 112 && pixels[i + 2] === 0) border++
+      if (pixels[i] === 233 && pixels[i + 1] === 240 && pixels[i + 2] === 195) highlight++
+    }
+    return border > 100 && highlight > 100
+  }
+  check('preview-html-content', await waitUntil(documentReady, 2500))
+  await snapPreview('html')
+  await clickPreview('mode')
+  check(
+    'preview-source',
+    await view(
+      "!document.querySelector('.pv-html') && document.querySelector('.pv-source')?.textContent.includes('<script>')"
+    )
+  )
+  await clickPreview('mode')
+  check('preview-render-again', await waitUntil(documentReady, 2500))
+  await key('r')
+  check('preview-reload-selection', (await loaded('html')) && (await snapOf())?.sel === 'Report.HTML')
+  await key('/')
+  await type('NoMatches')
+  check(
+    'preview-no-matches',
+    await view("document.querySelector('#preview').hidden && !document.querySelector('.pv-html')")
+  )
+  await type('Felmux')
+  check('preview-live-filter', (await loaded('image')) && (await snapOf())?.sel === 'Felmux.PNG')
+  await key('Escape')
+  const setTheme = async (theme: 'light' | 'dark') => {
+    await js('window.__e2eSettings(true)')
+    await waitUntil(() => js<boolean>("!!document.querySelector('[data-setting=theme] button')"), 3000)
+    await js(`window.__e2eTheme('${theme}')`)
+    const applied = await waitUntil(
+      () => js<boolean>(`document.documentElement.dataset.theme === '${theme}'`),
+      3000
+    )
+    await js('window.__e2eSettings(false)')
+    check('preview-theme-' + theme, applied)
+  }
+  await setTheme('light')
+  const originalWidth = await js<string>("document.querySelector('.plugin-panel').style.width")
+  await js("document.querySelector('.plugin-panel').style.width = '260px'")
+  await show('Felmux.PNG', 'image')
+  check(
+    'preview-narrow',
+    await waitUntil(
+      () =>
+        view(`innerWidth <= 260 &&
+    !!document.querySelector('[data-action=fit]') &&
+    document.querySelector('.pv-bar').scrollWidth <= innerWidth &&
+    document.documentElement.scrollWidth <= innerWidth`),
+      2000
+    )
+  )
+  await snapPreview('narrow')
+  check(
+    'preview-resize',
+    await view(`(() => {
+    const grip = document.querySelector('.pv-grip')
+    const preview = document.querySelector('#preview')
+    const before = preview.clientHeight
+    grip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))
+    const grown = preview.clientHeight > before
+    grip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))
+    return grown && preview.clientHeight < before + 10
+  })()`)
+  )
+  await js(`document.querySelector('.plugin-panel').style.width = ${JSON.stringify(originalWidth)}`)
+  await setTheme('dark')
+  // 选中图像后立即跳到文档，后到的图片结果不能覆盖最新选择。
+  await view(`(() => {
+    for (const name of ['Felmux.PNG','Logo.svg','Report.HTML','Notes.md']) {
+      const row = [...document.querySelectorAll('#list .row')].find(r=>r.querySelector('.nm').textContent===name)
+      row?.click()
+    }
+    return true
+  })()`)
+  check(
+    'preview-last-selection',
+    (await loaded('markdown')) &&
+      (await view(
+        "!!document.querySelector('.pv-markdown h1') && !document.querySelector('.pv-html,.pv-image')"
+      ))
+  )
+  await clickPreview('fold')
+  await js('window.__e2ePanelToggle()')
+  await delay(150)
+  check(
+    'terminal-reopen-relative',
+    (await clickOutput('./a-dir/inner.txt:3:2')) &&
+      (await loaded('text')) &&
+      (await snapOf())?.sel === 'inner.txt' &&
+      (await js<boolean>('window.__e2ePanelDom().open'))
+  )
+  check(
+    'terminal-keeps-focus',
+    await js<boolean>("document.activeElement?.classList.contains('xterm-helper-textarea')")
+  )
+  check(
+    'terminal-absolute-html',
+    (await clickOutput(join(gallery, 'Report.HTML'))) &&
+      (await loaded('html')) &&
+      (await waitUntil(documentReady, 2500))
+  )
+  put('阅读 笔记.md', '# CLI')
+  check(
+    'terminal-encoded-markdown',
+    (await clickOutput(osc(join(gallery, '阅读 笔记.md'), 'Markdown 阅读'), 'Markdown 阅读')) &&
+      (await loaded('markdown')) &&
+      (await snapOf())?.sel === '阅读 笔记.md'
+  )
+  check(
+    'terminal-json',
+    (await clickOutput(pathToFileURL(join(gallery, 'Example.JSON')).href + '#L2')) &&
+      (await loaded('json')) &&
+      (await snapOf())?.sel === 'Example.JSON'
+  )
+  check(
+    'terminal-dotfile',
+    (await clickOutput('./.hidden')) && (await loaded('text')) && (await snapOf())?.sel === '.hidden'
+  )
+  check(
+    'terminal-missing',
+    (await clickOutput('./missing.png')) &&
+      (await waitUntil(
+        () => view("document.querySelector('#status .msg').textContent.includes('ENOENT')"),
+        3000
+      ))
+  )
+  await go(FIX)
 
   // 9) 终端联动（真实 pane 回显）：c 发 cd（先做——带 \r 独占一条命令行）→
   //    y 贴路径（拼接在执行后的新提示符上，与 c 不互相干扰）→ t 开新标签。

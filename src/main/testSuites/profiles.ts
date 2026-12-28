@@ -411,13 +411,43 @@ export async function runAgentsSequence(win: BrowserWindow, ctx: SuiteContext): 
 
   // 6) 管理…入口 → 设置页 AI Agent 区块（导航项 + 内置行 + 两条预写自定义行）
   check('manage-open', await js<boolean>('window.__e2eTermMenu("agent-manage", "agent-menu")'))
-  await delay(400)
   check(
     'manage-section',
-    (await json<boolean>('!!document.querySelector(\'.settings-nav-item[data-key="nav-agents"]\')')) &&
-      (await json<boolean>('!!document.querySelector(\'.agent-row[data-key="agent-claude"]\')')) &&
-      (await json<number>("document.querySelectorAll('.agent-custom-row').length")) === 2
+    await waitUntil(
+      () =>
+        js<boolean>(`!!document.querySelector('.settings-nav-item[data-key="nav-agents"]') &&
+        !!document.querySelector('.agent-row[data-key="agent-gemini"] .agent-path') &&
+        document.querySelectorAll('.agent-row').length === ${entries.filter((a) => a.builtIn).length} &&
+        document.querySelectorAll('.agent-custom-row').length === 2`),
+      3000
+    )
   )
+
+  // 宽/窄布局都要锁定开关和状态列。点击截断的命令路径不能更改显示偏好。
+  const aligned = await js<boolean>(`(() => {
+    const panel = document.querySelector('.settings-panel')
+    const rows = [...document.querySelectorAll('.agent-row')]
+    const column = selector => rows.map(row => row.querySelector(selector).getBoundingClientRect().left)
+    const same = xs => Math.max(...xs) - Math.min(...xs) < 1
+    const check = () => panel.scrollWidth <= panel.clientWidth + 1 &&
+      same(column('.switch')) && same(column('.agent-status'))
+    const wide = check()
+    panel.style.maxWidth = '480px'
+    const narrow = check()
+    panel.style.removeProperty('max-width')
+    return wide && narrow
+  })()`)
+  check('agent-columns', aligned)
+  const path = await js<boolean>(`(() => {
+    const row = document.querySelector('.agent-row[data-key="agent-gemini"]')
+    const path = row.querySelector('.agent-path')
+    const input = row.querySelector('input')
+    path.click()
+    return row.dataset.state === 'ready' && !input.checked &&
+      path.scrollWidth > path.clientWidth && path.title === path.textContent &&
+      path.title.endsWith('/bin/gemini') && input.getAttribute('aria-label').includes('Gemini CLI')
+  })()`)
+  check('agent-path-independent', path)
 
   // 7) 隐藏开关全链路：取消隐藏 gemini（DOM → onChange → settings:set → 主进程 store）
   await js('document.querySelector(\'input[data-setting="agent-visible-gemini"]\')?.click()')

@@ -233,7 +233,7 @@ export const filesProbe = `\n;window.__e2ePlugin = () => ({
     mode: S.mode,
     follow: S.follow,
     confirm: S.confirmTrash,
-    preview: S.preview.kind,
+    preview: preview.kind,
     msg: S.msg,
     // 批量选择 / 剪贴板 / 排序 / 历史 / 查找视图
     selN: S.selected.size,
@@ -251,5 +251,5 @@ export const filesProbe = `\n;window.__e2ePlugin = () => ({
       .slice(0, 3)
       .map((r) => Math.round(r.getBoundingClientRect().top)),
     emptyShown: !elEmpty.hidden,
-    pvFold: S.pvFold
+    pvFold: preview.folded
   })`

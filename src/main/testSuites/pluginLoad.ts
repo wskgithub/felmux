@@ -107,7 +107,7 @@ export async function runPluginLoad(win: BrowserWindow, ctx: SuiteContext) {
     const elapsed = Math.round(performance.now() - started)
     console.log('PLUGIN_LOAD_SAMPLE', JSON.stringify({ n, elapsed, ...metrics }))
     if (elapsed >= duration) break
-    await delay(Math.min(duration > 120000 ? 60000 : 3000, duration - elapsed))
+    await delay(Math.min(duration > 600000 ? 60000 : 3000, duration - elapsed))
   }
   console.log(
     'E2E_PLUGIN_LOAD_RESULT',

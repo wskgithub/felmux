@@ -20,6 +20,7 @@
 /* global termManager */
 
 import english from './en.js'
+import { createPreview, fileType } from './preview.js'
 
 function tr(source, ...args) {
   const text = document.documentElement.lang === 'en' ? english[source] ?? source : source
@@ -31,10 +32,6 @@ const tm = termManager.init('files')
 // ── 常量 ──
 const ROW_H = 24
 const OVERSCAN = 4
-const PREVIEW_DEBOUNCE = 120
-const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico', 'avif'])
-const MAX_PREVIEW_LINES = 500
-
 // ── 状态 ──
 const S = {
   cwd: '/',
@@ -42,6 +39,7 @@ const S = {
   filtered: [], // 过滤（+隐藏文件剔除）与排序后的视图；find 结果视图时是合成条目（带 abs）
   sel: 0,
   filter: '',
+  revealed: null, // 单次跳转到点文件，仅显示该项，保留隐藏文件偏好
   showHidden: localStorage.getItem('files.showHidden') === '1',
   follow: localStorage.getItem('files.followTerm') === '1',
   mode: null, // null | 'filter' | 'newfile' | 'rename' | 'goto' | 'find'
@@ -51,9 +49,6 @@ const S = {
   err: false,
   lastG: 0, // gg 序列检测
   listSeq: 0, // 目录加载竞态取消
-  previewSeq: 0, // 预览竞态取消
-  preview: { kind: 'none' }, // none|loading|text|image|dir|binary|meta|error
-  pvFold: localStorage.getItem('files.pvFold') === '1', // 预览区折叠（点标题切换）
   // ── 批量选择 ──
   selected: new Set(), // 勾选/可视提交的绝对路径集合（跨目录存活）
   visual: null, // 可视模式锚点下标（null=关闭；非空时 [锚点,当前] 区间实时高亮）
@@ -93,8 +88,11 @@ document.head.appendChild(cssLink)
 
 document.body.innerHTML = `
   <div id="pathbar">
+    <button id="back" disabled>←</button>
+    <button id="forward" disabled>→</button>
     <button id="up">↑</button>
-    <span id="path" title=""></span>
+    <button id="path"><bdi dir="ltr"></bdi></button>
+    <button id="search"><svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
     <button id="follow"></button>
     <button id="refresh">↻</button>
   </div>
@@ -103,7 +101,11 @@ document.body.innerHTML = `
   <div id="inputline">
     <span class="il-label"></span><input spellcheck="false" autocomplete="off" />
   </div>
-  <div id="status"><span class="msg"></span><span class="hint"></span></div>
+  <div id="status">
+    <span class="msg" role="status"></span>
+    <button id="help" aria-controls="hints" aria-expanded="false"></button>
+    <span id="hints" class="hint" hidden></span>
+  </div>
 `
 
 const $ = (id) => document.getElementById(id)
@@ -150,11 +152,6 @@ function fmtSize(n) {
   return (u === 0 ? v : v.toFixed(1)) + units[u]
 }
 
-function extOf(name) {
-  const i = name.lastIndexOf('.')
-  return i < 0 ? '' : name.slice(i + 1).toLowerCase()
-}
-
 // 条目的绝对路径：普通视图 = cwd/name，find 结果视图条目自带 abs
 function absOf(e) {
   return e.abs || joinPath(S.cwd, e.name)
@@ -192,18 +189,23 @@ function fuzzy(name, q) {
 // ── 渲染 ──
 function renderPath() {
   if (S.findResults) {
-    elPath.textContent = '「' + S.findResults.q + '」@ ' + S.findResults.root
+    elPath.firstElementChild.textContent = '「' + S.findResults.q + '」@ ' + S.findResults.root
     elPath.title = S.findResults.root
   } else {
-    elPath.textContent = S.cwd
+    elPath.firstElementChild.textContent = S.cwd
     elPath.title = S.cwd
   }
   $('follow').classList.toggle('on', S.follow)
+  $('follow').setAttribute('aria-pressed',String(S.follow))
+  $('back').disabled = S.histAt <= 0
+  $('forward').disabled = S.histAt + 1 >= S.hist.length
+  $('up').disabled = S.cwd === '/'
+  elPath.setAttribute('aria-label',tr('直达路径 (:)') + ' · ' + elPath.title)
 }
 
 function applyFilter() {
   let list = S.entries
-  if (!S.showHidden) list = list.filter((e) => !e.name.startsWith('.'))
+  if (!S.showHidden) list = list.filter((e) => e.name === S.revealed || !e.name.startsWith('.'))
   if (S.filter) {
     list = list.filter((e) => fuzzy(e.name, S.filter) !== null)
   }
@@ -246,38 +248,27 @@ function renderVisible() {
   const h = elList.clientHeight || 0
   const top = Math.max(0, Math.floor(elList.scrollTop / ROW_H) - OVERSCAN)
   const bottom = Math.min(S.filtered.length, Math.ceil((elList.scrollTop + h) / ROW_H) + OVERSCAN)
-  // 差量更新：只重建可视窗口内的行节点（绝对定位，行本身就是一次性的）
-  const keep = new Set()
-  let anchor = null
-  for (let i = top; i < bottom; i++) {
-    keep.add(i)
-    let row = elList.querySelector('[data-i="' + i + '"]')
-    if (!row) {
-      row = buildRow(i)
-      // 按下标顺序插入（anchor 之后的第一个既有行之前），保持 DOM 顺序稳定
-      anchor = anchor || findAnchor(i)
-      elList.insertBefore(row, anchor)
-    } else {
-      updateRow(row, i)
-    }
+  // 只遍历现有可见节点。倒序插入时下一个锚点已经确定，跳到万项目录末尾也无需逐项查 DOM。
+  const existing = new Map()
+  for (const row of elList.querySelectorAll('.row')) {
+    const i = Number(row.dataset.i)
+    if (i < top || i >= bottom) row.remove()
+    else existing.set(i, row)
   }
-  for (const row of [...elList.querySelectorAll('.row')]) {
-    if (!keep.has(Number(row.dataset.i))) row.remove()
+  let anchor = elEmpty
+  for (let i = bottom - 1; i >= top; i--) {
+    let row = existing.get(i)
+    if (row) updateRow(row, i)
+    else row = elList.insertBefore(buildRow(i), anchor)
+    anchor = row
   }
-}
-
-function findAnchor(i) {
-  for (let j = i + 1; j < S.filtered.length; j++) {
-    const next = elList.querySelector('[data-i="' + j + '"]')
-    if (next) return next
-  }
-  return elEmpty
 }
 
 function buildRow(i) {
   const row = document.createElement('div')
   row.className = 'row'
   row.addEventListener('click', () => {
+    elList.focus({ preventScroll: true })
     if (S.sel === i) return
     S.sel = i
     renderVisible()
@@ -289,6 +280,17 @@ function buildRow(i) {
   })
   updateRow(row, i)
   return row
+}
+
+// 预览和列表使用同一分类。只在虚拟行换类型时更新图标。
+const fileIcons = {
+  dir: 'M2 6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20',
+  image: 'M3 3h18v18H3zM3 17l6-6 4 4 2-2 6 6M16 7a1.5 1.5 0 1 0 .1 0',
+  html: 'M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',
+  json: 'M9 3H7q-1 0-1 3v3q0 3-3 3 3 0 3 3v3q0 3 1 3h2m6 0h2q1 0 1-3v-3q0-3 3-3-3 0-3-3V6q0-3-1-3h-2',
+  markdown: 'M2 5h20v14H2zM6 15V9l3 4 3-4v6m5-6v6m-2-2 2 2 2-2',
+  symlink: 'M5 18v-4a5 5 0 0 1 5-5h10m-6-5 6 5-6 5',
+  text: 'M5 3h9l5 5v13H5zM14 3v6h5m-10 4h6m-6 4h5'
 }
 
 function updateRow(row, i) {
@@ -313,6 +315,13 @@ function updateRow(row, i) {
     (cut ? ' cut' : '')
   const mk = row.querySelector('.mk') || makeChild(row, 'span', 'mk')
   mk.textContent = marked ? '✓' : ''
+  const icon = row.querySelector('.file-icon') || makeChild(row, 'span', 'file-icon')
+  const type = e.kind === 'file' ? fileType(e.name) : e.kind
+  if (icon.dataset.type !== type) {
+    icon.dataset.type = type
+    icon.setAttribute('aria-hidden', 'true')
+    icon.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="' + (fileIcons[type] || fileIcons.text) + '"/></svg>'
+  }
   const hits = S.filter ? fuzzy(e.name, S.filter) : null
   const nm = row.querySelector('.nm') || makeChild(row, 'span', 'nm')
   nm.innerHTML = ''
@@ -351,157 +360,34 @@ function ensureVisible() {
 
 elList.addEventListener('scroll', renderVisible)
 
-// ── 预览（防抖 + 竞态取消）──
-let previewTimer = 0
-function schedulePreview() {
-  clearTimeout(previewTimer)
-  previewTimer = setTimeout(runPreview, PREVIEW_DEBOUNCE)
+// ── 预览 ──
+const preview = createPreview(elPreview, tm.fs, tr, fmtSize, elList, ensureVisible, tm.panel.copyText)
+new ResizeObserver(renderVisible).observe(elList)
+
+function schedulePreview(reveal = false) {
+  const entry = S.filtered[S.sel]
+  preview.select(entry, entry && absOf(entry), { reveal })
 }
 
-async function runPreview() {
-  const seq = ++S.previewSeq
-  const e = S.filtered[S.sel]
-  if (!e) {
-    S.preview = { kind: 'none' }
-    renderPreview()
-    return
+// Both the path input and a terminal click use the same permission-gated navigation.
+async function revealPath(path, fromLink = false) {
+  const seq = ++S.listSeq
+  if (fromLink) {
+    S.confirmTrash = null
+    if (!$('hints').hidden) toggleHelp()
+    hideInput()
   }
-  const path = absOf(e)
-  S.preview = { kind: 'loading', name: e.name }
-  renderPreview()
   try {
-    if (e.kind === 'dir') {
-      const r = await tm.fs.list(path)
-      if (seq !== S.previewSeq) return
-      const names = r.entries.slice(0, 8).map((x) => x.name + (x.kind === 'dir' ? '/' : ''))
-      S.preview = { kind: 'dir', name: e.name, count: r.entries.length, truncated: r.truncated, names }
-    } else if (e.kind === 'symlink') {
-      const st = await tm.fs.stat(path)
-      if (seq !== S.previewSeq) return
-      S.preview = { kind: 'meta', name: e.name, lines: [tr('符号链接 → {0}', (st.target ?? '?')), fmtSize(e.size) + ' · ' + new Date(e.mtime).toLocaleString(document.documentElement.lang)] }
-    } else if (IMAGE_EXTS.has(extOf(e.name)) && e.size > 0) {
-      const r = await tm.fs.readBase64(path)
-      if (seq !== S.previewSeq) return
-      if (r.truncated) {
-        S.preview = { kind: 'meta', name: e.name, lines: [tr('{0} · 超出预览上限，仅展示前 8MB', fmtSize(e.size))] }
-      } else {
-        S.preview = { kind: 'image', name: e.name, data: r.data, ext: extOf(e.name) }
-      }
-    } else if (e.size > 0) {
-      try {
-        const r = await tm.fs.readText(path)
-        if (seq !== S.previewSeq) return
-        const lines = r.text.split('\n', MAX_PREVIEW_LINES + 1)
-        const cut = lines.length > MAX_PREVIEW_LINES
-        S.preview = { kind: 'text', name: e.name, lines: lines.slice(0, MAX_PREVIEW_LINES), truncated: r.truncated || cut, size: r.size }
-      } catch (err) {
-        if (seq !== S.previewSeq) return
-        // 宿主对前 8KB 含 NUL 的读取判二进制拒绝
-        S.preview = { kind: 'binary', name: e.name, size: e.size }
-      }
-    } else {
-      S.preview = { kind: 'meta', name: e.name, lines: [tr('空文件')] }
-    }
+    const st = await tm.fs.stat(path)
+    if (seq !== S.listSeq) return
+    if (st.kind === 'dir') return loadDir(st.path)
+    return loadDir(parentOf(st.path), { select: baseName(st.path), target: st, fromLink })
   } catch (err) {
-    if (seq !== S.previewSeq) return
-    S.preview = { kind: 'error', name: e.name, error: String(err && err.message || err) }
-  }
-  if (seq === S.previewSeq) renderPreview()
-}
-
-function renderPreview() {
-  const p = S.preview
-  elPreview.scrollTop = 0
-  elPreview.classList.toggle('folded', S.pvFold)
-  if (p.kind === 'none') {
-    elPreview.innerHTML = ''
-    return
-  }
-  // 标题行 = 折叠箭头 + 「预览」标签 + 条目名；整行可点折叠/展开。
-  // 没有这行标注时，用户无从知道下方块是选中条目的预览（真实反馈：
-  // 「下半部分的迅雷下载是什么东西」）
-  elPreview.innerHTML = ''
-  const title = document.createElement('div')
-  title.className = 'pv-title'
-  title.title = S.pvFold ? tr('展开预览') : tr('折叠预览')
-  const fold = document.createElement('span')
-  fold.className = 'pv-fold'
-  fold.textContent = S.pvFold ? '▸' : '▾'
-  const tag = document.createElement('span')
-  tag.className = 'pv-tag'
-  tag.textContent = tr('预览')
-  const nm = document.createElement('span')
-  nm.className = 'pv-name'
-  nm.textContent = p.name
-  title.appendChild(fold)
-  title.appendChild(tag)
-  title.appendChild(nm)
-  elPreview.appendChild(title)
-  if (p.kind === 'loading') {
-    const d = document.createElement('div')
-    d.className = 'pv-dim'
-    d.textContent = '…'
-    elPreview.appendChild(d)
-  } else if (p.kind === 'dir') {
-    const meta = document.createElement('div')
-    meta.className = 'pv-meta'
-    meta.textContent = tr('目录 · {0} 项{1}', p.count, (p.truncated ? tr('（超出单目录上限，已截断）') : ''))
-    elPreview.appendChild(meta)
-    for (const nm of p.names) {
-      const d = document.createElement('div')
-      d.className = 'pv-dir-line'
-      d.textContent = nm
-      elPreview.appendChild(d)
-    }
-    if (p.count > p.names.length) {
-      const d = document.createElement('div')
-      d.className = 'pv-dim'
-      d.textContent = tr('… 共 {0} 项', p.count)
-      elPreview.appendChild(d)
-    }
-  } else if (p.kind === 'image') {
-    const img = document.createElement('img')
-    img.src = 'data:image/' + (p.ext === 'svg' ? 'svg+xml' : p.ext) + ';base64,' + p.data
-    elPreview.appendChild(img)
-  } else if (p.kind === 'text') {
-    const pre = document.createElement('pre')
-    pre.textContent = p.lines.join('\n')
-    elPreview.appendChild(pre)
-    if (p.truncated) {
-      const d = document.createElement('div')
-      d.className = 'pv-trunc'
-      d.textContent = tr('（内容已截断 · {0}）', fmtSize(p.size))
-      elPreview.appendChild(d)
-    }
-  } else if (p.kind === 'binary') {
-    const d = document.createElement('div')
-    d.className = 'pv-dim'
-    d.textContent = tr('二进制文件 · {0}', fmtSize(p.size))
-    elPreview.appendChild(d)
-  } else if (p.kind === 'meta') {
-    for (const line of p.lines) {
-      const d = document.createElement('div')
-      d.className = 'pv-dir-line'
-      d.textContent = line
-      elPreview.appendChild(d)
-    }
-  } else if (p.kind === 'error') {
-    const d = document.createElement('div')
-    d.className = 'pv-dim'
-    d.textContent = tr('预览失败：{0}', p.error)
-    elPreview.appendChild(d)
+    if (seq === S.listSeq) setMsg(tr('无法打开 {0}：{1}', path, String(err.message || err)), true)
   }
 }
 
-// 预览标题行点击 → 折叠/展开（委托：标题每次渲染重建，监听只挂一次）。
-// 折叠态持久化，窄面板把空间还给列表
-elPreview.addEventListener('click', (ev) => {
-  if (ev.target instanceof Element && ev.target.closest('.pv-title')) {
-    S.pvFold = !S.pvFold
-    localStorage.setItem('files.pvFold', S.pvFold ? '1' : '0')
-    renderPreview()
-  }
-})
+tm.on('files-reveal', (path) => revealPath(path, true))
 
 // ── 目录加载 ──
 async function loadDir(path, opts) {
@@ -509,8 +395,14 @@ async function loadDir(path, opts) {
   try {
     const r = await tm.fs.list(path)
     if (seq !== S.listSeq) return
+    if (opts?.target && !r.entries.some((e) => e.name === opts.select)) {
+      // The directory may be truncated. Never silently preview the first unrelated entry.
+      if (!r.truncated) throw Error('ENOENT')
+      r.entries[r.entries.length - 1] = { ...opts.target, name: opts.select }
+    }
     S.cwd = r.path
     S.entries = r.entries
+    if (!opts?.keepFilter) S.revealed = opts?.target ? opts.select : null
     // 导航（进入/返回/跳转）即退出查找结果视图与可视模式；过滤清回全量，
     // 刷新（keepFilter）保留过滤词
     S.findResults = null
@@ -523,9 +415,9 @@ async function loadDir(path, opts) {
     }
     S.sel = 0
     applyFilter()
-    renderPath()
+    if (opts?.select) S.sel = Math.max(0, S.filtered.findIndex((e) => e.name === opts.select))
     renderList()
-    schedulePreview()
+    schedulePreview(opts?.fromLink)
     // 导航历史：用户主动导航才入栈（跟随终端/刷新不污染）；跳到与当前位置
     // 相同的路径不重复入栈
     if (!(opts && (opts.noHistory || opts.fromHistory))) {
@@ -536,16 +428,10 @@ async function loadDir(path, opts) {
         S.histAt = S.hist.length - 1
       }
     }
+    if (opts?.fromHistory) S.histAt=opts.historyIndex
+    renderPath()
     if (r.truncated) setMsg(tr('目录过大，仅显示前 {0} 项', r.entries.length))
     else if (!(opts && opts.quiet)) setMsg('')
-    if (opts && opts.select) {
-      const i = S.filtered.findIndex((e) => e.name === opts.select)
-      if (i >= 0) {
-        S.sel = i
-        renderVisible()
-        schedulePreview()
-      }
-    }
     ensureVisible()
   } catch (err) {
     if (seq !== S.listSeq) return
@@ -554,7 +440,8 @@ async function loadDir(path, opts) {
 }
 
 async function reload() {
-  await loadDir(S.cwd, { quiet: true, keepFilter: true, noHistory: true })
+  const select = S.filtered[S.sel]?.name
+  await loadDir(S.cwd, { select, quiet: true, keepFilter: true, noHistory: true })
 }
 
 // ── 行内输入（过滤/新建/改名/查找/直达路径）──
@@ -590,17 +477,24 @@ function hideInput() {
 elInput.addEventListener('input', () => {
   if (S.mode === 'filter') {
     S.filter = elInput.value
+    S.sel = 0
     applyFilter()
     renderList()
+    ensureVisible()
+    schedulePreview()
+    renderStatus()
   }
 })
 elInput.addEventListener('keydown', (ev) => {
   ev.stopPropagation()
+  if (ev.isComposing) return
   if (ev.key === 'Escape') {
     if (S.mode === 'filter') {
       S.filter = ''
       applyFilter()
       renderList()
+      schedulePreview()
+      renderStatus()
     }
     hideInput()
   } else if (ev.key === 'Enter') {
@@ -652,14 +546,7 @@ function submitInput() {
       setMsg(tr('路径须以 / 开头（绝对路径）'), true)
       return
     }
-    // 直达：目录即进入；文件跳父目录并选中
-    tm.fs
-      .stat(v)
-      .then((st) => {
-        if (st.kind === 'dir') return loadDir(st.path)
-        return loadDir(parentOf(st.path), { select: baseName(st.path) })
-      })
-      .catch((err) => setMsg(tr('无法打开：{0}', String((err && err.message) || err)), true))
+    void revealPath(v)
   } else if (S.mode === 'find') {
     hideInput()
     if (v) runFind(v)
@@ -671,10 +558,12 @@ function submitInput() {
 
 // ── 递归查找（结果视图）──
 function runFind(q) {
+  const seq = ++S.listSeq
   setMsg(tr('查找「{0}」…', q))
   tm.fs
     .find(S.cwd, q)
     .then((r) => {
+      if (seq !== S.listSeq) return
       S.findResults = { root: r.root, q, truncated: r.truncated }
       S.filter = ''
       S.sel = 0
@@ -693,7 +582,9 @@ function runFind(q) {
       renderStatus()
       setMsg(r.truncated ? tr('结果过多已截断，请收窄关键词') : '')
     })
-    .catch((err) => setMsg(tr('查找失败：{0}', String((err && err.message) || err)), true))
+    .catch((err) => {
+      if (seq === S.listSeq) setMsg(tr('查找失败：{0}', String((err && err.message) || err)), true)
+    })
 }
 
 function exitFind() {
@@ -860,8 +751,7 @@ function histGo(d) {
     setMsg(d < 0 ? tr('已到最早位置') : tr('已到最新位置'))
     return
   }
-  S.histAt = t
-  loadDir(S.hist[t], { fromHistory: true })
+  loadDir(S.hist[t], { fromHistory: true, historyIndex: t })
 }
 
 // ── 删除（回收站 + 确认条，整批）──
@@ -915,7 +805,7 @@ function renderStatus() {
     if (S.findResults) parts.push(tr('查到 {0} 项（Esc 退出）', S.filtered.length))
     if (S.filter) parts.push(tr('过滤「{0}」· {1}/{2} 项', S.filter, S.filtered.length, S.entries.length))
     if (S.msg) parts.push(S.msg)
-    elMsg.textContent = parts.join(' · ')
+    elMsg.textContent = parts.join(' · ') || tr('共 {0} 项', S.filtered.length)
   }
 }
 
@@ -946,8 +836,7 @@ function activateSel() {
     // 目录（或指向目录的链接）尝试进入；链接坏/指向文件则由 list 报错兜底
     loadDir(absOf(e))
   } else {
-    // 文件：无默认打开动作（避免误执行），聚焦预览即可
-    elPreview.scrollTop = 0
+    preview.toggleFull()
   }
 }
 
@@ -969,6 +858,17 @@ document.addEventListener('keydown', (ev) => {
       S.confirmTrash = null
       renderStatus()
     }
+    return
+  }
+  if (ev.target instanceof HTMLButtonElement && (ev.key === 'Enter' || ev.key === ' ')) return
+  if (ev.key === 'Escape' && !$('hints').hidden) {
+    ev.preventDefault()
+    toggleHelp()
+    return
+  }
+  if (ev.key === 'Escape' && preview.expanded) {
+    ev.preventDefault()
+    preview.toggleFull()
     return
   }
   // Ctrl/Cmd+A 全选/清空（输入框内不到这里：elInput 已 stopPropagation，
@@ -1052,6 +952,7 @@ document.addEventListener('keydown', (ev) => {
     reload().then(() => setMsg(tr('已刷新')))
   } else if (k === '.') {
     ev.preventDefault()
+    S.revealed = null
     S.showHidden = !S.showHidden
     localStorage.setItem('files.showHidden', S.showHidden ? '1' : '0')
     applyFilter()
@@ -1153,6 +1054,18 @@ document.addEventListener('keydown', (ev) => {
 })
 
 // ── 路径行按钮 ──
+function toggleHelp() {
+  const hints = $('hints')
+  hints.hidden = !hints.hidden
+  $('help').setAttribute('aria-expanded', String(!hints.hidden))
+  ensureVisible()
+}
+
+$('help').addEventListener('click', toggleHelp)
+$('back').onclick = () => histGo(-1)
+$('forward').onclick = () => histGo(1)
+$('search').onclick = () => showInput('filter', S.filter)
+elPath.onclick = () => showInput('goto', S.cwd)
 $('up').addEventListener('click', goUp)
 $('refresh').addEventListener('click', () => {
   reload().then(() => setMsg(tr('已刷新')))
@@ -1166,11 +1079,12 @@ $('follow').addEventListener('click', () => {
 
 // ── 跟随活动终端（尽力而为：终端消失/后端未就绪静默）──
 async function followTermCwd(id) {
+  const seq = S.listSeq
   try {
     const termId = id || (await tm.tabs.active())
     if (!termId) return
     const cwd = await tm.terminals.cwd(termId)
-    if (cwd && S.follow && cwd !== S.cwd) {
+    if (seq === S.listSeq && cwd && S.follow && cwd !== S.cwd) {
       // 跟随是后台漂移不是用户导航：不进历史栈
       await loadDir(cwd, { quiet: true, noHistory: true })
       setMsg(tr('已跟随终端 → {0}', cwd))
@@ -1204,19 +1118,22 @@ tm.on('scheme-changed', () => {
 function localize(language) {
   if (document.documentElement.lang === language) return
   document.documentElement.lang = language
+  $('back').title = tr('后退 (H)')
+  $('forward').title = tr('前进 (L)')
+  $('search').title = tr('过滤文件 (/)')
   $('up').title = tr('上一级 (h)')
   $('follow').title = tr('跟随活动终端的工作目录')
   $('follow').textContent = tr('跟随')
   $('refresh').title = tr('刷新 (r)')
+  for(const id of ['up','back','forward','refresh','search','follow']) $(id).setAttribute('aria-label',$(id).title)
+  $('help').textContent = tr('快捷键')
+  renderPath()
   const hint = elStatus.querySelector('.hint')
-  hint.title = hint.textContent = tr('c cd 终端 · t 新标签 · y 贴路径 · / 过滤 · Space 选中 · Y/X 复制/剪切 · p 粘贴 · , 排序 · s 查找 · : 路径 · a 新建 · F2 改名 · x 删除')
+  hint.textContent = tr('Enter 放大预览 · Esc 返回列表') + ' · ' + tr('c cd 终端 · t 新标签 · y 贴路径 · / 过滤 · Space 选中 · Y/X 复制/剪切 · p 粘贴 · , 排序 · s 查找 · : 路径 · a 新建 · F2 改名 · x 删除')
   if (S.mode) renderInputLabel(S.mode)
   renderList()
   renderStatus()
-  const scroll = elPreview.scrollTop
-  if (S.preview.kind === 'meta') schedulePreview()
-  else renderPreview()
-  elPreview.scrollTop = scroll
+  preview.localize()
 }
 
 tm.on('language-changed', ({ language }) => localize(language))
@@ -1234,5 +1151,5 @@ void applyColors()
   } catch {
     // 无标签/后端未就绪
   }
-  await loadDir(start)
+  if (S.listSeq === 0) await loadDir(start)
 })()

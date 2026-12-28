@@ -79,6 +79,7 @@ import {
   dispatchTermData,
   emitTmEvent,
   focusPanelFrame,
+  revealInFiles,
   initPluginHost,showPanel,
   loadCodePlugins,
   onHostChange,
@@ -263,6 +264,11 @@ export default function App({ language, initial }: { language: Language; initial
   // 新建终端失败提示（tmux 死了/profile 失效等），下次成功即清除
   const [pluginNotice,setPluginNotice]=useState('')
   const noticeTimer=useRef<number>()
+  const showNotice = useCallback((text: string) => {
+    window.clearTimeout(noticeTimer.current)
+    setPluginNotice(text)
+    noticeTimer.current = window.setTimeout(() => setPluginNotice(''), 5000)
+  }, [])
   const [createError, setCreateError] = useState(initial.firstTabError ?? '')
   // 命令面板开关（Ctrl+Shift+P；纯运行时态，不持久化）
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -281,6 +287,8 @@ export default function App({ language, initial }: { language: Language; initial
   // paletteOpen，不持久化）；body 容器 ref 交给 pluginHost 命令式挂帧
   const [pluginPanelOpen, setPluginPanelOpen] = useState(false)
   const [activePanel, setActivePanel_] = useState<string | null>(null)
+  const [pendingFile, setPendingFile] = useState<{ path: string } | null>(null)
+  const fileRequest = useRef(0)
   const pluginPanelBodyRef = useRef<HTMLDivElement>(null)
   const pluginPanelOpenRef = useRef(false)
   pluginPanelOpenRef.current = pluginPanelOpen
@@ -510,19 +518,18 @@ export default function App({ language, initial }: { language: Language; initial
     return info
   }, [])
 
+  const previewChange = usePaneEvent((id: string, path: string) => openFileLink(id, path, true))
   useLayoutEffect(() => {
     let alive = true
     // 代码级插件宿主：先装全局对象与依赖（脚本注入前必须就位），再订阅快照
     initPluginHost({
       newTab,
       activateTab,
-      insight:(id,request,kind)=>api.pluginInsight(id,request,activePaneOf(activeRef.current),kind),
+      activePane:()=>activePaneOf(activeRef.current),
+      previewChange,
+      insight:(id,request,pane,kind)=>api.pluginInsight(id,request,pane,kind),
       selection:()=>terms.current.get(activePaneOf(activeRef.current))?.getSelection()??'',
-      showNotice:text=>{
-        window.clearTimeout(noticeTimer.current)
-        setPluginNotice(text)
-        noticeTimer.current=window.setTimeout(()=>setPluginNotice(''),5000)
-      },
+      showNotice,
       getTabs: () => tabsRef.current,
       getActiveId: () => activeRef.current,
       getThemeDefs: () => themeDefsRef.current,
@@ -542,7 +549,7 @@ export default function App({ language, initial }: { language: Language; initial
       getUiColors: () => {
         const cs = getComputedStyle(document.documentElement)
         const out: Record<string, string> = {}
-        for (const key of THEME_UI_VARS) {
+        for (const key of [...THEME_UI_VARS, 'key', 'ember', 'danger']) {
           const v = cs.getPropertyValue(`--${key}`).trim()
           if (v) out[key] = v
         }
@@ -685,7 +692,7 @@ export default function App({ language, initial }: { language: Language; initial
       window.cancelIdleCallback(agentScan)
       window.removeEventListener('focus', refreshAgents)
     }
-  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, initial.firstTab, initial.firstTabError, newTab, refreshAgents])
+  }, [activateTab, activePaneOf, applySettings, focusActiveTerm, initial.firstTab, initial.firstTabError, newTab, previewChange, refreshAgents, showNotice])
 
   // 在指定目录（dir，外部指名）或某 pane 的当前工作目录（fromTermId，右键菜单）
   // 新标签启动 AI Agent：与 newTab 同构收尾。解析失败主进程已回退为普通终端标签
@@ -1185,6 +1192,10 @@ export default function App({ language, initial }: { language: Language; initial
   }
 
   // 全局快捷键只在初次渲染时绑定，等面板可见且帧已加载再交接焦点。
+  const focusSelectedPanel = usePaneEvent((id: string) => {
+    // Opening a preview from output should leave the user free to keep typing in the CLI.
+    if (!pendingFile) focusPanelFrame(id)
+  })
   const panelId = hostSnap.panels.find((p) => p.pluginId === activePanel)?.pluginId ??
     hostSnap.panels.find(p=>p.builtin&&p.pluginId==='files')?.pluginId ?? hostSnap.panels[0]?.pluginId
   useEffect(() => {
@@ -1192,8 +1203,46 @@ export default function App({ language, initial }: { language: Language; initial
     if (!panelId) return
     setActivePanel_(panelId)
     setActivePanel(panelId)
-    if (pluginPanelOpen&&!settingsOpen) focusPanelFrame(panelId)
-  }, [pluginPanelOpen, panelId, settingsOpen])
+    if (pluginPanelOpen&&!settingsOpen) focusSelectedPanel(panelId)
+  }, [pluginPanelOpen, panelId, settingsOpen, focusSelectedPanel])
+
+  const openFileLink = async (id: string, raw: string, gitPath = false) => {
+    const request = ++fileRequest.current
+    const tab = tabOfPane(id)
+    const profileId = (tab && paneGeoms[tab]?.find(p => p.id === id)?.profileId) ??
+      tabs.find(t => t.id === tab)?.profileId
+    if (settings.connections.some(c => c.id === profileId)) {
+      showNotice(tr('SSH 会话中的路径无法在本机预览'))
+      return
+    }
+    if (!hostSnap.panels.some(p => p.builtin && p.pluginId === 'files')) {
+      showNotice(tr('请在设置中启用内置文件面板'))
+      return
+    }
+    const path = gitPath ? raw : await api.resolveFileLink(id, raw).catch(() => undefined)
+    if (request !== fileRequest.current || activeRef.current !== tab || settingsOpenRef.current) return
+    if (!path) {
+      showNotice(tr('无法解析本机文件路径'))
+      return
+    }
+    setPendingFile({ path })
+    setActivePanel_('files')
+    setPluginPanelOpen(true)
+  }
+
+  // The first click may have to wait for a permission decision and a lazy iframe.
+  // Discard it if the user closes the panel or chooses another plugin.
+  const filesState = hostSnap.runtime.files?.state
+  useEffect(() => {
+    if (!pendingFile) return
+    if (pluginPanelOpen && !settingsOpen && panelId === 'files') {
+      if (filesState === 'prompt' || filesState === 'idle' || filesState === 'loading') return
+      if (filesState !== 'running' || !revealInFiles(pendingFile.path)) {
+        showNotice(tr('无法预览，请检查内置文件面板及其读取权限'))
+      }
+    }
+    setPendingFile(null)
+  }, [pendingFile, pluginPanelOpen, settingsOpen, panelId, filesState, showNotice])
 
   // 侧栏树拖拽落点执行（不变量仍由本组件单点维护）：
   // 组头落点 = 入组（固定标签永不入组、同组无意义，静默忽略）；标签行落点 =
@@ -1574,6 +1623,7 @@ export default function App({ language, initial }: { language: Language; initial
     registerTerminal: usePaneEvent(registerTerminal),
     openTermContextMenu: usePaneEvent(openTermContextMenu),
     sendInput: usePaneEvent(sendInput),
+    openFileLink: usePaneEvent(openFileLink),
     pasteText: usePaneEvent(pasteText),
     focusPane: usePaneEvent(focusPane),
     swapPanes: usePaneEvent(swapPanes),
@@ -1690,6 +1740,7 @@ export default function App({ language, initial }: { language: Language; initial
               gpuOnDemand={settings.gpuOnDemand}
               onContextMenu={paneEvents.openTermContextMenu}
               onInput={paneEvents.sendInput}
+              onFileLink={paneEvents.openFileLink}
               onPasteText={paneEvents.pasteText}
               onPaneFocus={paneEvents.focusPane}
               onSwap={paneEvents.swapPanes}

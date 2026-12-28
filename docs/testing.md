@@ -98,13 +98,15 @@ The same run reports `PLUGIN_FRAGMENT_MS` for queuing and flushing 131,072 singl
 
 `npm run test:plugins` scaffolds a panel, checks all built-ins, compares the sample package to its source and exercises a syntax failure. After building, run
 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-ecosystem --e2e-quit`.
-It uses temporary data to test narrow preview layouts, package removal, denial and reactivation, input and a 30,000-line burst. Look for `E2E_ECOSYSTEM_RESULT ok`. Distribution packages exclude test entry points.
+It uses temporary data to test narrow preview layouts, package removal, denial and reactivation, input and a 30,000-line burst. Add `--e2e-out="$PWD/dist/panel-review"` to switch languages and themes through Settings and capture the eight official panels at default and minimum widths. Checks include clipboard contents, keyboard resizing, Git to Files permission and Markdown preview, log freeze and resume, JSON tree, task filters and hidden sampling.
+
+Look for `E2E_ECOSYSTEM_RESULT ok`. Distribution packages exclude test entry points.
 
 ### Plugin load and soak tests
 
 Run `TM_STRESS_PLUGINS=1 xvfb-run -a bash ci/stress.sh` to repeat the 20, 50 and 100 tab tests with 50 packages installed. The test checks all 10 active frames and their status messages before and after the output burst. The `plugins` field in `E2E_STRESS` records the counts.
 
-`npm run test:unit` covers 100 install, permission, update, disable, rollback and removal cycles. After a regular `npm run build`, use `bash ci/plugin-soak.sh 60` for a quick run or `bash ci/plugin-soak.sh 28800` for eight hours. The script isolates 50 packages with 10 active scripts and 40 on-demand panels. It checks heartbeats and terminal echo. Look for both `PASSED` in `status` and `report.json` under `dist/plugin-soak-*/`. PSS requires access to Linux smaps_rollup. Startup time includes test harness waits.
+`npm run test:unit` covers 100 install, permission, update, disable, rollback and removal cycles. After a regular `npm run build`, use `bash ci/plugin-soak.sh 60` for a quick run or `bash ci/plugin-soak.sh 28800` for eight hours. The script isolates 50 packages with 10 active scripts and 40 on-demand panels. It checks heartbeats and terminal echo every 3 seconds for runs up to 600 seconds and every 60 seconds for longer runs. Set `TM_SOAK_TRANSPORT=1` to add about 8 KiB of output per sample. Look for both `PASSED` in `status` and `report.json` under `dist/plugin-soak-*/`. PSS requires access to Linux smaps_rollup. Startup time includes test harness waits.
 
 ## Package and upgrade checks
 
@@ -135,6 +137,7 @@ directory to each phase via `--e2e-user-data`. The phases share its `.tm-test`
 subdirectory. Release builds omit the test runner.
 
 ```bash
+# Click OSC 8 and plain file paths, grant access and check the selected file and rendered preview.
 npx electron out/main/index.js --e2e-files --e2e-quit --no-sandbox
 ```
 
@@ -267,8 +270,8 @@ npx electron out/main/index.js --e2e-zoom --e2e-quit --no-sandbox
 # %output → xterm parser → clipboard IPC, asserted by reading the clipboard in the
 # main process), UTF-8 payloads, sequence not landing in the buffer, writes at the 1 MiB limit and one byte over it,
 # the '?' read query never answered, the settings toggle via a real settings-page
-# click, and real mouse-driven link clicks (URL detection + OSC 8, non-http refused
-# both ways; the openExternal handler is swapped in-main so no browser launches)
+# click, and real mouse-driven web links. Only HTTP(S) reaches the stubbed
+# external handler. Local preview clicks run in --e2e-files.
 npx electron out/main/index.js --e2e-links --e2e-quit --no-sandbox
 ```
 

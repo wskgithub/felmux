@@ -60,14 +60,14 @@ Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on de
 
 | Panel | Try it |
 | --- | --- |
-| Files | Follow your working directory, preview a file and insert a quoted path |
-| Command snippets | Save and search one-line commands, then insert one without sending Enter |
-| Log Lens | Watch new output from one tab, filter by text or errors and stop capture by leaving the panel |
-| JSON Lab | Validate, format and compact JSON locally while preserving large integers and duplicate keys |
-| Git workbench | Inspect the current repository, the last 12 commits and changes against HEAD |
-| System monitor | Watch CPU, memory, root volume and load while the panel is open |
-| Task alerts | Set a duration threshold and keep the last 30 exit statuses with OSC 133 shell integration |
-| Text codec | Convert UTF-8 Base64 and URL encoding offline |
+| Files | Click file links in terminal output to preview them, follow your working directory, zoom images, read static HTML and Markdown, format JSON and insert quoted paths |
+| Command snippets | Pin and categorize one-line commands, then copy or insert without sending Enter |
+| Log Lens | Highlight keywords and errors, freeze scrolling and step through matches. Leaving stops capture |
+| JSON Lab | Explore a collapsible tree, copy paths and locate errors while preserving large integers and duplicate keys |
+| Git workbench | Browse the last 12 commits, inspect colored diffs and preview changed files in Files |
+| System monitor | Track CPU, memory and disk usage trends with high usage alerts. Hiding pauses sampling |
+| Task alerts | Set a duration threshold and filter the last 30 OSC 133 results by success or failure |
+| Text codec | Convert Base64 and URL text as you type, swap directions and copy results |
 
 Browse the offline examples in **Settings → Plugins → Discover**. Review individual permissions, inspect startup times and subscriptions, or roll back a package update.
 [Build and share your own panel](docs/plugin-sdk.md).

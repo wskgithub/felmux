@@ -8,6 +8,23 @@
 
 **1.4.0 release validation.** Type `?` in the palette to [browse settings](screenshots/felmux-palette.png). Both tab layouts include search. [Plugin Center](screenshots/felmux-plugins.png) filters installed plugins by enabled state. See [Settings in the running app](screenshots/felmux-settings.png). The proposal below records the original 1.3.0-rc.5 baseline and acceptance criteria.
 
+## 官方插件体验检查 / Bundled panel checks
+
+插件中心和插件内部界面分别验收。侧栏使用默认 380 px 和最小 260 px 两档。所有面板都要检查键盘焦点、切换语言和配色后的可见内容，以及长文本和操作按钮的布局。截图方法见[测试说明](testing.zh-CN.md)，可复用控件见[插件 SDK](plugin-sdk.zh-CN.md)。
+
+Review Plugin Center and each panel separately. Check keyboard focus, language and color changes, long text and reachable actions at 380 and 260 px. See [test instructions](testing.md) and [shared controls](plugin-sdk.md).
+
+| 面板 / Panel | 用户任务 / User task |
+| --- | --- |
+| Git 工作台 / Git workbench | 区分暂存状态，看提交和差异，授权后预览文件。 / Distinguish staged and unstaged changes, inspect history and diffs, then authorize a preview in Files. |
+| 文件面板 / Files | 前进、后退、过滤、输入路径、切换源码并复制。 / Navigate history, filter files, enter a path and copy source text. |
+| 系统监控 / System monitor | 对照资源趋势与高占用提示，确认隐藏后暂停。 / Read trends and high usage alerts, then check sampling pauses when hidden. |
+| 命令片段 / Snippets | 在列表顶部新建，检查分类、置顶、查找和取消编辑后的焦点。拒绝输入权限后仍可复制。 / Create above the list, categorize, pin, search and check focus after cancelling an edit. Copy remains available without input permission. |
+| 日志观察器 / Log Lens | 在持续输出中暂停滚动，定位错误并回到最新行。 / Freeze live logs, find errors and return to the latest output. |
+| JSON 工具箱 / JSON Lab | 定位错误、折叠树、复制路径，核对重复键和大整数。 / Locate errors, collapse nodes, copy paths and check duplicate keys and large integers. |
+| 编码转换 / Text codec | 输入多语言文本、交换方向、复制，验证无效输入不会复用旧结果。 / Convert multilingual text, swap directions, copy and check invalid input clears stale results. |
+| 任务通知 / Task alerts | 核对提醒阈值、退出码和耗时。筛选清除时检查取消操作及新到记录。 / Check the threshold, exit code and duration. Filter results, cancel a clear, then confirm another while new results arrive. |
+
 ## 先试两个任务 / Try two tasks
 
 在本地仓库用浏览器打开[设置原型](prototypes/settings-1.4.html)。也可从仓库根目录执行 `xdg-open docs/prototypes/settings-1.4.html`。底部箭头或输入框外的 `←` / `→` 切换方案，切换时保留试调值。原型使用中文示例，仅演示外观与部分终端设置。其他分类只读。示例终端不执行命令，刷新即恢复初始设置。

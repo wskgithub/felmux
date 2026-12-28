@@ -92,13 +92,15 @@ CI 的打包任务在摘要中记录五次新进程启动的中位数，原始�
 `npm run test:plugins` 创建和打包临时插件，验证内置插件及示例，检查脚本语法错误和示例包与源码的一致性。
 构建后运行 `xvfb-run -a node_modules/.bin/electron out/main/index.js --no-sandbox --e2e-ecosystem --e2e-quit`。
 套件会用临时用户目录验证安装预览、窄屏按钮、卸载清理、拒绝权限、重复启停、真实命令输入以及 30,000 行输出。
+加上 `--e2e-out="$PWD/dist/panel-review"` 可通过真实设置页在中英文和深浅模式间切换，并保存八个官方面板在默认和最窄宽度下的截图。测试会核对复制结果、分隔条键盘操作、Git 文件授权与 Markdown 预览、日志暂停恢复、JSON 树、任务筛选和隐藏后停止采样。
+
 验证成功会打印 `E2E_ECOSYSTEM_RESULT ok`。发行包不包含这些测试入口。
 
 ### 多插件与长时间运行
 
 运行 `TM_STRESS_PLUGINS=1 xvfb-run -a bash ci/stress.sh`，在安装 50 个测试包的环境下重复 20、50 和 100 个标签的压力测试。在后台大量输出前后分别检查 10 个活动帧和各自的状态栏心跳。结果见 `E2E_STRESS` 中的 `plugins` 字段。
 
-`npm run test:unit` 实测 100 次安装、授权、升级、禁用、回退与移除。使用默认的 `npm run build` 后运行 `bash ci/plugin-soak.sh 60` 快速验证或 `bash ci/plugin-soak.sh 28800` 连续验证八小时。脚本为 50 个本地测试包建立独立配置，启动 10 个脚本并保留 40 个按需面板。定期核对心跳和真实终端回显。结果在 `dist/plugin-soak-*/`。仅 `status` 为 `PASSED` 且存在 `report.json` 时算完成。PSS 需要可读的 Linux smaps_rollup。启动时间包含测试框架等待时间。
+`npm run test:unit` 实测 100 次安装、授权、升级、禁用、回退与移除。使用默认的 `npm run build` 后运行 `bash ci/plugin-soak.sh 60` 快速验证或 `bash ci/plugin-soak.sh 28800` 连续验证八小时。脚本为 50 个本地测试包建立独立配置，启动 10 个脚本并保留 40 个按需面板。定期核对心跳和真实终端回显。运行 600 秒及以内时每轮间隔 3 秒，更长测试间隔 60 秒。用 `TM_SOAK_TRANSPORT=1` 在每次采样前额外写入约 8 KiB 输出。结果在 `dist/plugin-soak-*/`。仅 `status` 为 `PASSED` 且存在 `report.json` 时算完成。PSS 需要可读的 Linux smaps_rollup。启动时间包含测试框架等待时间。
 
 ## 安装包与升级检查
 
@@ -123,6 +125,7 @@ CI 的打包任务在摘要中记录五次新进程启动的中位数，原始�
 其中的 `.tm-test` 子目录。发布构建不包含这些测试入口。
 
 ```bash
+# 点击 OSC 8 本地链接和普通路径，验证首次授权、文件选中和预览内容
 npx electron out/main/index.js --e2e-files --e2e-quit --no-sandbox
 ```
 
@@ -258,8 +261,7 @@ npx electron out/main/index.js --e2e-zoom --e2e-quit --no-sandbox
 # 链接与 OSC 52 回归：OSC 52 真实全链路写入（printf → pane 输出 → %output →
 # xterm 解析器 → 剪贴板 IPC，主进程侧读剪贴板断言）、UTF-8 载荷、序列不落
 # buffer、恰好 1 MiB 和多一个字节时的行为、'?' 读查询不响应、设置页开关真实点击；链接为真实鼠标点击
-# （URL 检测 + OSC 8，非 http 双向拒绝；openExternal 处理器在主进程换桩，
-# 不会真拉起浏览器）
+# 仅 HTTP(S) 交给主进程的 openExternal 测试桩，不启动浏览器。本地路径点击见 --e2e-files。
 npx electron out/main/index.js --e2e-links --e2e-quit --no-sandbox
 ```
 

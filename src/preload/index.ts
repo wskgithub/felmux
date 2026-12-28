@@ -92,6 +92,7 @@ const api = {
   restoreLayout: (id: string, layout: string): Promise<void> => ipcRenderer.invoke('pane:layout', id, layout),
   restoreSize: (w: number, h: number) => ipcRenderer.send('app:size', w, h),
   diagnostics: (): Promise<string> => ipcRenderer.invoke('app:diagnostics'),
+  resolveFileLink: (id: string, raw: string) => ipcRenderer.invoke('term:resolve-file-link', id, raw),
   termCwd: (id: string): Promise<string | undefined> => ipcRenderer.invoke('term:cwd', id),
   // 管理 UI：禁用开关（禁用 = 贡献清空 + 代码帧拆除，plugin-state.json 持久化）
   setPluginEnabled: (id: string, enabled: boolean): Promise<void> =>

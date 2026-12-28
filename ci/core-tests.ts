@@ -1,6 +1,7 @@
 import { idleCandidates, memoryIsLow } from '../src/shared/idleTabs'
 import './settings.test'
 import './renderer-writes'
+import './file-links'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { beginCommand, clearHistory, enableHistory, getRecent } from '../src/renderer/src/history'

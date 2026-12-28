@@ -103,3 +103,300 @@ section {
   background: var(--thumb);
   border-radius: 4px;
 }
+
+/* Opt in via tm.panel.useKit(). Keep the original SDK defaults for useTheme(). */
+.kit {
+  --ink: var(--key, var(--accent));
+  --muted: color-mix(in srgb, var(--text) 82%, var(--bg-deep));
+  --line: color-mix(in srgb, var(--text) 9%, var(--hairline));
+  --wash: color-mix(in srgb, var(--ink) 10%, var(--bg));
+  --amber: var(--ember, var(--warn));
+  padding: 16px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color-scheme: inherit;
+}
+.kit [hidden] {
+  display: none !important;
+}
+.kit output:empty {
+  display: none;
+}
+.kit header,
+.kit .row,
+.kit .split,
+.kit .tools,
+.kit .segments {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.kit header,
+.kit .split {
+  justify-content: space-between;
+  gap: 8px;
+}
+.kit header {
+  margin: 0 0 12px;
+}
+.kit h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.kit h2::before {
+  content: '';
+  width: 3px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--ink);
+}
+.kit h2::after {
+  content: '';
+  width: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--amber);
+  align-self: end;
+  margin: 0 0 4px -5px;
+}
+.kit p,
+.kit output,
+.kit small,
+.kit .muted {
+  color: var(--muted);
+  opacity: 1;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.kit small {
+  margin: 4px 0 0;
+}
+.kit output {
+  margin: 10px 0;
+}
+.kit section,
+.kit .card {
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 10px 0;
+  min-width: 0;
+}
+.kit :is(input, textarea, button, select) {
+  min-height: 30px;
+  max-width: 100%;
+  padding: 5px 9px;
+  border-color: var(--line);
+  border-radius: 7px;
+}
+.kit :is(input, textarea) {
+  caret-color: var(--ink);
+}
+.kit :is(input, textarea)::placeholder {
+  color: var(--muted);
+}
+.kit :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.kit :is(button, select) {
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 12px;
+}
+.kit button:enabled:hover {
+  border-color: var(--ink);
+  background: var(--hover-wash);
+  color: var(--ink);
+}
+.kit button:is(.primary, [aria-pressed='true']) {
+  background: var(--wash);
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 36%, var(--hairline));
+  font-weight: 600;
+}
+.kit button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.kit .segments {
+  background: var(--bg-inset);
+  border: 1px solid var(--hairline);
+  padding: 3px;
+  border-radius: 9px;
+  gap: 3px;
+  margin: 12px 0;
+}
+.kit .segments button {
+  flex: 1 0 auto;
+  padding: 4px 7px;
+  min-height: 26px;
+  background: transparent;
+  border-color: transparent;
+}
+.kit .segments [aria-pressed='true'] {
+  background: var(--wash);
+  border-color: var(--line);
+}
+.kit .tools {
+  margin-top: 8px;
+}
+.kit .tools button {
+  min-height: 26px;
+  padding: 3px 7px;
+}
+.kit .grow {
+  flex: 1;
+  min-width: 0;
+}
+.kit .badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--wash);
+  padding: 2px 6px;
+}
+.kit code.badge {
+  min-width: calc(2ch + 12px);
+  text-align: center;
+}
+.kit .positive {
+  color: var(--ink);
+}
+.kit .warn {
+  color: var(--amber);
+}
+.kit .badge.warn {
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+}
+.kit .empty {
+  padding: 24px 12px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  margin: 12px 0;
+  color: var(--muted);
+}
+.kit pre {
+  margin: 8px 0 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.kit .editor {
+  display: block;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  min-height: 100px;
+  overflow: auto;
+}
+.kit .timeline {
+  border-left: 1px solid var(--line);
+  padding: 0 0 0 16px;
+  margin: 10px 0 0 6px;
+}
+.kit .event {
+  position: relative;
+  padding: 0 0 16px;
+}
+.kit .event::before {
+  content: '';
+  position: absolute;
+  left: -21px;
+  top: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--bg-deep);
+}
+.kit .event.failed::before {
+  background: var(--amber);
+}
+.kit .toast {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  padding: 7px 14px;
+  background: var(--menu-bg);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  pointer-events: none;
+  z-index: 10;
+}
+@media (max-width: 319px) {
+  .kit {
+    padding: 12px;
+  }
+  .kit section,
+  .kit .card {
+    padding: 10px;
+  }
+  .kit :is(button, select) {
+    padding: 4px 7px;
+  }
+}
+.kit .negative {
+  color: var(--danger, var(--amber));
+}
+.kit mark {
+  background: var(--amber);
+  color: var(--bg-deep);
+  border-radius: 2px;
+}
+.kit .active-line {
+  outline: 1px solid var(--ink);
+  background: var(--wash);
+}
+.kit .node {
+  margin: 3px 0;
+  font: 12px/1.65 monospace;
+}
+.kit .node .node {
+  margin-left: 12px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.kit .node summary {
+  cursor: pointer;
+}
+.kit .node .path {
+  font: inherit;
+  padding: 1px 3px;
+  min-height: 22px;
+  color: var(--text-bright);
+  background: transparent;
+  border-color: transparent;
+}
+.kit progress {
+  appearance: none;
+  display: block;
+  height: 5px;
+  margin: 10px 0;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.kit progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.kit progress::-webkit-progress-value {
+  background: var(--ink);
+  border-radius: 4px;
+}
+.kit section:has(.badge.warn) progress::-webkit-progress-value {
+  background: var(--amber);
+}

@@ -1,9 +1,9 @@
 {
   "id": "json-lab",
   "name": "JSON 工具箱",
-  "version": "1.1.0",
+  "version": "1.4.0",
   "apiVersion": 2,
-  "author": "Term Manager",
+  "author": "Felmux",
   "entry": "main.js",
   "description": "本地校验、格式化、压缩 JSON，保留大整数和重复键。",
   "panel": {

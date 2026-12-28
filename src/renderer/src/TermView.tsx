@@ -13,6 +13,8 @@ import { api, type ThemeDef } from './api'
 import { quotePaths, resolveDropPaths } from './dropPaths'
 import { resolveFontStack } from './fonts'
 import { keyboard } from './keyboard'
+import { isFileLink } from '../../shared/fileLink'
+import { fileLinkProvider } from './fileLinks'
 import { decodeOsc52 } from './osc52'
 
 interface Props {
@@ -45,6 +47,7 @@ interface Props {
   // 键盘输入上交 App 路由：所属组开启广播时 App 会把同一段输入发往全组
   //（渲染层持有权威的标签/分组实时态，比主进程 debounce 后的 sync 快照可靠）
   onInput: (data: string) => void
+  onFileLink: (id: string, text: string) => void
   onPasteText: (id: string, text: string) => void
 }
 
@@ -77,7 +80,7 @@ function terminalKey(ev: KeyboardEvent): string | undefined {
   if (/^[19;'.:"<>!#$%&*()]$/.test(ev.key)) return ev.key
 }
 
-export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu, gpuOnDemand, osc52, scrollback, onTitle, onTerminal, onMetrics, onContextMenu, onInput, onPasteText }: Props) {
+export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu, gpuOnDemand, osc52, scrollback, onTitle, onTerminal, onMetrics, onContextMenu, onInput, onFileLink, onPasteText }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -198,12 +201,12 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
   }
 
   useLayoutEffect(() => {
-    // OSC 8 超链接的点击出口：不设 linkHandler 时 xterm 内核会弹 confirm 再
-    // window.open（被 setWindowOpenHandler 拒掉后返回 null）；显式接管直达
-    // 主进程白名单。allowNonHttpProtocols 缺省 false——内核直接忽略非
-    // http/https 链接，与 openExternalHttp 白名单双保险
+    // OSC 8 exposes the target URI, even when the label is just a title.
+    // Apps tracking the mouse own clicks unless Shift is held.
     const activateLink = (e: MouseEvent, text: string) => {
-      if (!appTracksMouse(e)) api.openExternal(text)
+      if (e.button !== 0 || appTracksMouse(e)) return
+      if (/^https?:\/\//i.test(text)) api.openExternal(text)
+      else if (!term.hasSelection() && isFileLink(text)) onFileLink(termId, text)
     }
     const term = new Terminal({
       fontFamily: resolveFontStack(latest.current.fontFamily),
@@ -213,7 +216,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
       // 搜索高亮（addon-search 装饰）依赖提案期 API（registerDecoration），必须
       // 显式开启；xterm 实例只在自研代码内使用（插件永不接触），无暴露面
       allowProposedApi: true,
-      linkHandler: { activate: activateLink },
+      linkHandler: { activate: activateLink, allowNonHttpProtocols: true },
       theme: scheme.terminal
     })
     const fit = new FitAddon()
@@ -394,6 +397,7 @@ export function TermView({ termId, layoutSize, fontFamily, fontSize, scheme, gpu
     // ——addon 默认 handler 走 window.open，被 setWindowOpenHandler deny 后
     // 返回 null 再赋 location 会 throw。与终端同生命周期（term.dispose 释放）
     term.loadAddon(new WebLinksAddon(activateLink))
+    term.registerLinkProvider(fileLinkProvider(() => term.buffer.active, activateLink))
     // OSC 52：终端程序请求写系统剪贴板（ssh 远端复制的主通路）。%output 是
     // pane 原始字节流的解析前抽头，序列原样到达这里的 xterm parser——tmux
     // 控制模式客户端从不转发 OSC 52，也不需要它转发。xterm 5.5 内核对 52 无

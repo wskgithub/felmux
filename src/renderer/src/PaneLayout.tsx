@@ -36,6 +36,7 @@ interface Props {
   onTerminal: (id: string, t: Terminal | null) => void
   onContextMenu: (x: number, y: number) => void
   onInput: (id: string, data: string) => void
+  onFileLink: (id: string, text: string) => void
   onPasteText: (id: string, text: string) => void
   // 点击 pane（App 更新 activePanes 并同步 tmux 侧 active）
   onPaneFocus: (id: string) => void
@@ -61,6 +62,7 @@ export const PaneLayout = memo(function PaneLayout({
   onTerminal,
   onContextMenu,
   onInput,
+  onFileLink,
   onPasteText,
   onPaneFocus,
   names, onDetach, onMerge, onSwap
@@ -299,6 +301,7 @@ export const PaneLayout = memo(function PaneLayout({
                 onMetrics={handleMetrics}
                 onContextMenu={onContextMenu}
                 onInput={(d) => onInput(b.id, d)}
+                onFileLink={onFileLink}
                 onPasteText={onPasteText}
               />
             </div>
@@ -339,6 +342,7 @@ export const PaneLayout = memo(function PaneLayout({
                   onMetrics={handleMetrics}
                   onContextMenu={onContextMenu}
                   onInput={(d) => onInput(p.id, d)}
+                  onFileLink={onFileLink}
                   onPasteText={onPasteText}
                 />
                 {(names[p.id] || p.readOnly) && <button className="pane-caption" title={tr('双击放大或还原')}

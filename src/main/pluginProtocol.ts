@@ -1,5 +1,6 @@
 import panelCss from './panel.css?raw'
 import { protocol } from 'electron'
+import { randomBytes } from 'node:crypto'
 import { extname, join } from 'node:path'
 import type { PluginRegistry } from './plugins'
 import { BRIDGE_BODY } from './tmplugBridge'
@@ -21,13 +22,13 @@ const TMPLUG_HOST_PATH = '__tmplug_host__'
 const TMPLUG_BRIDGE_PATH = '__tmplug_bridge__.js'
 
 /** 插件帧的逐插件 CSP：默认零网络，connect-src 仅含已授权 ∩ 已声明 */
-function pluginFrameCsp(plugins: PluginRegistry, id: string): string {
+function pluginFrameCsp(plugins: PluginRegistry, id: string, styleNonce: string): string {
   const granted = plugins.effectiveConnect(id)
   return [
     "default-src 'none'",
     "script-src 'self'",
     "worker-src 'self'",
-    "style-src 'self'",
+    "style-src 'self'" + (styleNonce ? ` 'nonce-${styleNonce}'` : ''),
     "img-src 'self' data:",
     "font-src 'self' data:",
     `connect-src ${granted.length ? granted.join(' ') : "'none'"}`,
@@ -42,14 +43,17 @@ function servePluginHostPage(plugins: PluginRegistry, u: URL, id: string): Respo
   if (!entry || !plugins.acceptsEntry(id, entry)) {
     return new Response('bad entry', { status: 400 })
   }
+  // srcdoc 继承父帧 CSP。只允许内置文件面板为静态文档构造带随机 nonce 的样式表。
+  const styleNonce = id === 'files' && plugins.isBuiltin(id) ? randomBytes(18).toString('base64') : ''
   const html =
     '<!doctype html>\n' +
     '<html><head><meta charset="utf-8"><title>plugin:' +
     id +
     '</title>\n' +
     '<meta http-equiv="Content-Security-Policy" content="' +
-    pluginFrameCsp(plugins, id) +
+    pluginFrameCsp(plugins, id, styleNonce) +
     '">\n' +
+    (styleNonce ? `<style nonce="${styleNonce}"></style>` : '') +
     '</head><body>\n' +
     '<script src="/' +
     TMPLUG_BRIDGE_PATH +

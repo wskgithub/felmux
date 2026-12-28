@@ -409,12 +409,9 @@ and keeps reaching the shell untouched.
 
 ## Clickable links & OSC 52 clipboard
 
-URLs printed by programs (build logs, error messages, `git` output…) are detected and
-become clickable: hover underlines the link, a click hands it to the system browser via
-the main process — the same http/https-only whitelist that governs `window.open`
-(`file://` and other schemes are refused, non-http OSC 8 links are filtered out by the
-terminal core before activation). Explicit OSC 8 hyperlinks (emitted by modern CLIs
-like `gh`, `jq --argjson` helpers or CI tooling) work the same way.
+Click a local link in terminal output to open the **Files** panel, select the file and preview it. Review the built-in plugin's permissions on first use. Click a title emitted by a CLI as an OSC 8 file link, or a path such as `file:///tmp/report.html`, `/tmp/chart.png`, `~/notes.md` or `./data.json`. Relative paths use the clicked pane's current working directory. Quote paths containing spaces or escape the spaces. Links like `src/main.ts:42:3` and `./README.md#L20` open the file at the top.
+
+Use **Shift + click** when a terminal application captures mouse input. HTTP and HTTPS links still open in your browser. Local files stay in the built-in Files panel. Felmux SSH profiles and file links pointing to other hosts do not support local preview.
 
 OSC 52 lets *terminal programs* write the system clipboard — the main path for copying
 from SSH remotes: run `vim`/`tmux copy-mode`/`wl-copy`-style tools on the remote host
@@ -432,17 +429,17 @@ A permission request leaves the terminal keyboard focus alone. Press F6 to focus
 
 In 1.4, type `?plugins` in the palette to go directly to Plugin Center. Filter installed plugins by source or enabled state. Escape clears the search text first. If nothing matches, select **Reset filters** to see the full list.
 
-Press `Ctrl+Shift+P` and search for “Open Plugin Center” or a panel name. In **Settings → Plugins**, inspect sources, runtime states, permissions and scan diagnostics. Toggle the side panel with `Ctrl+Shift+G` and select a plugin at the top. Settings temporarily hides the panel.
+Press `Ctrl+Shift+P` and search for “Open Plugin Center” or a panel name. In **Settings → Plugins**, inspect sources, runtime states, permissions and scan diagnostics. Toggle the side panel with `Ctrl+Shift+G` and select a plugin at the top. Settings temporarily hides the panel. Focus the left divider and press the arrow keys to resize. Hold Shift for larger steps, use Home and End for the limits or press Enter to restore the default. Files provides Back, Forward, Up and Filter controls. Click the path to type an address. The copy button in source and formatted JSON views copies the displayed text, including only the excerpt for truncated files.
 
-- **Command snippets** stores up to 150 one-line commands locally. Check your active terminal and existing input first. Insertion does not send Enter. Keep credentials out of snippets.
-- **Log Lens** captures new output from the chosen tab, including split panes. It shows a tail of up to 500 lines. Switching panels, opening settings or hiding the panel stops observation. Use source logs for full archives.
-- **JSON Lab** validates, formats, compacts and supports one-step undo. It preserves large numbers, duplicate keys and numeric spelling.
+- **Command snippets** stores up to 150 one-line commands locally. Create snippets above the list, categorize, pin, edit in place or copy them. Cancel an edit to return focus to the snippet. Ctrl+F searches names, commands and categories. Escape clears the search. Check your active terminal and existing input first. Insertion does not send Enter. Keep credentials out of snippets.
+- **Log Lens** captures new output from the chosen tab, including split panes. It retains up to 65,536 UTF-16 code units and shows the last 500 lines. Ctrl+F filters. Enter and Shift+Enter move between matching lines. Freeze holds the view while capture continues. Go live returns to the latest output. Switching panels, opening settings or hiding the panel stops observation. Use source logs for full archives.
+- **JSON Lab** validates, formats, compacts and supports one-step undo. It preserves large numbers, duplicate keys and numeric spelling. Click a key or array index in Tree to copy its path. The tree shows up to 1,000 nodes and 64 levels below the root. Return to Source to see the full input.
 - **Focus timer** is an optional community example. Install it offline and start a countdown to see the time in the status bar.
 
-- **Git workbench** needs local Git. Refresh after switching directories. Diff compares against HEAD and excludes untracked files.
-- **System monitor** samples every two seconds and stops while hidden. Hidden monitor and Git panels unload after one and two minutes respectively.
-- **Task alerts** listens for OSC 133 completions after first use, even in the background. It keeps 30 statuses and can be paused.
-- **Text codec** converts UTF-8 Base64 and URL encoding locally.
+- **Git workbench** needs local Git. Each file shows its status, including staged, unstaged, partially staged, untracked and conflicting changes. Refresh after switching directories. Diff compares against HEAD and excludes untracked files. Preview opens a changed file in Files with its own permission check.
+- **System monitor** samples every two seconds and stops while hidden. Charts show up to 30 samples and flag usage at 90% or more. Hidden monitor and Git panels unload after one and two minutes respectively.
+- **Task alerts** listens for OSC 133 completions after first use, even in the background. Filter the latest 30 results by success or failure to inspect the duration and exit code. Clearing affects only the results in the current filter when you start the action. New results stay in the timeline. Press Escape to cancel or pause monitoring to stop recording.
+- **Text codec** converts UTF-8 Base64 and URL encoding locally as you type. Swap moves the result to the input and reverses direction. Results longer than 65,536 characters are available to copy.
 
 Discover offers two offline examples. Updates compares versions from the bundled catalog only. Restore the previous package from its card after an update. Stored data stays unchanged. Runtime displays status, startup time and subscriptions. Suspending a panel discards unsaved input.
 
@@ -458,7 +455,19 @@ Choose Files in the side panel. First use requests file read/write, tab and dire
   with `,d` toggling the directories-first grouping;
 - **Filter**: just type — fuzzy subsequence matching with highlighted hits (`Esc`
   clears; letters taken by actions go through `/` explicitly);
-- **Preview**: text (truncated), images, directory summaries, binary detection;
+- **Preview**. Select a file, then drag the top edge of the preview to resize it or click the title to fold it.
+  Double-click a file or press `Enter` to fill the panel. Press `Esc` to return to the list and `r` to refresh the selected file.
+  The Shortcuts button shows the other keys. Folding the preview stops new preview reads.
+  - **Images**. Preview PNG, JPEG, GIF, WebP, BMP, SVG, ICO and AVIF files up to 8 MB.
+    Double-click the image to switch between fit and actual size. Use `−` and `+` to zoom.
+  - **HTML**. Switch between Source and Preview. The sandboxed static view preserves common markup,
+    embedded styles and supported Base64 images. Scripts, forms, navigation and external resources are disabled.
+    Referenced local stylesheets and image files are also excluded.
+  - **Markdown and JSON**. Read headings, lists, quotes, tables, bold text and code blocks. Links and badges show their labels.
+    Format JSON without changing large integers or duplicate keys. Invalid JSON falls back to source.
+  - **Text and limits**. Toggle line wrapping. Source previews show up to 500 lines and 150,000 characters.
+    Documents over 512 KB or above the complexity limits use source view. Folders show an item summary,
+    symbolic links show their target, and binary files show their size.
 - **Terminal integration**: `y` yanks the selected path(s) as quoted arguments into the
   active terminal, `c` sends `cd` to it, `t` opens a new tab in that directory; an
   optional "follow terminal" mode re-navigates on tab switches;

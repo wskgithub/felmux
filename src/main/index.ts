@@ -3,6 +3,7 @@ import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, Noti
 import { execFile } from 'child_process'
 import appIcon from '../../build/icon.png?asset'
 import { memoryIsLow } from '../shared/idleTabs'
+import { resolveFileLink } from './fileLink'
 import { OutputQueue } from './outputQueue'
 import { EventEmitter } from 'events'
 import { prepareTests } from './testRunner'
@@ -616,7 +617,7 @@ function registerIpc(): void {
     insightJobs.add(id)
     try{
       const cwd=kind==='git'?await backend.paneCwdOf(pane):undefined
-      const result=kind==='system'?await readSystem():cwd?await readGit(cwd):undefined
+      const result=kind==='system'?await readSystem():cwd?await readGit(cwd,id==='git-workbench'&&plugins.isBuiltin(id)):undefined
       if(!allowed()||!result)throw Error('unavailable')
       return result
     }finally{insightJobs.delete(id)}
@@ -707,6 +708,11 @@ function registerIpc(): void {
   ipcMain.handle('term:cwd', async (_e, id: unknown) => {
     if (typeof id !== 'string') return undefined
     return (await backend.paneCwdOf(id)) ?? undefined
+  })
+
+  ipcMain.handle('term:resolve-file-link', (_e, id: unknown, raw: unknown) => {
+    if (typeof id !== 'string') return
+    return resolveFileLink(raw, async () => (await backend.paneCwdOf(id)) ?? undefined)
   })
 
   // 管理 UI：禁用开关（plugin-state.json 持久化，禁用即贡献清空+代码帧拆除）

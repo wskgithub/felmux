@@ -325,7 +325,13 @@ export interface TmPanelEntry {
 // 落地，带返回值的方法（registerCommand/registerTheme/tabs.list/tabs.active）
 // 为 Promise 形态；事件/数据订阅的取消函数在插件帧内本地生效
 export interface GitSnapshot {status:string;history:string;diff:string}
+export interface GitWorkbenchSnapshot extends GitSnapshot {
+  root?: string
+  changes?: { code: string; path: string; from?: string }[]
+}
 export interface SystemSnapshot {cores:number;idle:number;ticks:number;free:number;total:number;diskFree:number;diskTotal:number;load:number[];uptime:number}
+// The main process shares these definitions without loading lib.dom.
+type TmPanelElement = typeof globalThis extends { HTMLElement: { prototype: infer E } } ? E : never
 export interface TmScopedApi {
   insights:{git():Promise<GitSnapshot>;system():Promise<SystemSnapshot>}
   workspace:{active():Promise<{id:string;cwd?:string}|undefined>}
@@ -360,10 +366,13 @@ export interface TmScopedApi {
     colors(): Promise<Partial<Record<string, string>>>
   }
   terminals: {
+    /** 帧启动时的已授权范围，仅供界面提示。 */
+    has(scope: TerminalScope): boolean
     /** 订阅某标签的实时输出流（不含历史回放）；返回取消函数 */
     subscribe(id: string, cb: (data: string, dropped:number) => void): () => void
     /** 向指定标签注入输入（直达 tmux，不经广播扇出） */
     write(id: string, data: string): void
+    writeChecked(id: string, data: string): Promise<boolean>
     /** 标签活动 pane 的当前工作目录（tmux pane_current_path）；标签不存在
      *  或后端查询失败 resolve undefined（文件面板「跟随终端」的数据源） */
     cwd(id: string): Promise<string | undefined>
@@ -403,6 +412,13 @@ export interface TmScopedApi {
   }
   panel: {
     useTheme():void
+    copyText(text: string): boolean
+    useKit(render: () => void): {
+      t(zh: string, en: string): string
+      el(tag: string, cls?: string, text?: string): TmPanelElement
+      copy(text: string): boolean
+      feedback(text: string): void
+    }
     /** 请求宿主收起面板并归还终端焦点（帧内 Esc 语义；非面板插件调用为空操作） */
     close(): void
   }
@@ -740,7 +756,7 @@ export interface Api {
   listFonts(): Promise<string[]>
   listThemes(): Promise<ThemeDef[]>
   listPlugins(): Promise<PluginInfo[]>
-  pluginInsight(id:string,request:string,pane:string,kind:'git'|'system'):Promise<GitSnapshot|SystemSnapshot>
+  pluginInsight(id:string,request:string,pane:string,kind:'git'|'system'):Promise<GitWorkbenchSnapshot|SystemSnapshot>
   pluginIssues():Promise<PluginIssue[]>
   marketLoad(source:string):Promise<MarketItem[]>
   marketPreview(id:string,digest:string):Promise<PackagePreview>
@@ -777,6 +793,7 @@ export interface Api {
   restoreLayout(tabId: string, layout: string): Promise<void>
   restoreSize(width: number, height: number): void
   diagnostics(): Promise<string>
+  resolveFileLink(id: string, raw: string): Promise<string | undefined>
   termCwd(id: string): Promise<string | undefined>
   // 管理 UI：禁用开关（禁用 = 贡献清空 + 代码帧拆除，plugin-state.json 持久化）
   setPluginEnabled(id: string, enabled: boolean): Promise<void>

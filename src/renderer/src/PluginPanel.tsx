@@ -43,6 +43,7 @@ export function PluginPanel({
   onManage
 }: Props) {
   const current = activePanelId ? runtime[activePanelId] : undefined
+  const active = panels.find((p) => p.pluginId === activePanelId)
   const title = (p: TmPanelEntry) => (language() === 'en' ? p.locale?.title : undefined) ?? p.title
   const [width, setWidth] = useState(loadWidth)
   const widthRef = useRef(width)
@@ -77,16 +78,55 @@ export function PluginPanel({
       role="complementary"
       aria-label={tr('插件面板')}
       aria-hidden={!open || !panels.length}
+      ref={(section) => {
+        if (section) section.inert = !open || !panels.length
+      }}
     >
       <div
         className="plugin-panel-handle"
         role="separator"
         aria-orientation="vertical"
+        aria-label={tr('插件面板')}
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        aria-valuenow={width}
+        tabIndex={open ? 0 : -1}
+        onKeyDown={(e) => {
+          if (
+            e.key !== 'ArrowLeft' &&
+            e.key !== 'ArrowRight' &&
+            e.key !== 'Home' &&
+            e.key !== 'End' &&
+            e.key !== 'Enter'
+          )
+            return
+          e.preventDefault()
+          e.stopPropagation()
+          const delta = (e.key === 'ArrowLeft' ? 1 : -1) * (e.shiftKey ? 64 : 16)
+          const next =
+            e.key === 'Enter'
+              ? DEFAULT_WIDTH
+              : e.key === 'Home'
+                ? MIN_WIDTH
+                : e.key === 'End'
+                  ? MAX_WIDTH
+                  : Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width + delta))
+          setWidth(next)
+          localStorage.setItem(WIDTH_KEY, String(next))
+        }}
         onPointerDown={beginResize}
         onPointerMove={moveResize}
         onPointerUp={endResize}
       />
       <header className="plugin-panel-header">
+        {panels.length > 3 && active?.icon && (
+          <img
+            className="plugin-active-icon"
+            src={`tmplug://${active.pluginId}/${active.icon}`}
+            alt=""
+            draggable={false}
+          />
+        )}
         <div className="plugin-panel-tabs">
           {panels.length > 3 ? (
             <select

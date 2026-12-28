@@ -33,8 +33,11 @@ for (const name of asar.listPackage(archive)) {
   if (!name.endsWith('.js')) continue
   check(name, asar.extractFile(archive, name.slice(1)).toString())
 }
-const files = path.join(root, 'plugins/files/main.js')
-check(files, fs.readFileSync(files, 'utf8'))
+const files = path.join(root, 'plugins/files')
+for (const name of ['main.js', 'preview.js', 'document.js', 'en.js']) {
+  const file = path.join(files, name)
+  check(file, fs.readFileSync(file, 'utf8'))
+}
 JS
 
 root=$(mktemp -d)

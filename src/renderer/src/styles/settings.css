@@ -610,14 +610,146 @@ select.settings-select {
 }
 
 /* ── 设置页 · AI Agent ── */
-/* 内置 agent 行右侧的检测状态（路径截断省略，title 由文本本身可见） */
-.agent-status {
+/* 路径独占弹性列。状态、开关的位置不随命令长度或检测结果移动。 */
+.agent-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.agent-heading span {
+  color: var(--muted);
   font-size: 12px;
-  opacity: 0.55;
-  max-width: 340px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.agent-heading [role='status'] {
+  margin-inline-end: auto;
+}
+.agent-row {
+  display: grid;
+  grid-template-columns: 28px 146px minmax(0, 1fr) 116px auto;
+  grid-template-areas: 'glyph name detail state toggle';
+  align-items: center;
+  gap: 2px 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--hairline);
+  scroll-margin: 12px;
+}
+.agent-row:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.agent-glyph {
+  grid-area: glyph;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  color: var(--accent);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.agent-row:is([data-key='agent-claude'], [data-key='agent-crush']) .agent-glyph {
+  color: var(--warn);
+}
+.agent-row:is([data-key='agent-codex'], [data-key='agent-iflow']) .agent-glyph {
+  color: var(--key);
+}
+.agent-row:is([data-key='agent-opencode'], [data-key='agent-aider']) .agent-glyph {
+  color: var(--text);
+}
+.agent-row .settings-name {
+  grid-area: name;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.agent-detail {
+  grid-area: detail;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--muted) 92%, var(--bg));
+}
+.agent-path {
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
   white-space: nowrap;
+  user-select: all;
+  cursor: text;
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+}
+.agent-status {
+  grid-area: state;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.agent-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  flex: none;
+}
+.agent-row[data-state='ready'] .agent-status {
+  color: var(--key);
+}
+.agent-row[data-state='ready'] .agent-status::before {
+  background: currentColor;
+}
+.agent-row[data-state='hint'] .agent-status {
+  color: var(--ember);
+}
+.agent-row[data-state='hint'] .agent-status::before {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.agent-row .settings-checkbox {
+  grid-area: toggle;
+  justify-self: end;
+  min-height: 28px;
+}
+.agent-help {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border-top: 1px solid var(--hairline);
+  padding-top: 12px;
+}
+.agent-help svg {
+  flex: none;
+  margin-top: 1px;
+}
+@container settings (max-width: 670px) {
+  .agent-row {
+    grid-template-areas:
+      'glyph name state toggle'
+      'glyph detail state toggle';
+    grid-template-columns: 28px minmax(0, 1fr) 106px auto;
+    column-gap: 10px;
+  }
+  .agent-row[data-state='missing'] {
+    grid-template-areas: 'glyph name state toggle';
+    min-height: 36px;
+  }
+  .agent-row[data-state='missing'] .agent-detail {
+    display: none;
+  }
+}
+@container settings (max-width: 390px) {
+  .agent-row,
+  .agent-row[data-state='missing'] {
+    grid-template-areas: 'name toggle' 'state toggle' 'detail detail';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .agent-glyph {
+    display: none;
+  }
 }
 
 /* 自定义 agent 编辑行：名称 + 命令（含参数） + 删除；输入走统一控件语言 */
@@ -655,23 +787,16 @@ select.settings-select {
   min-width: 200px;
 }
 
-/* 添加按钮行：与设置行同两栏栅格（按钮落在控件列，与上方自定义行对齐） */
-.agent-add-row {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  column-gap: 28px;
-  padding: 0 0 10px;
-}
-
-.agent-add-row > * {
-  grid-column: 2;
+.agent-heading .agent-add {
+  margin-inline-start: auto;
+  font-weight: 500;
+  padding: 5px 11px;
 }
 
 /* 以内容区宽度为准，分组侧栏或插件也可能压缩设置面板。 */
 @container settings (max-width: 565px) {
   .settings-row,
-  .settings-note,
-  .agent-add-row {
+  .settings-note {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 6px;
     overflow-wrap: anywhere;
@@ -682,8 +807,7 @@ select.settings-select {
     column-gap: 12px;
   }
 
-  .settings-note > span,
-  .agent-add-row > * {
+  .settings-note > span {
     grid-column: 1;
   }
   .settings-ctrl,

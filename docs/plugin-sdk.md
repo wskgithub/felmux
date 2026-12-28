@@ -68,6 +68,31 @@ The app and CLI parse JavaScript and resolve relative imports, re-exports and li
 - `termManager.init('my-panel')` returns [TmScopedApi](../src/shared/types.ts). Call `tm.panel.useTheme()` for host controls and colors. Read `tm.ui.language()` and subscribe to `language-changed`. Optional English strings in `locale` appear in the plugin center.
 - A package is UTF-8 JSON shaped like `{"format":1,"files":{"manifest.json":"...","main.js":"..."}}`. Limits are 2 MiB total, 64 text resources, 1,000,000 bytes per file and 64 KiB for the manifest. Use ASCII names starting with a letter or digit. Supported resources are .js, .mjs, .css, .json and .svg. The packer skips hidden files and node_modules and rejects symlinks. Package a clean directory and check its contents for private configuration.
 
+## Panel controls in 1.4
+
+The 1.4.0 `create` and `create-ts` templates use `tm.panel.useKit(render)`. Call it once per frame. It applies host colors and calls `render` on initial localization and language changes. For older hosts, keep using `useTheme()` and language events.
+
+```js
+const tm = termManager.init('my-panel')
+const ui = tm.panel.useKit(render)
+const title = ui.el('h2')
+const copy = ui.el('button', 'primary')
+const header = ui.el('header')
+header.append(title, copy)
+document.body.append(header)
+function render() {
+  title.textContent = ui.t('本地工具', 'Local tools')
+  copy.textContent = ui.t('复制', 'Copy')
+}
+copy.onclick = () => ui.copy(title.textContent)
+```
+
+- `ui.el(tag, className, text)` creates an element with plain text. Use `.tools` for toolbars and `.segments` with `aria-pressed` buttons for choices. Use `.badge`, `.empty`, `.timeline`, `.event` and `.editor` for status, empty states, history and text. Theme variables include `--ink`, `--amber`, `--muted` and `--line`.
+- `ui.feedback(text)` shows a short status message. Call copy during a user action in the focused panel. Custom layouts can use the boolean result of `tm.panel.copyText(text)` to display their own feedback. Neither method reads the clipboard.
+- Ctrl+F selects the first search field. Escape clears search then closes the panel. Preserve input when rendering. Stop sampling and output subscriptions while hidden. Check both languages with long paths at 260 px.
+- `tm.terminals.has(scope)` reports terminal access at frame startup. Use it to disable unavailable controls. The host still checks every request.
+- `await tm.terminals.writeChecked(id, data)` reports whether the host accepted input. Missing `terminal.input` permission rejects the request. Acceptance does not guarantee execution.
+
 ## Permissions and lifetime
 
 Declare only necessary capabilities in `permissions`. Log Lens uses `{"terminal":["tabs","output"]}`. API 2 allows individual permissions and session-only decisions. Changes to the source or contents require another decision. Denying a terminal request stops activation. A plugin requesting only files or network access may still run with those capabilities blocked.

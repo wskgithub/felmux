@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 const execute = promisify(execFile)
 
 // Fixed read operations only. No plugin-supplied paths, revision names or flags.
-export async function readGit(cwd: string) {
+export async function readGit(cwd: string, workbench = false) {
   const run = async (...args: string[]) => {
     try {
       const result = await execute(
@@ -29,13 +29,33 @@ export async function readGit(cwd: string) {
           env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' }
         }
       )
-      return result.stdout.trimEnd()
+      return result.stdout.replace(/\n$/, '')
     } catch (err) {
       if ((err as { code?: string }).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return '… [256 KiB]'
       throw err
     }
   }
-  const status = await run('status', '--porcelain=v1', '--branch', '--ignore-submodules=all')
+  // The built-in workbench receives unquoted path records. Never derive a preview
+  // path by splitting human-readable status on spaces, arrows or newlines.
+  const raw = await run(
+    'status',
+    '--porcelain=v1',
+    '--branch',
+    '--ignore-submodules=all',
+    ...(workbench ? ['-z'] : [])
+  )
+  const parts = workbench ? raw.split('\0') : []
+  const status = parts.shift() ?? raw
+  const changes: { code: string; path: string; from?: string }[] = []
+  if (workbench && status.startsWith('## ')) {
+    for (let i = 0; parts[i]; i++) {
+      const code = parts[i].slice(0, 2)
+      const path = parts[i].slice(3)
+      const from = /[RC]/.test(code) ? parts[++i] : undefined
+      changes.push({ code, path, from })
+    }
+  }
+  const root = changes.length ? await run('rev-parse', '--show-toplevel') : undefined
   const history = await run('log', '--no-show-signature', '--oneline', '-12').catch(() => '')
   const diff = await run(
     'diff',
@@ -45,7 +65,7 @@ export async function readGit(cwd: string) {
     'HEAD',
     '--'
   ).catch(() => run('diff', '--cached', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', '--'))
-  return { status, history, diff }
+  return { status, history, diff, ...(workbench && { root, changes }) }
 }
 export async function readSystem() {
   const disk = await statfs('/')

@@ -58,13 +58,15 @@ function run() {
       join(path, typed ? 'main.ts' : 'main.js'),
       [
         "const tm = termManager.init('" + id + "')",
-        'tm.panel.useTheme()',
-        'const render = ' +
-          (typed ? "(lang: 'en'|'zh-CN')" : 'lang') +
-          " => { document.body.textContent = lang === 'en' ? 'Hello, terminal!' : '你好，终端！' }",
-        'tm.ui.language().then(render)',
-        "tm.on('language-changed', ({language}) => render(language))",
-        "document.addEventListener('keydown', e => { if(e.key === 'Escape') tm.panel.close() })",
+        'const ui = tm.panel.useKit(render)',
+        'function render() {',
+        "  const heading = ui.el('h2', '', ui.t('你好，终端！', 'Hello, terminal!'))",
+        "  const button = ui.el('button', 'primary', ui.t('复制', 'Copy'))",
+        "  button.onclick = () => ui.copy(heading.textContent || '')",
+        "  const header = ui.el('header')",
+        '  header.append(heading, button)',
+        '  document.body.replaceChildren(header)',
+        '}',
         ''
       ].join('\n')
     )

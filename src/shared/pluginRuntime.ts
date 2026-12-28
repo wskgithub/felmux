@@ -20,6 +20,8 @@ export function allowedMethod(p: PluginInfo, method: string, args: unknown[]) {
   switch (method) {
     case 'insights.system':
       return granted('system')
+    case 'insights.previewChange':
+      return p.id === 'git-workbench' && !!p.builtin && granted('git')
     case 'insights.git':
       return granted('git')
     case 'workspace.active':

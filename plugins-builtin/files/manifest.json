@@ -1,8 +1,8 @@
 {
   "id": "files",
   "name": "文件面板",
-  "version": "1.1.0",
-  "description": "跟随当前目录，预览、查找和整理文件，向终端插入路径。",
+  "version": "1.4.0",
+  "description": "跟随终端目录，预览图片、HTML、Markdown 和 JSON，查找和整理文件。",
   "entry": "main.js",
   "panel": {
     "title": "文件",
@@ -20,10 +20,10 @@
     ]
   },
   "apiVersion": 2,
-  "author": "Term Manager",
+  "author": "Felmux",
   "locale": {
     "name": "Files",
     "title": "Files",
-    "description": "Follow your working directory, preview and organize files, and insert paths into the terminal."
+    "description": "Follow the terminal directory, preview images, HTML, Markdown and JSON, and find or organize files."
   }
 }

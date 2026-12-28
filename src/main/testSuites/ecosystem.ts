@@ -1,4 +1,4 @@
-import { app, type BrowserWindow } from 'electron'
+import { app, clipboard, type BrowserWindow } from 'electron'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:https'
 import { listing } from '../pluginMarket'
@@ -16,7 +16,13 @@ export async function runEcosystem(win: BrowserWindow, ctx: SuiteContext) {
     win.webContents.mainFrame.frames.find((f) => f.url.startsWith('tmplug://' + id + '/'))
   const inside = async (id: string, s: string) => !!(await frame(id)?.executeJavaScript(s, true))
   const check = async (name: string, test: string | (() => Promise<boolean>)) => {
-    if (!(await waitUntil(typeof test === 'string' ? () => js(test) : test, 4500, 70)))
+    if (
+      !(await waitUntil(
+        typeof test === 'string' ? () => js(test) : test,
+        name === 'monitor-trend' ? 8000 : 4500,
+        70
+      ))
+    )
       throw Error('ecosystem: ' + name)
     console.log('E2E_ECOSYSTEM', name, 'ok')
   }
@@ -26,6 +32,55 @@ export async function runEcosystem(win: BrowserWindow, ctx: SuiteContext) {
     mkdirSync(dir, { recursive: true })
     await delay(300)
     writeFileSync(join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG())
+  }
+  const inspectPanel = async (id: string) => {
+    const resize = (key: string) =>
+      js(
+        `document.querySelector('.plugin-panel-handle').dispatchEvent(new KeyboardEvent('keydown',{key:'${key}',bubbles:true,cancelable:true}))`
+      )
+    const fits =
+      "document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('button,select,input')].every(e=>e.getBoundingClientRect().right <= innerWidth+1)"
+    await check(id + '-layout', () => inside(id, 'innerWidth>300 && ' + fits))
+    await snap(id)
+    await resize('Home')
+    await check(id + '-narrow', () => inside(id, 'innerWidth>0 && innerWidth<=260 && ' + fits))
+    if (argvFlag('--e2e-out')) {
+      // Exercise the real settings UI, including updates to already-mounted frames.
+      for (const [theme, lang] of [
+        ['light', 'en'],
+        ['dark', 'zh-CN']
+      ]) {
+        await js('window.__e2eSettings(true)')
+        await check('appearance-' + id, "!!document.querySelector('[data-setting=language]')")
+        await js(
+          `{const el=document.querySelector('[data-setting=language]');el.value='${lang}';el.dispatchEvent(new Event('change',{bubbles:true}))}`
+        )
+        await js(`window.__e2eTheme('${theme}')`)
+        await check(
+          id + '-' + theme,
+          `document.documentElement.lang==='${lang}' && document.documentElement.dataset.theme==='${theme}'`
+        )
+        await js('window.__e2eSettings(false)')
+        const ink = await js<string>(
+          "getComputedStyle(document.documentElement).getPropertyValue('--key').trim()"
+        )
+        await check(id + '-' + lang, () =>
+          inside(
+            id,
+            `document.documentElement.lang==='${lang}' && innerWidth>0 && innerWidth<=260 && document.documentElement.style.getPropertyValue('--key').trim()===${JSON.stringify(ink)} && ` +
+              fits
+          )
+        )
+        if (lang === 'en') {
+          await check(id + '-feedback-language', () =>
+            inside(id, "!document.querySelector('.toast:not([hidden])')")
+          )
+          await snap(id + '-light-en')
+        }
+      }
+    }
+    await resize('Enter')
+    await check(id + '-restore', () => inside(id, 'innerWidth>300'))
   }
   const settings = async () => {
     await js('window.__e2eSettings(true)')
@@ -320,6 +375,19 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
       "document.querySelector('textarea').value==='{oops'&&document.querySelector('output').textContent.length>0"
     )
   )
+  await check('json-error-location', () =>
+    inside(
+      'json-lab',
+      "document.querySelector('textarea').selectionStart===1 && document.querySelector('output').textContent.includes('列')"
+    )
+  )
+  await inside(
+    'json-lab',
+    `document.querySelector('textarea').value='{"ok":true,\\n"value":oops}';document.querySelector('#validate').click()`
+  )
+  await check('json-second-line', () =>
+    inside('json-lab', "document.querySelector('output').textContent.includes('行 2')")
+  )
   await check('no-terminal-access', () =>
     inside('json-lab', "termManager.init('json-lab').tabs.list().then(()=>false,()=>true)")
   )
@@ -345,6 +413,36 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
   await check('json-recompact', () =>
     inside('json-lab', "document.querySelector('textarea').value==='['+'1,'.repeat(60000)+'0]'")
   )
+  await inside(
+    'json-lab',
+    `{
+    const box=document.querySelector('textarea')
+    box.value='{"release":"1.4.0","data":{"id":12345678901234567890,"id":0},"ready":true,"tags":["linux","terminal"]}'
+    box.dispatchEvent(new Event('input'))
+    document.querySelector('#tree').click()
+  }`
+  )
+  await check('tree-raw-numbers', () =>
+    inside(
+      'json-lab',
+      `document.querySelector('#outline').textContent.includes('12345678901234567890') && document.querySelectorAll('.path[title*=id]').length===2`
+    )
+  )
+  await inside('json-lab', "document.querySelector('details details summary').click()")
+  await check('tree-fold', () => inside('json-lab', "!document.querySelector('details details').open"))
+  await inside('json-lab', "document.querySelector('details details summary').click()")
+  await check('tree-no-editor', () =>
+    inside(
+      'json-lab',
+      "!!document.querySelector('#outline').offsetHeight && !document.querySelector('textarea').offsetHeight"
+    )
+  )
+  await inside(
+    'json-lab',
+    `{const path=document.querySelectorAll('.path[title*=id]')[0];path.focus();path.click()}`
+  )
+  await check('json-copy-path', async () => (await clipboard.readText()) === '$["data"]["id"]')
+  await inspectPanel('json-lab')
   await settings()
   await snap('installed')
   await select('snippets')
@@ -373,6 +471,18 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
     )
   )
   await check('partial-load', () => inside('snippets', "!!document.querySelector('#save')"))
+  await check('partial-permission-hint', () =>
+    inside('snippets', "document.querySelector('p')?.textContent.includes('已禁用插入')")
+  )
+  await check('partial-input-denied', () =>
+    inside(
+      'snippets',
+      `(async()=>{
+    const api=termManager.init('snippets')
+    return api.terminals.writeChecked(await api.tabs.active(),'echo blocked').then(()=>false,()=>true)
+  })()`
+    )
+  )
   await click('.plugin-card[data-plugin=snippets] [data-key=plugin-reset-perm]')
   await check('second-ask', "!!document.querySelector('.perm-card')")
   await click('[data-key=perm-allow]')
@@ -383,11 +493,59 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
   )
   await inside(
     'snippets',
-    `document.querySelector('#name').value='Demo';document.querySelector('#code').value='echo SAFE-""SNIPPET';document.querySelector('#save').click()`
+    `document.querySelector('#name').value='Demo';document.querySelector('#tag').value='QA';document.querySelector('#code').value='echo SAFE-""SNIPPET';document.querySelector('#save').click()`
   )
   await check('snippet-saved', () =>
     inside('snippets', "document.querySelector('section strong')?.textContent==='Demo'")
   )
+  await check('snippet-create-visible', () =>
+    inside(
+      'snippets',
+      `(() => {
+        const button = document.querySelector('#new')
+        if (!button || document.querySelector('#edit').getClientRects().length) return false
+        const r = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+      })()`
+    )
+  )
+  await inside('snippets', "document.querySelector('#new').click()")
+  await check('snippet-create-before-list', () =>
+    inside(
+      'snippets',
+      "document.activeElement.id==='name' && document.querySelector('#edit').getBoundingClientRect().bottom<=document.querySelector('#items').getBoundingClientRect().top"
+    )
+  )
+  await inside('snippets', "document.querySelector('#cancel').click()")
+  await check('snippet-cancel-focus', () => inside('snippets', "document.activeElement.id==='new'"))
+  await inside('snippets', "document.querySelector('section [aria-pressed]').click()")
+  await check('snippet-pin', () =>
+    inside(
+      'snippets',
+      "JSON.parse(localStorage.getItem('snippets-v1'))[0].pinned && document.querySelector('section .badge').textContent==='QA'"
+    )
+  )
+  await inside(
+    'snippets',
+    `{const el=document.querySelector('#filter');el.value='missing';el.dispatchEvent(new Event('input'))}`
+  )
+  await check('snippet-empty', () => inside('snippets', "!!document.querySelector('.empty')"))
+  await inside(
+    'snippets',
+    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}))"
+  )
+  await check('snippet-clear-search', () =>
+    inside('snippets', "document.querySelector('#filter').value==='' && document.activeElement.id==='filter'")
+  )
+  await inside('snippets', "document.querySelector('section .tools').children[3].click()")
+  await check('snippet-inline-edit', () =>
+    inside(
+      'snippets',
+      "!!document.querySelector('#items #edit') && document.querySelector('#tag').value==='QA'"
+    )
+  )
+  await inside('snippets', "document.querySelector('#save').click()")
+  await inspectPanel('snippets')
   await inside('snippets', "document.querySelector('section button').click()")
   await check('snippet-insert', "window.__e2ePaneHas(0,'SAFE-')&&!window.__e2ePaneHas(0,'SAFE-SNIPPET')")
   const pane = await js<string>('window.__e2eIds()[0]')
@@ -417,7 +575,30 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
   await check('clean-log-text', () =>
     inside('log-lens', "!/META-TITLE|1mRED-READY/.test(document.querySelector('pre').textContent)")
   )
-  await snap('log-lens')
+  ctx.backend.write(pane, 'echo ERROR request failed && echo WARN retrying && echo SUCCESS ready\r')
+  await check('log-level', () =>
+    inside('log-lens', "!!document.querySelector('pre .negative') && !!document.querySelector('pre .warn')")
+  )
+  await inside(
+    'log-lens',
+    `{const q=document.querySelector('input');q.value='ERR';q.dispatchEvent(new Event('input'));document.querySelector('#next').click()}`
+  )
+  await check('log-navigation', () => inside('log-lens', "!!document.querySelector('.active-line mark')"))
+  await inside(
+    'log-lens',
+    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}))"
+  )
+  ctx.backend.write(pane, 'echo FROZEN-""MARKER\r')
+  await check('log-live-while-frozen', "window.__e2ePaneHas(0,'FROZEN-MARKER')")
+  await delay(160)
+  await check('log-freeze', () =>
+    inside('log-lens', "!document.querySelector('pre').textContent.includes('FROZEN-MARKER')")
+  )
+  await inside('log-lens', "document.querySelector('#freeze').click()")
+  await check('log-resume', () =>
+    inside('log-lens', "document.querySelector('pre').textContent.includes('FROZEN-MARKER')")
+  )
+  await snap('log-levels')
   await inside(
     'log-lens',
     `(async()=>{
@@ -444,6 +625,7 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
   )
   console.log('E2E_PLUGIN_BURST', Date.now() - start)
   await check('terminal-survives', "window.__e2ePaneHas(0,'PERF-DONE')")
+  await inspectPanel('log-lens')
   await settings()
   await check('auto-pause', () =>
     inside('log-lens', "document.querySelector('#watch').getAttribute('aria-pressed')==='false'")
@@ -463,6 +645,7 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
   await check('saved-across-hide', () =>
     inside('snippets', "document.querySelector('section strong')?.textContent==='Demo'")
   )
+  await inside('snippets', "document.querySelector('#new').click()")
   await inside(
     'snippets',
     `document.querySelector('#name').value='bad';document.querySelector('#code').value='ls\\npwd';document.querySelector('#save').click()`
@@ -470,7 +653,7 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
   await check('reject-multiline', () =>
     inside(
       'snippets',
-      "!!document.querySelector('output').textContent&&document.querySelectorAll('section strong').length===1"
+      "!!document.querySelector('#edit output').innerText&&document.querySelectorAll('section strong').length===1"
     )
   )
   await settings()
@@ -528,6 +711,35 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
       "document.querySelector('textarea').value==='keep this edit' && document.getElementById('swap').disabled"
     )
   )
+  await check('codec-live', () =>
+    inside(
+      'codec',
+      "document.querySelector('pre').textContent==='keep this edit' || !!document.querySelector('output.warn')"
+    )
+  )
+  await inside(
+    'codec',
+    `{
+    const box=document.querySelector('textarea')
+    box.value='Hello, Felmux!'
+    document.getElementById('encode').click()
+    box.value='你好，Felmux!'
+    box.dispatchEvent(new Event('input'))
+  }`
+  )
+  await check('codec-auto', () =>
+    inside(
+      'codec',
+      "document.querySelector('pre').textContent===btoa(unescape(encodeURIComponent('你好，Felmux!')))"
+    )
+  )
+  await inside('codec', "document.querySelector('#copy').focus();document.querySelector('#copy').click()")
+  await check('codec-copy', () => inside('codec', "document.querySelector('.toast')?.textContent==='已复制'"))
+  await check(
+    'codec-clipboard',
+    async () => (await clipboard.readText()) === Buffer.from('你好，Felmux!').toString('base64')
+  )
+  await inspectPanel('codec')
   await settings()
   await click('[data-plugin=codec] [data-key=suspend]')
   await check('suspended', async () => !frame('codec'))
@@ -535,7 +747,7 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
     if (id === 'git-workbench') {
       ctx.backend.write(
         pane,
-        'cd "$HOME" && mkdir project && cd project && git init -q -b plugin-test && echo GIT-""READY\r'
+        'cd "$HOME" && mkdir project && cd project && git init -q -b plugin-test && echo Before > guide.md && touch partial.md staged.md && git add guide.md partial.md staged.md && git -c user.name=demo -c user.email=demo@example.com -c commit.gpgSign=false commit -qm "First guide" && echo After > guide.md && echo Staged | tee partial.md staged.md && git add partial.md staged.md && echo Later >> partial.md && touch "draft 设计.txt" && echo GIT-""READY\r'
       )
       await check('git-repo', "window.__e2ePaneHas(0,'GIT-READY')")
     }
@@ -558,9 +770,50 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
       await check('git-quick-refresh', () =>
         inside(
           id,
-          "!document.getElementById('refresh').disabled && document.querySelector('pre').textContent.includes('plugin-test')"
+          "!document.getElementById('refresh').disabled && document.querySelector('#branch strong').textContent.includes('plugin-test')"
         )
       )
+    }
+    if (id === 'system-monitor') {
+      await check('monitor-trend', () => inside(id, "document.querySelectorAll('polyline').length===3"))
+    }
+    if (id === 'git-workbench') {
+      await inside(id, "document.querySelector('#history').click()")
+      await check('git-timeline', () =>
+        inside(id, "document.querySelector('.event')?.textContent.includes('First guide')")
+      )
+      await snap('git-history')
+      await inside(id, "document.querySelector('#diff').click()")
+      await check('git-diff', () =>
+        inside(
+          id,
+          "[...document.querySelectorAll('pre .positive')].some(el=>el.textContent.includes('+After')) && !!document.querySelector('pre .negative')"
+        )
+      )
+      await snap('git-diff')
+      await inside(id, "document.querySelector('#status').click()")
+      await check('git-filenames', () =>
+        inside(id, "document.querySelector('#view').textContent.includes('draft 设计.txt')")
+      )
+      await check('git-visible-staging', () =>
+        inside(
+          id,
+          `[['guide.md','未暂存'],['staged.md','已暂存'],['partial.md','部分暂存'],['draft 设计.txt','未跟踪']].every(([path,status]) =>
+            [...document.querySelectorAll('#view .row')].some(row=>row.innerText.includes(path) && row.innerText.includes(status)))`
+        )
+      )
+      await inspectPanel(id)
+      await check('git-ready', () => inside(id, "!!document.querySelector('#view button')"))
+      await inside(id, "document.querySelector('#view button').click()")
+      await check(
+        'git-files-gate',
+        "!!document.querySelector('.perm-card') && !document.querySelector('iframe[title=\"plugin:files\"]')"
+      )
+      await click('[data-key=perm-allow]')
+      await check('git-files-preview', () =>
+        inside('files', "document.querySelector('.pv-markdown')?.textContent.includes('After')")
+      )
+      await inspectPanel('files')
     }
     if (id === 'task-notes') {
       await inside(id, "document.querySelector('#threshold').value='0'")
@@ -569,7 +822,43 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,
         inside(id, "document.querySelector('#list')?.textContent.includes('退出码 7')")
       )
     }
-    await snap(id)
+    if (id === 'task-notes') {
+      await inside(id, "document.querySelector('#ok').click()")
+      await check('task-filter', () => inside(id, "!document.querySelector('#list .failed')"))
+      await inside(id, "document.querySelector('#failed').click()")
+      await check('task-failure', () => inside(id, "!!document.querySelector('#list .failed')"))
+      ctx.backend.write(pane, "printf '\\033]133;C\\007Done\\n\\033]133;D;0\\007'\r")
+      await check('task-success', () => inside(id, "document.querySelector('#ok').innerText!=='成功 0'"))
+      await inside(id, "document.querySelector('#clear').click()")
+      await check('task-confirm', () =>
+        inside(id, "!!document.querySelector('#list .failed') && document.activeElement.id==='cancel'")
+      )
+      await snap('task-confirm')
+      await inside(
+        id,
+        "document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))"
+      )
+      await check('task-cancel', () =>
+        inside(id, "!!document.querySelector('#list .failed') && document.activeElement.id==='clear'")
+      )
+      await inside(id, "document.querySelector('#clear').click()")
+      ctx.backend.write(pane, "printf '\\033]133;C\\007Later\\n\\033]133;D;9\\007'\r")
+      await check('task-arrived', () =>
+        inside(id, "document.querySelector('#list').innerText.includes('退出码 9')")
+      )
+      await inside(id, "document.querySelector('#confirm').click()")
+      await check('task-clear-only-selection', () =>
+        inside(
+          id,
+          "document.querySelector('#list').innerText.includes('退出码 9') && !document.querySelector('#list').innerText.includes('退出码 7')"
+        )
+      )
+      await inside(id, "document.querySelector('#all').click()")
+      await check('task-keep-passed', () =>
+        inside(id, "document.querySelector('#list').innerText.includes('退出码 0')")
+      )
+    }
+    if (id !== 'git-workbench') await inspectPanel(id)
     await settings()
     await check(
       'session-' + id,

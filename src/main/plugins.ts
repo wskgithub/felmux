@@ -591,10 +591,20 @@ export class PluginRegistry {
     return this.plugins.find((p) => p.id === id)?.dir
   }
 
+  isBuiltin(id: string): boolean {
+    return this.plugins.some((p) => p.id === id && p.builtin)
+  }
+
   /** tmplug:// 合成宿主页用：插件展示元信息（name/version 内嵌进帧桥） */
   getMeta(id: string) {
     const p = this.plugins.find((x) => x.id === id)
-    return p ? { name: p.name, version: p.version, apiVersion: p.apiVersion } : undefined
+    if (!p) return
+    const decision = this.perms?.get(id, p.requestId)
+    // UI hint for optional controls. Bridge methods still check every invocation.
+    const terminal = decision && !decision.denied && !this.disabled(p)
+      ? p.permissions?.terminal?.filter(scope => !decision.omit?.includes(scope))
+      : []
+    return { name: p.name, version: p.version, apiVersion: p.apiVersion, terminal }
   }
 
   // 用户点击时再读取一次磁盘，拒绝已失效的弹窗，不能批准用户未看到的新声明。

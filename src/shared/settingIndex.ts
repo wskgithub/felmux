@@ -63,7 +63,12 @@ const entries: SettingHit[] = [
   },
   { page: 'shortcuts', label: '快捷键', aliases: 'keyboard hotkeys bindings' },
   { page: 'ssh', label: 'SSH 连接', aliases: 'remote 远程 服务器' },
-  { page: 'agents', label: '已识别的 AI Agent', aliases: 'codex claude gemini 自定义 agent' },
+  {
+    page: 'agents',
+    label: '内置 AI Agent',
+    aliases:
+      '已识别的 AI Agent detected AI agents codex claude gemini opencode codebuddy qwen aider crush iflow 自定义 agent'
+  },
   { page: 'plugins', label: '插件', aliases: 'market permissions extensions 安装 权限 扩展' },
   { page: 'about', label: '关于 Felmux', aliases: 'night cat 夜班猫' }
 ]

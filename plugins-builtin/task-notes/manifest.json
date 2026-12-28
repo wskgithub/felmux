@@ -2,8 +2,8 @@
   "apiVersion": 2,
   "id": "task-notes",
   "name": "任务通知",
-  "author": "Term Manager",
-  "version": "1.1.0",
+  "author": "Felmux",
+  "version": "1.4.0",
   "entry": "main.js",
   "description": "记录启用后完成的前台命令，按耗时提醒，不采集命令文本。",
   "panel": {
