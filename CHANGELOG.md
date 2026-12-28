@@ -5,6 +5,26 @@ All notable changes to Term Manager are documented in this file.
 
 ## Unreleased / 未发布
 
+## 1.2.0 — 2026-12-28
+
+### Project workspaces and community plugins
+
+Press `Ctrl+Shift+O` to save a project layout. Reuse it in another checkout with the same splits and relative directories. The copy leaves out startup commands and keeps your running shells intact.
+
+- Try Test Explorer, Diff Viewer and Project Tasks in **Settings → Plugins → Discover**. Inspect JUnit failures, compare files or copy a task command from package.json or a Makefile.
+- Review and revoke permissions by plugin or capability. Add an HTTPS catalog of your choice and load it on demand. Before installing, verify the signing key fingerprint with the publisher. Signed updates and rollbacks must use the same key.
+- [Plugin authors](https://github.com/wskgithub/term-manager/blob/v1.2.0/docs/plugin-sdk.md) can test in an isolated profile, sign packages and prepare a reviewed catalog. Existing unsigned local packages remain supported.
+- Global shortcuts for the palette, settings, plugins, workspaces and quitting work while a plugin input has focus.
+
+### 项目工作区与社区插件
+
+按 `Ctrl+Shift+O` 保存项目布局，换到另一个检出目录时可以复用分屏及相对路径。复制模板时会移除启动命令，原有终端进程继续运行。
+
+- 在 **设置 → 插件 → 发现** 试用测试报告、差异查看器和项目任务。可以查看 JUnit 失败详情、对比文件，或从 package.json 和 Makefile 复制任务命令。
+- 按插件或能力查找并撤销授权。可自行添加 HTTPS 插件目录，按需联网加载。首次安装签名包前，请向发布者核对密钥指纹。后续更新和回退均需使用同一密钥。
+- [插件作者](https://github.com/wskgithub/term-manager/blob/v1.2.0/docs/plugin-sdk.zh-CN.md) 可以在独立配置中调试、签名打包并生成审核目录。原有未签名本地包仍可使用。
+- 修复插件输入框获得焦点时命令面板、设置、插件、工作区和退出快捷键失效的问题。
+
 ## 1.2.0-rc.1 — 2026-12-27
 
 - First release candidate for community plugins and project workspaces. Keep palette, settings, plugin panel, workspace and quit shortcuts active in plugin frames. Verify Linux packages one at a time to reduce temporary disk usage.
@@ -45,6 +65,24 @@ All notable changes to Term Manager are documented in this file.
 - 作者可以为 API 2 包签名。首次安装请通过独立渠道核对 Ed25519 密钥指纹。已签名插件的更新和回退需要同一把密钥。卸载时密钥绑定随本地数据保留。
 - 在「发现」离线安装测试报告插件，打开 JUnit XML 或选择目录切换报告。两项授权可单独勾选，无需全局文件读取权限。
 - 原有未签名包仍可使用。签名包和文件选择接口需要 1.2，详见[开发指南](docs/plugin-sdk.zh-CN.md)。
+
+## 1.1.0 — 2026-12-28
+
+### Plugin Center
+
+Press `Ctrl+Shift+P` to open any of eight built-in panels on demand. Explore Git changes, watch logs, save command snippets, inspect system resources and task results, browse files, format JSON or convert text. Try the two offline examples in **Settings → Plugins → Discover**.
+
+- Preview a package and review its permissions. Grant selected capabilities for one session, check startup time and subscriptions, or restore the previous package while keeping local data.
+- Build API 2 plugins with the [JavaScript and TypeScript guide](https://github.com/wskgithub/term-manager/blob/v1.1.0/docs/plugin-sdk.md). The app and CLI check syntax and local module references.
+- **Upgrading from 1.0** requires a new permission review. Legacy scripts request full terminal access. Rename custom plugins that use a reserved built-in ID and update their `termManager.init` calls. To skip user plugins, quit the application and run `term-manager --safe-plugins`.
+
+### 插件中心
+
+按 `Ctrl+Shift+P` 搜索并打开八款按需加载的内置插件。可以查看 Git 改动、观察日志、保存命令片段、监控系统资源、接收任务通知、浏览文件、格式化 JSON 或转换编码。在 **设置 → 插件 → 发现** 还可试用两个离线示例。
+
+- 安装前预览插件包，逐项检查权限，也可仅授权本次运行。查看启动耗时和订阅，更新后可恢复上一版插件包并保留本地数据。
+- 参阅 [JavaScript 与 TypeScript 插件开发指南](https://github.com/wskgithub/term-manager/blob/v1.1.0/docs/plugin-sdk.zh-CN.md) 开发 API 2 插件。应用和命令行工具都会检查语法与包内模块引用。
+- **从 1.0 升级**需重新确认授权。旧版脚本会请求完整终端权限。使用内置保留 ID 的自定义插件需改名并更新 `termManager.init` 参数。如需跳过用户插件，完全退出后运行 `term-manager --safe-plugins`。
 
 ## 1.1.0-rc.4 — 2026-12-27
 

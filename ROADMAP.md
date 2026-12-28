@@ -1,6 +1,8 @@
 # Roadmap / 路线图
 
-## 1.2.0-rc.1 · Community plugins and project workflows / 社区插件与项目工作流
+## 1.2.0 · Community plugins and project workflows / 社区插件与项目工作流
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.2.0)
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
@@ -15,7 +17,9 @@ Alpha 1 works offline. A signature shows continuity of the signing key. Check it
 
 Alpha 1 离线运行。签名用于核对密钥是否一致，首次信任前请向发布者确认指纹。Alpha 2 支持手动指定 HTTPS 目录。密钥轮换仍在规划中。
 
-## 1.1.0-rc.4 · Plugin Center / 插件中心
+## 1.1.0 · Plugin Center / 插件中心
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.1.0)
 
 | Milestone | Scope / 范围 |
 | --- | --- |
