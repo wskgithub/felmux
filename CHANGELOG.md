@@ -5,6 +5,11 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-alpha.4 — 2026-12-28
+
+- 分离主进程窗口、会话生命周期及九组 IPC 处理器，检查两端通道是否匹配。
+- Separate window and session management from nine groups of IPC handlers. Verify preload requests against their handlers.
+
 ## 1.5.0-alpha.3 — 2026-12-28
 
 - 按领域划分共享定义，统一 Agent 校验，保留插件接口。

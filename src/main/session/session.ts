@@ -1,11 +1,11 @@
-import { tr } from '../shared/i18n'
+import { tr } from '../../shared/i18n'
 import { app } from 'electron'
 import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import type { PersistedSession, SessionTab, TabGroup } from '../shared/types'
+import type { PersistedSession, SessionTab, TabGroup } from '../../shared/types'
 
-export type { PersistedSession, SessionTab, TabGroup } from '../shared/types'
+export type { PersistedSession, SessionTab, TabGroup } from '../../shared/types'
 
 const SESSION_VERSION = 1
 const TITLE_MAX = 200

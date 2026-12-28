@@ -16,10 +16,34 @@ for (const file of [...files, ...sources('tests'), ...sources('tools'), 'electro
 }
 
 // 在源文件上检查静态、类型与惰性导入，打包后的树摇优化会掩盖依赖关系。
+const handlers = new Map()
+const requests = new Map()
+function checkChannel(file, node) {
+  const call = node.expression
+  if (!ts.isPropertyAccessExpression(call) || !ts.isIdentifier(call.expression)) return
+  const main = call.expression.text === 'ipcMain'
+  if (!main && call.expression.text !== 'ipcRenderer') return
+  const mode = call.name.text
+  if (!(main ? ['on', 'handle'] : ['send', 'invoke']).includes(mode)) return
+  const channel = node.arguments[0]
+  assert.ok(channel && ts.isStringLiteralLike(channel), 'Dynamic IPC channel in ' + file)
+  const key = channel.text
+  const kind = ['on', 'send'].includes(mode) ? 'send' : 'invoke'
+  const map = main ? handlers : requests
+  if (main) {
+    assert.ok(file.startsWith('src/main/ipc/'), file)
+    assert.ok(!map.has(key), 'Duplicate handler: ' + key)
+  } else {
+    assert.ok(file.startsWith('src/preload/'), file)
+    if (map.has(key)) assert.equal(map.get(key), kind, key)
+  }
+  map.set(key, kind)
+}
 function imports(file) {
   const ast = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest)
   const deps = new Set()
   function visit(node) {
+    if (ts.isCallExpression(node)) checkChannel(file, node)
     let spec
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier
     if (
@@ -71,4 +95,6 @@ function check(file) {
   done.add(file)
 }
 files.forEach(check)
-console.log('ARCHITECTURE_OK', done.size)
+assert.ok(handlers.size > 0)
+assert.deepEqual(handlers, requests, 'Preload IPC requests must match main handlers')
+console.log('ARCHITECTURE_OK', done.size, 'IPC', handlers.size)

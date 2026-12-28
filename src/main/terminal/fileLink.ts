@@ -1,4 +1,4 @@
-import { isFileLink, withoutLocation } from '../shared/fileLink'
+import { isFileLink, withoutLocation } from '../../shared/fileLink'
 import { homedir, hostname } from 'os'
 import { resolve } from 'path'
 import { fileURLToPath } from 'url'

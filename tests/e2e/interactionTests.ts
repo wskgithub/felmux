@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EventEmitter } from 'node:events'
-import type { TmuxBackend } from '../../src/main/tmux'
-import type { SettingsStore } from '../../src/main/settings'
+import type { TmuxBackend } from '../../src/main/terminal/tmux'
+import type { SettingsStore } from '../../src/main/settings/settings'
 
 export interface InteractionTest {
   backend: TmuxBackend

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { bundleDirectory, parsePackage } from './src/main/pluginPackages'
+import { bundleDirectory, parsePackage } from './src/main/plugins/pluginPackages'
 import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'

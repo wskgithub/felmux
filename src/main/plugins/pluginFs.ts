@@ -18,7 +18,7 @@ import type {
   FsStat,
   FsTextResult,
   PluginFsScope
-} from '../shared/types'
+} from '../../shared/types'
 
 // 插件 fs 通道的执行层（Tier 2 fs 权限的 gate 在这里收口）：渲染层只透传
 // 「插件 id + 操作名 + 参数」，权限判定/路径防御/大小上限全部在本模块——

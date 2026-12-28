@@ -1,7 +1,7 @@
 import { app, type BrowserWindow } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SettingsStore } from '../../../src/main/settings'
+import { SettingsStore } from '../../../src/main/settings/settings'
 import { language } from '../../../src/shared/i18n'
 import type { SuiteContext } from './context'
 import { argvFlag, delay, waitUntil, pressKey } from './helpers'

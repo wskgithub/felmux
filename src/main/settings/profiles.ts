@@ -1,9 +1,9 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { isAbsolute, join } from 'path'
-import type { Profile } from '../shared/types'
+import type { Profile } from '../../shared/types'
 
-export type { Profile } from '../shared/types'
+export type { Profile } from '../../shared/types'
 
 // 一层 Shell 类型候选（类似 Windows Terminal 的下拉：bash/zsh/fish/…），
 // 只列本机 PATH 里真实存在的。机器类连接（ssh 等）不再是内置分类，

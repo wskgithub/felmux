@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { nativeTransport, type TransportCodec } from '../../src/main/nativeTransport'
-import { TmuxBackend } from '../../src/main/tmux'
-import { PASTE } from '../../src/main/terminalModes'
+import { nativeTransport, type TransportCodec } from '../../src/main/terminal/nativeTransport'
+import { TmuxBackend } from '../../src/main/terminal/tmux'
+import { PASTE } from '../../src/main/terminal/terminalModes'
 
 // 仅替换与子进程交互的边界，逐字节检查协议、回放与定时器，不依赖操作系统的实际分包。
 function fixture(codec?: TransportCodec | null) {

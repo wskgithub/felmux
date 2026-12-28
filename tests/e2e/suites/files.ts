@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard } from 'electron'
 import { existsSync, lstatSync, symlinkSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
-import { pluginFsCall } from '../../../src/main/pluginFs'
+import { pluginFsCall } from '../../../src/main/plugins/pluginFs'
 import type { SuiteContext } from './context'
 import { delay, argvFlag, pressKey, argvHas } from './helpers'
 

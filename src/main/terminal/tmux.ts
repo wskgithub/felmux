@@ -1,7 +1,7 @@
 import { nativeTransport, type TransportCodec } from './nativeTransport'
-import { tr } from '../shared/i18n'
+import { tr } from '../../shared/i18n'
 import { replayScreen } from './replayScreen'
-import { KeyModes } from '../shared/keyModes'
+import { KeyModes } from '../../shared/keyModes'
 import { readModes, PERSISTED, ALTERNATE, PASTE } from './terminalModes'
 import { resourceSnapshot } from './resources'
 import { interactiveProfile } from './shellMarkers'
@@ -11,7 +11,7 @@ import { existsSync, readFileSync, statSync } from 'fs'
 import os from 'os'
 import { basename, join } from 'path'
 import { StringDecoder } from 'string_decoder'
-import type { Profile } from './profiles'
+import type { Profile } from '../settings/profiles'
 import type {
   BackgroundTerm,
   CommandStatus,
@@ -23,9 +23,9 @@ import type {
   TabGroup,
   TermInfo,
   UnparkedTab
-} from '../shared/types'
+} from '../../shared/types'
 
-export type { TermInfo } from '../shared/types'
+export type { TermInfo } from '../../shared/types'
 
 // 标签 = 私有 socket 服务器里的一个 window（分屏后 window 内可有多个 pane）
 interface Tab {

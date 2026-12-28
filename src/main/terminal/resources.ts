@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import type { BackgroundTerm } from '../shared/types'
+import type { BackgroundTerm } from '../../shared/types'
 
 // 仅后台列表显式请求时取一份 Linux 进程树，不读取参数或环境。
 export async function resourceSnapshot() {

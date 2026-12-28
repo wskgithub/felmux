@@ -1,9 +1,9 @@
 import { readdirSync, existsSync, mkdirSync, writeFileSync, readFileSync, lstatSync } from 'node:fs'
 import { join, basename, resolve } from 'node:path'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
-import { listing, parseIndex } from '../../src/main/pluginMarket'
-import { signingBytes } from '../../src/main/pluginSignature'
-import { PluginPackages, bundleDirectory, parsePackage, summary } from '../../src/main/pluginPackages'
+import { listing, parseIndex } from '../../src/main/plugins/pluginMarket'
+import { signingBytes } from '../../src/main/plugins/pluginSignature'
+import { PluginPackages, bundleDirectory, parsePackage, summary } from '../../src/main/plugins/pluginPackages'
 
 import { writeSdk, compile } from '../plugin-sdk/index'
 

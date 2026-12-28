@@ -5,8 +5,8 @@
 import { existsSync, readdirSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
-import agentsData from '../shared/agents.json'
-import type { AgentEntry, AppSettings, CustomAgent } from '../shared/types'
+import agentsData from '../../shared/agents.json'
+import type { AgentEntry, AppSettings, CustomAgent } from '../../shared/types'
 
 interface AgentDef {
   id: string

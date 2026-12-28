@@ -1,11 +1,11 @@
 import { app, clipboard, type BrowserWindow } from 'electron'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:https'
-import { listing } from '../../../src/main/pluginMarket'
+import { listing } from '../../../src/main/plugins/pluginMarket'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { signingBytes } from '../../../src/main/pluginSignature'
+import { signingBytes } from '../../../src/main/plugins/pluginSignature'
 import type { SuiteContext } from './context'
 import { argvFlag, delay, waitUntil, pressKey } from './helpers'
 

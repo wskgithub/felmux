@@ -1,6 +1,6 @@
-import { isLanguagePreference } from '../shared/i18n'
-import { connections } from '../shared/ssh'
-import { sanitizeKeys } from '../shared/shortcuts'
+import { isLanguagePreference } from '../../shared/i18n'
+import { connections } from '../../shared/ssh'
+import { sanitizeKeys } from '../../shared/shortcuts'
 import { app } from 'electron'
 import { execFile } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
@@ -11,13 +11,13 @@ import {
   SCROLLBACK_MIN,
   type AppSettings,
   type CustomAgent
-} from '../shared/types'
+} from '../../shared/types'
 
-export type { AppSettings, ThemeOption } from '../shared/types'
+export type { AppSettings, ThemeOption } from '../../shared/types'
 export { DEFAULT_SETTINGS }
 
-import { FONT_SIZE_MIN, FONT_SIZE_MAX } from '../shared/validation/settings'
-import { AGENT_NAME_MAX, CUSTOM_AGENTS_MAX, validAgentArgs } from '../shared/validation/agents'
+import { FONT_SIZE_MIN, FONT_SIZE_MAX } from '../../shared/validation/settings'
+import { AGENT_NAME_MAX, CUSTOM_AGENTS_MAX, validAgentArgs } from '../../shared/validation/agents'
 
 const FONT_FAMILY_MAX = 200
 const DEFAULT_PROFILE_MAX = 100

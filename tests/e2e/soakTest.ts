@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { TmuxBackend } from '../../src/main/tmux'
+import type { TmuxBackend } from '../../src/main/terminal/tmux'
 
 // Sample the same renderer and server for the entire run, with no resets between cycles.
 export async function runSoak(win: BrowserWindow, backend: TmuxBackend, active: string,

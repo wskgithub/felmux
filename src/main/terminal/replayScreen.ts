@@ -1,4 +1,4 @@
-import type { KeyModes } from '../shared/keyModes'
+import type { KeyModes } from '../../shared/keyModes'
 
 // tmux 坐标从 0 开始，CUP 从 1 开始。未保存光标时 tmux 会返回 UINT_MAX。
 function cursorPosition(y: string, x: string): string {

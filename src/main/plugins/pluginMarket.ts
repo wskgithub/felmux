@@ -1,5 +1,5 @@
 import { get } from 'node:https'
-import type { MarketItem } from '../shared/types'
+import type { MarketItem } from '../../shared/types'
 import { parsePackage } from './pluginPackages'
 
 const fields: Record<keyof MarketItem, number> = {

@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { Profile } from './profiles'
+import type { Profile } from '../settings/profiles'
 
 // 仅处理不带脚本参数的交互式配置。启动文件保留在应用目录，绝不写入用户 rc。
 const zshEnv = [

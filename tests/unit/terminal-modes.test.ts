@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readModes, ALTERNATE, FOCUS, PASTE } from '../../src/main/terminalModes'
+import { readModes, ALTERNATE, FOCUS, PASTE } from '../../src/main/terminal/terminalModes'
 
 function feed(...chunks: string[]) {
   const events: [string, string | undefined][] = []

@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { listAgents } from '../../../src/main/agents'
+import { listAgents } from '../../../src/main/settings/agents'
 import type { SuiteContext } from './context'
 import { delay, argvFlag, waitUntil, pressKey, argvHas } from './helpers'
 

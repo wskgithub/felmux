@@ -480,7 +480,7 @@ const { items } = await tm.fs.find('/home/me', 'notes')
 // basename, depth ≤6, ≤50000 walked, ≤200 results (truncated=true past the caps)
 ```
 
-Guards (all enforced main-side, in `src/main/pluginFs.ts`): paths must be absolute,
+Guards (all enforced main-side, in `src/main/plugins/pluginFs.ts`): paths must be absolute,
 NUL-free and ≤4096 chars; per-plugin in-flight concurrency ≤8 (a pathological plugin
 cannot flood the process — serialize your own calls). `write`-scope operations on an
 ungranted plugin fail the same as reads — the gate is symmetric.
@@ -582,7 +582,7 @@ described here — readable as an executable spec.
 1. **Runtime**. Each plugin runs in a sandboxed frame on its own origin and communicates with the host through `termManager`. Installations with the same ID share a `tmplug://` origin and local data. Check who published an update before installing it.
 2. **Network requests**. Only approved origins enter a plugin's CSP `connect-src`. For example, a plugin using the GitHub API can declare `https://api.github.com`. Changing the declaration requires approval again.
 3. **Terminal access**. Output can contain credentials. Input can run shell commands. Creating tabs can start configured programs. Consider the filesystem and network access of those programs before granting these capabilities.
-4. **File access**. The main process checks permissions, paths and sizes in `src/main/pluginFs.ts`. A plugin with write permission can overwrite files writable by your account.
+4. **File access**. The main process checks permissions, paths and sizes in `src/main/plugins/pluginFs.ts`. A plugin with write permission can overwrite files writable by your account.
 5. **Persistent permission decisions** reside in `plugin-permissions.json`. Denying terminal access stops script activation. API 2 plugins requesting only filesystem or network permissions can run with those capabilities blocked.
 
 ## Known limitations and roadmap

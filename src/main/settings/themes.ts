@@ -1,11 +1,11 @@
-import { tr } from '../shared/i18n'
+import { tr } from '../../shared/i18n'
 import { app } from 'electron'
 import { mkdirSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
-import type { ThemeDef } from '../shared/types'
-import { BUILTIN_THEMES, parseThemeFile } from '../shared/themes'
+import type { ThemeDef } from '../../shared/types'
+import { BUILTIN_THEMES, parseThemeFile } from '../../shared/themes'
 
-export type { ThemeDef } from '../shared/types'
+export type { ThemeDef } from '../../shared/types'
 
 // 配色方案目录加载器：themes/*.json 是纯用户内容（区别于 profiles.json 的
 // 探测回写），只读不落盘。无 fs.watch——设置页/面板打开时经 themes:list 重扫

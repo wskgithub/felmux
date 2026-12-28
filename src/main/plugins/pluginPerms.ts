@@ -3,7 +3,7 @@ import { app } from 'electron'
 import { mkdirSync, renameSync, writeFileSync } from 'fs'
 import { readPluginConfig } from './pluginConfig'
 import { join, dirname } from 'path'
-import type { PluginChoice, PluginFsScope } from '../shared/types'
+import type { PluginChoice, PluginFsScope } from '../../shared/types'
 
 // 代码级插件的权限决策存储（Tier 2）：userData/plugin-permissions.json。
 // 形态 {version:1, grants:{'<插件id>':{declared:[...], declaredFs:[...], connect:[...],

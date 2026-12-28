@@ -14,7 +14,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { join } from 'node:path'
-import type { PackagePreview, PluginIssue, PluginSummary } from '../shared/types'
+import type { PackagePreview, PluginIssue, PluginSummary } from '../../shared/types'
 
 export interface PluginBundle extends PackagePreview {
   version: string

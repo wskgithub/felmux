@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { Terminal } from '@xterm/xterm'
-import { resolveFileLink } from '../../src/main/fileLink'
+import { resolveFileLink } from '../../src/main/terminal/fileLink'
 import { fileLinks, fileTokens } from '../../src/renderer/src/fileLinks'
 
 test('local paths and OSC 8 URIs resolve without opening or reading the target', async () => {

@@ -1,4 +1,4 @@
-import { tr } from '../shared/i18n'
+import { tr } from '../../shared/i18n'
 import {
   bundleDirectory,
   directorySnapshot,
@@ -7,7 +7,7 @@ import {
   summary,
   type PluginBundle
 } from './pluginPackages'
-import type { PluginIssue } from '../shared/types'
+import type { PluginIssue } from '../../shared/types'
 import { app } from 'electron'
 import { createHash } from 'crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
@@ -21,14 +21,14 @@ import type {
   PluginPermDecision,
   Profile,
   ThemeDef
-} from '../shared/types'
-import { parseThemeFile } from '../shared/themes'
+} from '../../shared/types'
+import { parseThemeFile } from '../../shared/themes'
 import { PluginPermStore } from './pluginPerms'
 import { MAX_PLUGIN_CONNECT, validConnectOrigin } from './pluginOrigins'
 import { PluginStateStore } from './pluginState'
-import { findOnPath, validProfile } from './profiles'
+import { findOnPath, validProfile } from '../settings/profiles'
 
-export type { PluginInfo } from '../shared/types'
+export type { PluginInfo } from '../../shared/types'
 
 // The registry owns discovery, source precedence, and enablement. Official resources
 // are immutable for the lifetime of the process. User folders remain live for development.

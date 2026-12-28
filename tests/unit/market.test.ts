@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { signingBytes } from '../../src/main/pluginSignature'
-import { PluginMarket, listing } from '../../src/main/pluginMarket'
+import { signingBytes } from '../../src/main/plugins/pluginSignature'
+import { PluginMarket, listing } from '../../src/main/plugins/pluginMarket'
 
 const payload = readFileSync('catalog/focus-timer.tmplugin', 'utf8')
 const key = generateKeyPairSync('ed25519')

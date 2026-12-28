@@ -1,4 +1,4 @@
-import { KeyModes, setKeyMode } from '../shared/keyModes'
+import { KeyModes, setKeyMode } from '../../shared/keyModes'
 
 export const PASTE = 1
 export const FOCUS = 2
