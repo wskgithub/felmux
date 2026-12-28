@@ -23,7 +23,7 @@ Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，
 
 ## 1.3.0 · 多个终端一起忙，前台照常输入
 
-当前分支是 **1.3.0-rc.5**。在「设置 → 终端」里选择「仅在内存紧张时」，让闲置标签释放显示缓冲，保留正在运行的进程。默认关闭。
+在「设置 → 终端」里选择「仅在内存紧张时」，让闲置标签释放显示缓冲，保留正在运行的进程。默认关闭。
 
 后台跑测试、刷日志时，前台按键使用更短的合并窗口。大批量 tmux 输出由随包提供的 Rust 模块处理，隐藏标签减少界面更新，切回时沿用现有终端。无需安装 Rust，也无需迁移会话和插件。
 
@@ -61,7 +61,7 @@ Term Manager 是为 Linux 开发者打造的终端工作区。左边写代码，
 
 ## 在 Linux x86-64 上安装 v1.3.0
 
-[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。下列链接在 v1.3.0 发布后生效。发布前可以从当前分支构建。
+[查看 v1.3.0 发布说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.3.0)
 
 在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/SHA256SUMS)，运行
 `sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。

@@ -1,6 +1,8 @@
 # Roadmap / 路线图
 
-## 1.3.0-rc.5 · Terminal performance / 终端性能
+## 1.3.0 · Terminal performance / 终端性能
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.3.0)
 
 | Candidate | Scope / 范围 |
 | --- | --- |
@@ -10,12 +12,13 @@
 | RC4 | Hardware rendering checks, input and recovery regressions / 硬件渲染验证、输入与恢复回归 |
 | RC5 | Tab switching after scrollback, memory, first input and 24-hour soak checks / 回看后标签切换、内存、首次输入与 24 小时长测验证 |
 
-
 - Native output batches with a TypeScript fallback, shorter input waits and fewer hidden layout updates.
 - Rust 批量处理输出，保留 TypeScript 回退，缩短按键等待并减少隐藏布局更新。
 - [Reproduce the measurements](docs/testing.md) · [性能对照方法](docs/testing.zh-CN.md)
 
-## 1.2.0-rc.1 · Community plugins and project workflows / 社区插件与项目工作流
+## 1.2.0 · Community plugins and project workflows / 社区插件与项目工作流
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.2.0)
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
@@ -30,7 +33,9 @@ Alpha 1 works offline. A signature shows continuity of the signing key. Check it
 
 Alpha 1 离线运行。签名用于核对密钥是否一致，首次信任前请向发布者确认指纹。Alpha 2 支持手动指定 HTTPS 目录。密钥轮换仍在规划中。
 
-## 1.1.0-rc.4 · Plugin Center / 插件中心
+## 1.1.0 · Plugin Center / 插件中心
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.1.0)
 
 | Milestone | Scope / 范围 |
 | --- | --- |

@@ -24,7 +24,7 @@ on the same machine to reconnect to the processes still running in tmux.
 
 ## 1.3.0 · Type while your builds run
 
-This branch is **1.3.0-rc.5**. Choose **Only under memory pressure** in **Settings → Terminal** to release idle display buffers while keeping processes alive. This option is off by default.
+Choose **Only under memory pressure** in **Settings → Terminal** to release idle display buffers while keeping processes alive. This option is off by default.
 
 Interactive input uses a shorter batching window while logs stream in other panes. A bundled Rust module handles batches of tmux output. Hidden tabs skip redundant layout work and keep their live terminals. Existing sessions and plugins carry over. No Rust installation is required.
 
@@ -62,7 +62,7 @@ Browse the offline examples in **Settings → Plugins → Discover**. Review ind
 
 ## Install v1.3.0 on Linux x86-64
 
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). The links below become available when v1.3.0 is published. Until then, build from this branch.
+[Release notes and packages](https://github.com/wskgithub/term-manager/releases/tag/v1.3.0)
 
 Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.3.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
