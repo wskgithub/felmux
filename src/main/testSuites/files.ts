@@ -572,29 +572,16 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
   )
   await go(FIX)
 
-  // 9) 终端联动（真实 pane 回显）：c 发 cd（先做——带 \r 独占一条命令行）→
-  //    y 贴路径（拼接在执行后的新提示符上，与 c 不互相干扰）→ t 开新标签。
-  //    回显经 tmux 往返有时序抖动，轮询断言
+  // 9) 长路径会在终端折行，直接检查 tmux 的实际目录，避免把命令回显当成执行成功。
   const ids0 = await js<string[]>('window.__e2eIds()')
+  const inDirectory = (dir: string) => waitUntil(async () => (await backend.paneCwdOf(ids0[0])) === dir, 5000)
   await key('Home')
-  await key('c') // 选中 a-dir → cd（独立命令行）
-  const cdEcho = await waitUntil(
-    async () => await js<boolean>('window.__e2ePaneHas(0, "cd ") && window.__e2ePaneHas(0, "a-dir")'),
-    5000,
-    200
-  )
-  await pv(2) // 选中 a.txt
-  // c 兜底语义：光标在文件上 → cd 到当前浏览目录（「进入目录后把终端带过来」
-  // 的主路径，不再要求先 h 退出去选中目录）。必须在 y 之前发：y 把路径文本留
-  // 在终端输入行上，随后的 c 会拼接成非法命令（回显折行拆散子串也匹配不到）
-  // ——面板写入是盲写语义，不清理输入行。断言带闭合引号，与先前
-  // cd '…/a-dir' 的回显可区分
   await key('c')
-  const cwdEcho = await waitUntil(
-    async () => await js<boolean>(`window.__e2ePaneHas(0, ${JSON.stringify(`cd '${FIX}'`)})`),
-    5000,
-    200
-  )
+  const enteredDirectory = await inDirectory(join(FIX, 'a-dir'))
+  await pv(2) // 选中 a.txt
+  // 光标在文件上时，c 应回到浏览目录。最后再按 y，避免粘贴的路径混入命令。
+  await key('c')
+  const returnedToParent = await inDirectory(FIX)
   await key('y')
   const yankEcho = await waitUntil(
     async () =>
@@ -610,10 +597,10 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
   )
   check(
     'terminal-actions',
-    yankEcho && cdEcho && tabOpened,
-    JSON.stringify({ yankEcho, cdEcho, tabOpened, ids0: ids0.length })
+    yankEcho && enteredDirectory && tabOpened,
+    JSON.stringify({ yankEcho, enteredDirectory, tabOpened, ids0: ids0.length })
   )
-  check('cd-cwd-fallback', cwdEcho, JSON.stringify({ cwdEcho }))
+  check('cd-cwd-fallback', returnedToParent, JSON.stringify({ returnedToParent }))
 
   // 10) 文件操作：新建（a + 输入 + Enter）→ 改名（F2）→ 删除（x + y 确认），
   //     全部主进程侧核盘（写路径真实落盘、删除走回收站）。
