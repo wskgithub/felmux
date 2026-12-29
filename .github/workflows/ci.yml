@@ -99,3 +99,19 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
+      # The tag workflow verifies its own download before publishing. Exercise
+      # the same transfer on branches and PRs without creating a release.
+      - name: Download the uploaded Linux packages
+        if: github.ref_type != 'tag'
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-packages
+          path: ${{ runner.temp }}/linux-packages
+      - name: Verify downloaded packages against the tested build
+        if: github.ref_type != 'tag'
+        run: |
+          packages="$RUNNER_TEMP/linux-packages"
+          cmp dist/SHA256SUMS "$packages/SHA256SUMS"
+          node ci/check-docs.mjs --checksums "$packages/SHA256SUMS"
+          cd "$packages"
+          sha256sum --check --strict SHA256SUMS
