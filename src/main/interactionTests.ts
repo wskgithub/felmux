@@ -461,6 +461,8 @@ export async function runResilience(win: BrowserWindow, ctx: InteractionTest) {
   check('restored-status', completions === 1 && await until("!!document.querySelector('.tab.active .task-status[data-failed]')"))
   tmux('kill-server')
   check('confirmed-exit', await waitUntil(() => !backend.disconnected && !backend.windowIds().size, 6500, 100))
+  // 主进程先确认退出，渲染进程异步收到退出和连接就绪通知。
+  check('exit-visible', await until("!!document.querySelector('.tab.active.exited') && !document.querySelector('.connection-notice')"))
   await key('T')
   check('fresh-after-exit', await waitUntil(() => !!backend.describe() && backend.describe()?.socketName !== socketName &&
     backend.windowIds().size === 1, 5000, 100))
@@ -902,11 +904,14 @@ export async function runRecovery(win: BrowserWindow, ctx: InteractionTest) {
   check('project-dialog', await until("!!document.querySelector('[data-project-save]')"))
   await setProjectField('.utility-card form input','local project')
   await setProjectField('.utility-card form > input','echo SHOULD_NOT_RUN')
+  // DOM click() 不会像鼠标一样先聚焦按钮，容易漏掉禁用按钮后的焦点丢失。
+  await js("document.querySelector('[data-project-save]').focus()")
   await click('[data-project-save]')
   check('project-local',await until(`(() => {
     const w=JSON.parse(localStorage.getItem('term-manager.workspaces.v1'))[0]
     return w.name==='local project' && !w.command && w.tabs.length<=2 && w.tabs.every(t=>t.directories.every(d=>d.startsWith(${JSON.stringify(projectCopy)})))
   })()`))
+  check('project-save-focus', await until("!!document.querySelector('.utility-card [data-export]:enabled') && !!document.activeElement?.closest('.utility-card')"))
   await pressKey(win,'Escape')
   check('project-dismiss',await until("!document.querySelector('.utility-card')"))
   await config()
