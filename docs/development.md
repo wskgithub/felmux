@@ -88,7 +88,9 @@ sudo dpkg -r term-manager              # uninstall
 - The deb and rpm install `/usr/bin/felmux`. Both launch commands start the same executable and share `~/.config/term-manager/`.
 - Desktop entry `/usr/share/applications/term-manager.desktop` (Name=Felmux,
   Categories=Utility;TerminalEmulator) with hicolor icons from 16×16 to 512×512.
-  Edit [the vector mark](../build/mark.svg), then run `npm run icons` with `gdk-pixbuf-thumbnailer` and the SVG loader installed.
+  The [16 px mark](../build/mark-16.svg) aligns the strokes to the pixel grid. The 24 and 32 px icons and the settings header and navigation use the [small mark](../build/mark-small.svg) with extra padding.
+  The [standard mark](../build/mark.svg) covers 48 px and larger icons, the About page and the README.
+  After editing any SVG, run `npm run icons` with `gdk-pixbuf-thumbnailer` and the SVG loader installed.
   Commit `build/icon.png` and all sizes in `build/icons/` together. Normal builds use the checked-in icons.
 - `Depends` always includes **tmux** besides the Electron runtime libraries.
 - The Electron binary is taken directly from `node_modules/electron/dist` (`electronDist`)

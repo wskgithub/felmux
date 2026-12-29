@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>Felmux</title>
+  <rect width="24" height="24" rx="5.5" fill="#192542"/>
+  <g fill="none" stroke="#7AF5D8" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="1.6" d="M5.5 9V6.1Q5.5 4.6 6.75 5.45L10.4 8H13.6L17.25 5.45Q18.5 4.6 18.5 6.1V9"/>
+    <path stroke-width="2" d="M7 12L10.5 15.5L7 19"/>
+    <path stroke="#FFBF68" stroke-width="2" d="M13.25 19H17"/>
+  </g>
+</svg>

@@ -85,7 +85,9 @@ sudo dpkg -r term-manager              # 卸载
 - deb 和 rpm 同时提供 `/usr/bin/felmux`。新旧命令都启动同一程序，沿用 `~/.config/term-manager/`。
 - 桌面入口 `/usr/share/applications/term-manager.desktop`（Name=Felmux，
   Categories=Utility;TerminalEmulator），hicolor 图标集覆盖 16×16 至 512×512。
-  修改[矢量图标](../build/mark.svg)后，使用带 SVG 加载器的 `gdk-pixbuf-thumbnailer` 运行 `npm run icons`，
+  [16 像素版](../build/mark-16.svg)单独对齐像素网格。24、32 像素图标和设置页顶部、侧栏使用留白更大的[小尺寸版](../build/mark-small.svg)。
+  48 像素及以上图标、关于页和 README 使用[标准版](../build/mark.svg)。
+  修改任一 SVG 后，使用带 SVG 加载器的 `gdk-pixbuf-thumbnailer` 运行 `npm run icons`，
   一并提交 `build/icon.png` 和 `build/icons/` 下的各尺寸图标。常规构建直接使用已提交的图标。
 - `Depends` 除 Electron 运行库外固定含 **tmux**（后端为 tmux Control Mode）。
 - Electron 二进制直接取 `node_modules/electron/dist`（`electronDist`），不重复下载；fpm 等工具默认从上游下载，

@@ -52,6 +52,9 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## 1.4.0 — 2026-12-27
 
+- 桌面和应用内图标换用午夜蓝圆角底板、薄荷绿猫耳与琥珀色光标。小图标增加留白，16 像素版单独调整笔画间距。
+- The new desktop and in-app icons pair mint cat ears and an amber cursor with a rounded midnight blue tile. Smaller icons have more padding, with custom spacing at 16 px.
+
 - 升级八个官方插件。Git 改动可直接预览，系统监控新增趋势，片段可分类和置顶。支持日志定位与暂停滚动、JSON 树与路径复制、编码实时转换、任务结果筛选、文件导航与预览复制。插件 SDK 和新建模板提供可选的双语面板控件。
 - All eight bundled panels gain new interactions. Preview Git changes, track resource trends, pin snippets, freeze logs, copy JSON paths, convert text live, filter task results and navigate Files. The SDK and templates include optional bilingual controls.
 

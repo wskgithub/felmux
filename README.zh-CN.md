@@ -1,4 +1,4 @@
-<h1><img src="build/mark.svg" width="56" height="56" align="center" alt=""> Felmux</h1>
+<h1><img src="build/mark.svg" width="64" height="64" align="middle" alt=""> Felmux</h1>
 
 [![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)

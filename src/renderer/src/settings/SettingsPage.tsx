@@ -3,7 +3,7 @@ import { findSettings, type SectionKey, type SettingHit } from '../../../shared/
 import type { SaveState } from '../../../shared/settingsWriter'
 import './settings.css'
 import './about.css'
-import mark from '../../../../build/mark.svg'
+import smallMark from '../../../../build/mark-small.svg'
 import { SshManager } from './SshManager'
 import type { SshConnection } from '../../../shared/ssh'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -30,7 +30,7 @@ const NAV_ITEMS = [
   { key: 'agents', label: 'AI Agent', icon: BotIcon },
   { key: 'ssh', label: 'SSH 连接', icon: <Glyph path="M3 4h18v12H3zM8 20h8m-4-4v4M7 8l2 2-2 2m5 0h4" /> },
   { key: 'plugins', label: '插件', icon: PackageIcon },
-  { key: 'about', label: '关于 Felmux', icon: <img alt="" src={mark} width={21} height={21} /> }
+  { key: 'about', label: '关于 Felmux', icon: <img alt="" src={smallMark} width={21} height={21} /> }
 ] as const
 
 interface Props {
@@ -185,7 +185,7 @@ export function SettingsPage({
     >
       <div className="settings-header">
         <div className="settings-logo">
-          <img src={mark} width="24" height="24" alt="" />
+          <img src={smallMark} width="24" height="24" alt="" />
           Felmux
           <i />
         </div>
