@@ -99,7 +99,11 @@ export const PaneLayout = memo(function PaneLayout({
   // cell 尺寸估算（TermView fit 后的容器像素 ÷ cols）：布局像素换算与 window
   // 总尺寸上报的公共基准；字体变化时经 metrics 自然刷新。同一终端字体下所有
   // pane 的 cell 一致，任一 pane 的上报都更新它
-  const [cell, setCell] = useState<{ w: number; h: number } | null>(null)
+  const [cell, setCell] = useState<{
+    w: number; h: number
+    cw: number; ch: number
+    cols: number; rows: number
+  } | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   // 上次上报给 tmux 的 window 总尺寸：目标不变不重报（floor 的天然滞回之外，
   // 再挡住 cell 估算微抖）
@@ -131,8 +135,10 @@ export const PaneLayout = memo(function PaneLayout({
   // 变化都重算一次目标（防抖合并交给后端 resize 的 120ms 定时器）
   useEffect(() => {
     if (!visible || !cell || size.w <= 0 || size.h <= 0) return
-    const cols = Math.floor(size.w / cell.w)
-    const rows = Math.floor(size.h / cell.h)
+    // 满宽或满高时直接使用 FitAddon 的实测值。按上次格宽推算会把滚动条留白
+    // 也按比例缩放，导致小窗口中的 tmux 比 xterm 多一列。
+    const cols = size.w === cell.cw ? cell.cols : Math.floor(size.w / cell.w)
+    const rows = size.h === cell.ch ? cell.rows : Math.floor(size.h / cell.h)
     if (cols <= 0 || rows <= 0) return
     const prev = reportedRef.current
     if (prev && prev.cols === cols && prev.rows === rows) return
@@ -140,18 +146,20 @@ export const PaneLayout = memo(function PaneLayout({
     api.resize(tabId, cols, rows)
   }, [cell, size, tabId, visible])
 
-  // TermView 的 fit 实测上报 → cell 估算（容器像素 ÷ cols，略大于真实 cell，
-  // 余量由布局的边缘对齐吃掉）。抖动过滤：<2% 视为取整噪声不更新（字体真实
-  // 变化远大于此），否则会与 resize-window 的回推互相追逐
-  const handleMetrics = (_id: string, cols: number, rows: number, cw: number, ch: number) => {
+  // 单窗格和放大窗格跟随容器，保留每次实测网格。分屏仍需过滤取整抖动，
+  // 避免单个窗格的尺寸变化与 tmux resize-window 回推互相追逐。
+  const handleMetrics = (id: string, cols: number, rows: number, cw: number, ch: number) => {
     if (cols > 0 && rows > 0 && cw > 0 && ch > 0) {
       const w = cw / cols
       const h = ch / rows
-      setCell((prev) =>
-        !prev || Math.abs(prev.w - w) / prev.w > 0.02 || Math.abs(prev.h - h) / prev.h > 0.02
-          ? { w, h }
-          : prev
-      )
+      const full = panesRef.current.length <= 1 || panesRef.current.some((p) => p.id === id && p.zoomed)
+      setCell((prev) => {
+        if (prev && prev.cw === cw && prev.ch === ch && prev.cols === cols && prev.rows === rows) return prev
+        if (!prev || full || Math.abs(prev.w - w) / prev.w > 0.02 || Math.abs(prev.h - h) / prev.h > 0.02) {
+          return { w, h, cw, ch, cols, rows }
+        }
+        return prev
+      })
     }
   }
 

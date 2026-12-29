@@ -23,6 +23,8 @@ for suite in startup profile-refresh themes brand language search input cli work
 done
 # Fractional scrollTop rounding can swallow the first wheel tick after a full-screen program.
 run_suite --force-device-scale-factor=1.5 --e2e-scroll
+# Check that the fitted grid and tmux still agree after a fractional-scale window resize.
+run_suite --force-device-scale-factor=1.5 --e2e-splits
 run_suite --e2e-startup --saved-graphemes
 run_suite --use-angle=swiftshader --enable-unsafe-swiftshader --e2e-webgl
 run_suite --e2e-park=ui --e2e-user-data="$root/park"

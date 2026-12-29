@@ -904,9 +904,19 @@ export async function runRecovery(win: BrowserWindow, ctx: InteractionTest) {
   check('project-dialog', await until("!!document.querySelector('[data-project-save]')"))
   await setProjectField('.utility-card form input','local project')
   await setProjectField('.utility-card form > input','echo SHOULD_NOT_RUN')
-  // DOM click() 不会像鼠标一样先聚焦按钮，容易漏掉禁用按钮后的焦点丢失。
-  await js("document.querySelector('[data-project-save]').focus()")
-  await click('[data-project-save]')
+  // DOM click() 不会先聚焦按钮。通过真实鼠标事件检查保存过程中禁用按钮后的焦点。
+  const savePoint = await js<{ x: number; y: number }>(`(() => {
+    const button = document.querySelector('[data-project-save]')
+    button.scrollIntoView({ block: 'center' })
+    const rect = button.getBoundingClientRect()
+    const x = Math.round(rect.left + rect.width / 2), y = Math.round(rect.top + rect.height / 2)
+    if (button.disabled || !button.contains(document.elementFromPoint(x, y))) throw Error('project save unavailable')
+    return { x, y }
+  })()`)
+  win.webContents.sendInputEvent({ type: 'mouseMove', ...savePoint })
+  for (const type of ['mouseDown', 'mouseUp'] as const) {
+    win.webContents.sendInputEvent({ type, ...savePoint, button: 'left', clickCount: 1 })
+  }
   check('project-local',await until(`(() => {
     const w=JSON.parse(localStorage.getItem('term-manager.workspaces.v1'))[0]
     const ready = document.querySelector('.utility-card .perm-actions button')?.disabled === false &&

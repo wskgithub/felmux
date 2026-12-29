@@ -81,6 +81,35 @@ export async function runSplitsSequence(win: BrowserWindow, ctx: SuiteContext): 
   const s0 = await split()
   check('seed-single', s0.panes.length === 1 && s0.panes[0]!.cols > 40, JSON.stringify(s0.panes))
 
+  // FitAddon 调整 xterm 后，PaneLayout 应将新尺寸送给 tmux。只看 DOM 宽度会漏掉失效的 resize。
+  const [width, height] = win.getContentSize()
+  const seed = s0.panes[0]!
+  const shrink = width > 900 && height > 600
+  const checkFit = async (restore: boolean) => {
+    let detail = ''
+    const fitted = await waitUntil(
+      async () => {
+        const pane = (await split()).panes[0]
+        if (!pane?.visible || pane.id !== seed.id) return false
+        const layout = (await backend.paneIndex()).find((p) => p.id === seed.id)?.layout
+        const size = layout?.match(/^[^,]+,(\d+)x(\d+),/)
+        detail = `xterm=${pane.cols}x${pane.rows} tmux=${layout}`
+        if (!size || Number(size[1]) !== pane.cols || Number(size[2]) !== pane.rows) return false
+        if (restore) return pane.cols === seed.cols && pane.rows === seed.rows
+        return shrink
+          ? pane.cols < seed.cols && pane.rows < seed.rows
+          : pane.cols > seed.cols && pane.rows > seed.rows
+      },
+      5000,
+      100
+    )
+    check(restore ? 'fit-window-restore' : 'fit-window-resize', fitted, detail)
+  }
+  win.setContentSize(shrink ? 720 : width + 200, shrink ? 480 : height + 120)
+  await checkFit(false)
+  win.setContentSize(width, height)
+  await checkFit(true)
+
   // 1) Ctrl+Shift+D 左右分屏：2 pane、新 pane 获焦、左右几何、把手在位
   await pressKey(win, 'D', ['ctrl', 'shift'])
   const okSplitH = await waitUntil(
@@ -193,7 +222,11 @@ export async function runSplitsSequence(win: BrowserWindow, ctx: SuiteContext): 
     await pressKey(win, 'Escape')
     check(
       'keyboard-focus',
-      await js<boolean>("document.activeElement.closest('.pane-box')?.classList.contains('active')")
+      await waitUntil(
+        () => js<boolean>("document.activeElement.matches('.pane-box.active .xterm-helper-textarea')"),
+        2000,
+        50
+      )
     )
     await win.webContents.sendInputEvent({
       type: 'mouseDown',
