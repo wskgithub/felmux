@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { api } from '../app/api'
 import mark from '../../../../build/mark.svg'
 
-const project = 'https://github.com/wskgithub/term-manager'
+const project = 'https://github.com/wskgithub/felmux'
 const buildTime = () => new Date(__BUILD_INFO__.utc).toLocaleString(language())
 export const buildLabel = () => [__APP_VERSION__, __BUILD_INFO__.revision, buildTime()].join(' · ')
 const links = [

@@ -133,7 +133,7 @@ Existing declarative profiles, commands and themes use the [folder format](plugi
 
 ## Share with the community
 
-Publish the package, source and license in your repository, post the SHA-256 independently and share an [issue](https://github.com/wskgithub/term-manager/issues) describing supported versions, permissions, storage and steps to try it. For example contributions, include both UI languages and test permission denial, repeated activation and narrow panels. Author names are self-reported and hashes verify file contents. Install only trusted code. Distribution is offline, without a hosted store or automatic updates.
+Publish the package, source and license in your repository, post the SHA-256 independently and share an [issue](https://github.com/wskgithub/felmux/issues) describing supported versions, permissions, storage and steps to try it. For example contributions, include both UI languages and test permission denial, repeated activation and narrow panels. Author names are self-reported and hashes verify file contents. Install only trusted code. Distribution is offline, without a hosted store or automatic updates.
 ## Preview and submit
 
 Run `npm run plugin:dev -- "$work/my-panel"` to preview a JS folder, TypeScript project or package in a temporary profile. Open the panel from the command palette and inspect errors under Runtime. Quit and rerun after editing. The terminal prints the temporary profile and log location. Use trusted projects only. Profile isolation does not restrict host operations you grant.

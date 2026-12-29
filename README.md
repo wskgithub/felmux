@@ -1,10 +1,10 @@
 <h1><img src="build/mark.svg" width="64" height="64" align="middle" alt=""> Felmux</h1>
 
-[![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
+[![CI](https://github.com/wskgithub/felmux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/felmux/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wskgithub/felmux)](https://github.com/wskgithub/felmux/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**English** · [简体中文](README.zh-CN.md)　|　[Latest release](https://github.com/wskgithub/term-manager/releases/latest) · [User guide](docs/guide.md) · [What’s new](CHANGELOG.md)
+**English** · [简体中文](README.zh-CN.md)　|　[Latest release](https://github.com/wskgithub/felmux/releases/latest) · [User guide](docs/guide.md) · [What’s new](CHANGELOG.md)
 
 **Close the window. Keep the build running.**
 
@@ -22,11 +22,11 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-## 1.5.0-rc.3 · Take your settings with you
+## 1.5.0-rc.4 · Take your settings with you
 
 Open **Settings → About Felmux** to check the terminal connection, transport, memory and plugin status. Export preferences, preview changes on another machine and apply them when ready. Restore a local backup or queue a one-time safe start if something goes wrong.
 
-This is a release candidate. See [backup and safe start](docs/guide.md) and the [developer guide](docs/development.md).
+RC4 updates terminal sizing, restores keyboard focus after saving a project and verifies the packages downloaded from CI. See [backup and safe start](docs/guide.md) and the [developer guide](docs/development.md).
 
 ## 1.4.0 · Term Manager is now Felmux
 
@@ -38,7 +38,7 @@ Try Nightfall and Daybreak in Settings or [explore the updated Plugin Center](do
 
 ![Felmux settings with a live terminal preview](docs/screenshots/felmux-settings.png)
 
-**Upgrading from Term Manager?** The deb and rpm provide both `felmux` and `term-manager`. Your settings, plugins and tmux session identifiers stay in place. [See the release notes](https://github.com/wskgithub/term-manager/releases/tag/v1.4.0) or [explore Settings](docs/guide.md#settings).
+**Upgrading from Term Manager?** The deb and rpm provide both `felmux` and `term-manager`. Your settings, plugins and tmux session identifiers stay in place. [See the release notes](https://github.com/wskgithub/felmux/releases/tag/v1.4.0) or [explore Settings](docs/guide.md#settings).
 
 ## 1.3.0 · Type while your builds run
 
@@ -80,7 +80,7 @@ Browse the offline examples in **Settings → Plugins → Discover**. Review ind
 
 ## Install on Linux x86-64
 
-For everyday use, download a deb, rpm or AppImage and its matching `SHA256SUMS` from the [latest stable release](https://github.com/wskgithub/term-manager/releases/latest). In an empty directory run `sha256sum --check --ignore-missing SHA256SUMS`. Confirm your package reports `OK` and follow that release’s instructions. AppImage users need `tmux` installed.
+For everyday use, download a deb, rpm or AppImage and its matching `SHA256SUMS` from the [latest stable release](https://github.com/wskgithub/felmux/releases/latest). In an empty directory run `sha256sum --check --ignore-missing SHA256SUMS`. Confirm your package reports `OK` and follow that release’s instructions. AppImage users need `tmux` installed.
 
 To try this RC, follow the [build guide](docs/development.md) in a separate checkout. Run `npm ci` and `npm run dist`, then launch `dist/linux-unpacked/term-manager`. It shares settings and sessions with an installed copy. Save your work and quit the previous instance first, or use a separate user account for isolation.
 
@@ -127,5 +127,5 @@ npm run dev
 - [Themes and plugins](docs/customization.md) · [Plugin API and examples](docs/plugins.md)
 - [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Security reports](SECURITY.md)
 
-If Felmux saves you time, give the project a star or [share a workflow or bug report](https://github.com/wskgithub/term-manager/issues/new/choose).
+If Felmux saves you time, give the project a star or [share a workflow or bug report](https://github.com/wskgithub/felmux/issues/new/choose).
 The application and bundled plugins use the [MIT license](LICENSE). Community plugins have their own licenses.

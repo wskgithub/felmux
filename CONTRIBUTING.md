@@ -20,7 +20,7 @@ and create a topic branch from `master`. The following commands use Ubuntu.
 ```sh
 sudo apt update
 sudo apt install tmux fontconfig xvfb xauth xdotool weston vim htop zsh fish rpm cpio
-git clone https://github.com/wskgithub/term-manager.git
+git clone https://github.com/wskgithub/felmux.git
 cd term-manager
 npm ci
 npm run dev

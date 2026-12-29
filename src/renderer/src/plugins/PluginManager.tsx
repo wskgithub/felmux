@@ -438,7 +438,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
               className="plugin-btn"
               onClick={() =>
                 api.openExternal(
-                  'https://github.com/wskgithub/term-manager/issues?q=is%3Aissue%20%22%5BPlugin%5D%22%20in%3Atitle'
+                  'https://github.com/wskgithub/felmux/issues?q=is%3Aissue%20%22%5BPlugin%5D%22%20in%3Atitle'
                 )
               }
             >
@@ -448,7 +448,7 @@ export function PluginManager({ infos, onOpen, onChanged, runtime }: Props) {
               className="plugin-btn"
               onClick={() =>
                 api.openExternal(
-                  'https://github.com/wskgithub/term-manager/issues/new?template=share_plugin.md'
+                  'https://github.com/wskgithub/felmux/issues/new?template=share_plugin.md'
                 )
               }
             >

@@ -1,6 +1,6 @@
 # Roadmap / 路线图
 
-## 1.5.0-rc.3 · Project structure and compatibility / 代码结构与兼容性
+## 1.5.0-rc.4 · Project structure and compatibility / 代码结构与兼容性
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
@@ -13,10 +13,11 @@
 | RC 1 | Desktop regression, upgrade, package, performance and soak checks / 桌面回归、升级、打包、性能与长测 |
 | RC 2 | Agent draft protection, stale tabs, event pairing and reproducible plugin builds / 编辑保护、失效标签、事件配对和可复现插件构建 |
 | RC 3 | System health, portable preferences, recovery points and one-time safe start / 运行健康、配置迁移、恢复点和一次性安全启动 |
+| RC 4 | Terminal resize checks, workspace focus and package transfer verification / 终端缩放回归、工作区焦点与安装包传输校验 |
 
 ## 1.4.0 · Felmux user experience / Felmux 用户体验专项
 
-[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.4.0) · [Design brief and acceptance criteria / 设计与验收](docs/ux-1.4.md) · [Offline settings prototype / 离线设置原型](docs/prototypes/settings-1.4.html)
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/felmux/releases/tag/v1.4.0) · [Design brief and acceptance criteria / 设计与验收](docs/ux-1.4.md) · [Offline settings prototype / 离线设置原型](docs/prototypes/settings-1.4.html)
 
 Term Manager is now Felmux. Preview local files from terminal output, search settings in two languages and try all eight updated panels. Existing profiles, plugins and tmux sessions carry over.
 
@@ -31,7 +32,7 @@ Term Manager 更名为 Felmux。点击终端输出中的本地文件即可预览
 
 ## 1.3.0 · Terminal performance / 终端性能
 
-[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.3.0)
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/felmux/releases/tag/v1.3.0)
 
 | Candidate | Scope / 范围 |
 | --- | --- |
@@ -47,7 +48,7 @@ Term Manager 更名为 Felmux。点击终端输出中的本地文件即可预览
 
 ## 1.2.0 · Community plugins and project workflows / 社区插件与项目工作流
 
-[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.2.0)
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/felmux/releases/tag/v1.2.0)
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
@@ -64,7 +65,7 @@ Alpha 1 离线运行。签名用于核对密钥是否一致，首次信任前请
 
 ## 1.1.0 · Plugin Center / 插件中心
 
-[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.1.0)
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/felmux/releases/tag/v1.1.0)
 
 | Milestone | Scope / 范围 |
 | --- | --- |
@@ -79,7 +80,7 @@ Alpha 1 离线运行。签名用于核对密钥是否一致，首次信任前请
 
 ## 1.0.0
 
-[Release notes and packages](https://github.com/wskgithub/term-manager/releases/tag/v1.0.0) · [使用指南](docs/guide.zh-CN.md) · [User guide](docs/guide.md)
+[Release notes and packages](https://github.com/wskgithub/felmux/releases/tag/v1.0.0) · [使用指南](docs/guide.zh-CN.md) · [User guide](docs/guide.md)
 
 ## Maintenance priorities / 维护重点
 

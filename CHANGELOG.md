@@ -5,6 +5,15 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0-rc.4 — 2026-12-29
+
+- 升级终端尺寸适配组件 `@xterm/addon-fit` 到 0.11.0（[#30](https://github.com/wskgithub/felmux/pull/30)）。修复窗口缩放后 tmux 与终端显示的行列数可能相差一格的问题。
+- 同步 v1.4.0 的工作区焦点修复，鼠标保存当前项目后可直接按 Esc 关闭弹窗。更新应用和文档中的仓库链接。
+- 更新 GitHub Actions 的代码检出、Node.js 环境与安装包传输步骤（#24–#27）。分支与 PR 构建会重新下载安装包，逐一核对 SHA-256。
+- Update `@xterm/addon-fit` to 0.11.0 and fix an off-by-one difference between the visible terminal grid and tmux after resizing the window.
+- Carry over the v1.4.0 focus fix so Esc closes the workspace dialog after saving a project with the mouse. Point the app and documentation to the renamed Felmux repository.
+- Update checkout, Node.js setup and artifact transfer in GitHub Actions. Branch and pull request builds now download the uploaded packages and verify their SHA-256 checksums.
+
 ## 1.5.0-rc.3 — 2026-12-28
 
 - 新增运行健康、一次性安全启动、配置备份迁移与恢复点，支持导入前预览和撤回。

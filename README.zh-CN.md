@@ -1,10 +1,10 @@
 <h1><img src="build/mark.svg" width="64" height="64" align="middle" alt=""> Felmux</h1>
 
-[![CI](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/term-manager/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/wskgithub/term-manager)](https://github.com/wskgithub/term-manager/releases/latest)
+[![CI](https://github.com/wskgithub/felmux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/wskgithub/felmux/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wskgithub/felmux)](https://github.com/wskgithub/felmux/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-[English](README.md) · **简体中文**　|　[下载公开版](https://github.com/wskgithub/term-manager/releases/latest) · [使用指南](docs/guide.zh-CN.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · **简体中文**　|　[下载公开版](https://github.com/wskgithub/felmux/releases/latest) · [使用指南](docs/guide.zh-CN.md) · [更新日志](CHANGELOG.md)
 
 **关掉窗口，编译继续。**
 
@@ -21,11 +21,11 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 - **双手留在键盘上。** 放大窗格、拆成独立标签，或把快捷键交给终端程序处理。记不住快捷键时，按 `Ctrl+Shift+P` 搜索操作。
 - **从当前目录继续。** 浏览和预览文件、粘贴带引号的路径，或就地启动已安装的 AI 命令行工具。SSH 连接沿用系统 OpenSSH 配置。
 
-## 1.5.0-rc.3 · 换电脑时带走熟悉的设置
+## 1.5.0-rc.4 · 换电脑时带走熟悉的设置
 
 打开 **设置 → 关于 Felmux**，查看终端连接、传输引擎、内存和插件状态。导出偏好，在另一台电脑上预览差异后再应用。发生异常时可以从本机恢复点回退，或安排一次安全启动。
 
-这是候选版。参阅[备份与安全启动](docs/guide.zh-CN.md)和[开发指南](docs/development.zh-CN.md)。
+RC4 更新了终端尺寸适配组件，修复了鼠标保存项目后 Esc 无法关闭弹窗的问题，并校验从 CI 下载的安装包。参阅[备份与安全启动](docs/guide.zh-CN.md)和[开发指南](docs/development.zh-CN.md)。
 
 ## 1.4.0 · Term Manager 更名为 Felmux
 
@@ -37,7 +37,7 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 
 ![Felmux 的夜航配色与实时终端预览](docs/screenshots/felmux-nightfall.zh-CN.png)
 
-**从 Term Manager 升级？** deb 和 rpm 同时提供 `felmux` 和 `term-manager` 两个命令。原有配置、插件和 tmux 会话标识保持不变。详见[版本说明](https://github.com/wskgithub/term-manager/releases/tag/v1.4.0)和[设置指南](docs/guide.zh-CN.md#设置)。
+**从 Term Manager 升级？** deb 和 rpm 同时提供 `felmux` 和 `term-manager` 两个命令。原有配置、插件和 tmux 会话标识保持不变。详见[版本说明](https://github.com/wskgithub/felmux/releases/tag/v1.4.0)和[设置指南](docs/guide.zh-CN.md#设置)。
 
 ## 1.3.0 · 多个终端一起忙，前台照常输入
 
@@ -79,7 +79,7 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 
 ## 在 Linux x86-64 上安装
 
-日常使用请从[最新正式版](https://github.com/wskgithub/term-manager/releases/latest)下载对应的 deb、rpm 或 AppImage 和同版 `SHA256SUMS`。在空目录中运行 `sha256sum --check --ignore-missing SHA256SUMS`，确认安装包通过校验，再按该版本说明安装。AppImage 需要系统已安装 `tmux`。
+日常使用请从[最新正式版](https://github.com/wskgithub/felmux/releases/latest)下载对应的 deb、rpm 或 AppImage 和同版 `SHA256SUMS`。在空目录中运行 `sha256sum --check --ignore-missing SHA256SUMS`，确认安装包通过校验，再按该版本说明安装。AppImage 需要系统已安装 `tmux`。
 
 试用当前 RC 时，请按[构建指南](docs/development.zh-CN.md)在独立检出目录执行 `npm ci` 和 `npm run dist`。可直接运行 `dist/linux-unpacked/term-manager`。试用版与已安装版共用配置和会话，请先保存工作、退出旧实例，需要隔离时使用独立的系统账户。
 
@@ -124,5 +124,5 @@ npm run dev
 - [主题与插件](docs/customization.zh-CN.md) · [插件 API 与示例](docs/plugins.zh-CN.md)
 - [更新日志](CHANGELOG.md) · [路线图](ROADMAP.md) · [安全报告](SECURITY.md)
 
-如果 Felmux 帮你省下了时间，欢迎点个 Star，或[分享使用场景、反馈问题](https://github.com/wskgithub/term-manager/issues/new/choose)。
+如果 Felmux 帮你省下了时间，欢迎点个 Star，或[分享使用场景、反馈问题](https://github.com/wskgithub/felmux/issues/new/choose)。
 应用和内置插件采用 [MIT 许可](LICENSE)，社区插件保留各自的许可证。

@@ -18,7 +18,7 @@
 | fontconfig | 设置页用 `fc-list` 枚举等宽字体 |
 
 ```bash
-git clone https://github.com/wskgithub/term-manager.git
+git clone https://github.com/wskgithub/felmux.git
 cd term-manager
 npm ci
 ```
