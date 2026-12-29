@@ -2,11 +2,11 @@
 
 ## 1.4.0 · Felmux user experience / Felmux 用户体验专项
 
-**1.4.0 · Release validation / 发布验证** · [Design brief and acceptance criteria / 设计与验收](docs/ux-1.4.md) · [Offline settings prototype / 离线设置原型](docs/prototypes/settings-1.4.html)
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.4.0) · [Design brief and acceptance criteria / 设计与验收](docs/ux-1.4.md) · [Offline settings prototype / 离线设置原型](docs/prototypes/settings-1.4.html)
 
-Start with Settings. Carry the cat prompt, mint accent and amber cursor into navigation and previews. Keep shell output legible, existing themes intact and the 1.3 performance baseline measurable.
+Term Manager is now Felmux. Preview local files from terminal output, search settings in two languages and try all eight updated panels. Existing profiles, plugins and tmux sessions carry over.
 
-从设置页开始，把猫形提示符、薄荷绿和琥珀色光标融入导航与预览。保持终端正文清晰，保留用户配色，持续对照 1.3 的性能基线。
+Term Manager 更名为 Felmux。点击终端输出中的本地文件即可预览，设置支持双语搜索，八个内置面板都已更新。原有配置、插件和 tmux 会话继续可用。
 
 | Stage / 阶段 | Outcome / 用户能完成的事 |
 | --- | --- |
@@ -15,7 +15,9 @@ Start with Settings. Carry the cat prompt, mint accent and amber cursor into nav
 | Beta | Refine split panes, long paths, background tasks and plugin permissions / 完善分屏、长路径、后台任务与插件授权交互 |
 | RC | Verify accessibility, localization, upgrade paths and performance / 验证无障碍、中英文、旧配置升级和性能 |
 
-## 1.3.0-rc.5 · Terminal performance / 终端性能
+## 1.3.0 · Terminal performance / 终端性能
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.3.0)
 
 | Candidate | Scope / 范围 |
 | --- | --- |
@@ -25,12 +27,13 @@ Start with Settings. Carry the cat prompt, mint accent and amber cursor into nav
 | RC4 | Hardware rendering checks, input and recovery regressions / 硬件渲染验证、输入与恢复回归 |
 | RC5 | Tab switching after scrollback, memory, first input and 24-hour soak checks / 回看后标签切换、内存、首次输入与 24 小时长测验证 |
 
-
 - Native output batches with a TypeScript fallback, shorter input waits and fewer hidden layout updates.
 - Rust 批量处理输出，保留 TypeScript 回退，缩短按键等待并减少隐藏布局更新。
 - [Reproduce the measurements](docs/testing.md) · [性能对照方法](docs/testing.zh-CN.md)
 
-## 1.2.0-rc.1 · Community plugins and project workflows / 社区插件与项目工作流
+## 1.2.0 · Community plugins and project workflows / 社区插件与项目工作流
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.2.0)
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
@@ -45,7 +48,9 @@ Alpha 1 works offline. A signature shows continuity of the signing key. Check it
 
 Alpha 1 离线运行。签名用于核对密钥是否一致，首次信任前请向发布者确认指纹。Alpha 2 支持手动指定 HTTPS 目录。密钥轮换仍在规划中。
 
-## 1.1.0-rc.4 · Plugin Center / 插件中心
+## 1.1.0 · Plugin Center / 插件中心
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/term-manager/releases/tag/v1.1.0)
 
 | Milestone | Scope / 范围 |
 | --- | --- |

@@ -23,15 +23,15 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 
 ## 1.4.0 · Term Manager 更名为 Felmux
 
-当前分支是 **1.4.0**。按 `Ctrl+Shift+P`，输入 `?休眠` 或 `?idle`，回车直达空闲标签休眠。定位不会改动设置，按 `Tab` 才进入控件。按 `Ctrl+Shift+A` 可按组名或目录找回标签，即使组已折叠也能找到。
+点击终端输出中的本地文件路径，右侧**文件面板**就会打开预览。你可以边看命令输出，边查看图表、阅读 Markdown、格式化 JSON 或预览静态 HTML 报告。如果终端程序接管了鼠标，按住 `Shift` 再单击。
 
-在设置里试试夜航和晨光两套配色，也可以打开[新版插件中心](docs/screenshots/felmux-plugins.zh-CN.png)，分别查看已启用和已停用的插件。
+按 `Ctrl+Shift+P`，输入 `?休眠` 或 `?idle`，回车定位到空闲标签休眠，按 `Tab` 再修改。按 `Ctrl+Shift+A` 可按组名或目录找回标签，即使组已折叠也能找到。
+
+在设置里试试夜航和晨光两套配色，或打开[新版插件中心](docs/screenshots/felmux-plugins.zh-CN.png)，体验更新后的八个内置面板。
 
 ![Felmux 的夜航配色与实时终端预览](docs/screenshots/felmux-nightfall.zh-CN.png)
 
-本分支构建的 deb 和 rpm 增加了 `felmux` 命令。旧命令 `term-manager`、配置目录、插件和 tmux 会话标识保持不变。另见[源码运行](docs/development.zh-CN.md)和[设置指南](docs/guide.zh-CN.md#设置)。
-
-拖动分隔线，松手前就能看到窗格能容纳多少行、多少列。按 Esc 取消调整。输入命令或目录名找回后台任务，接着使用原来的终端。插件请求权限时，按 F6 进入弹窗逐项检查。
+**从 Term Manager 升级？** deb 和 rpm 同时提供 `felmux` 和 `term-manager` 两个命令。原有配置、插件和 tmux 会话标识保持不变。详见[版本说明](https://github.com/wskgithub/term-manager/releases/tag/v1.4.0)和[设置指南](docs/guide.zh-CN.md#设置)。
 
 ## 1.3.0 · 多个终端一起忙，前台照常输入
 
@@ -72,8 +72,6 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 想分享自己的工具？从[插件开发快速入门](docs/plugin-sdk.zh-CN.md)开始。
 
 ## 在 Linux x86-64 上安装 v1.4.0
-
-[查看当前公开版本](https://github.com/wskgithub/term-manager/releases/latest)。下列链接在 v1.4.0 发布后生效。发布前可以从当前分支构建。
 
 在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/SHA256SUMS)，运行
 `sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。

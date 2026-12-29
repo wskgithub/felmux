@@ -5,28 +5,35 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
-## 1.4.0 — 2026-12-27
+## 1.4.0 — 2026-12-29
 
-- 桌面和应用内图标换用午夜蓝圆角底板、薄荷绿猫耳与琥珀色光标。小图标增加留白，16 像素版单独调整笔画间距。
-- The new desktop and in-app icons pair mint cat ears and an amber cursor with a rounded midnight blue tile. Smaller icons have more padding, with custom spacing at 16 px.
+### Term Manager is now Felmux
 
-- 升级八个官方插件。Git 改动可直接预览，系统监控新增趋势，片段可分类和置顶。支持日志定位与暂停滚动、JSON 树与路径复制、编码实时转换、任务结果筛选、文件导航与预览复制。插件 SDK 和新建模板提供可选的双语面板控件。
-- All eight bundled panels gain new interactions. Preview Git changes, track resource trends, pin snippets, freeze logs, copy JSON paths, convert text live, filter task results and navigate Files. The SDK and templates include optional bilingual controls.
+Open a local file from terminal output and keep your shell in view. Felmux 1.4.0 brings a redesigned Settings page, eight updated panels and a new mint cat icon with extra space at small sizes.
 
-- 单击终端中的本地文件链接或路径，右侧文件面板会自动打开并预览目标。程序接管鼠标时可用 Shift + 单击。
-- Click local OSC 8 links and paths in the terminal to preview them in Files. Use Shift + click when a program captures the mouse.
+- **Preview a report.** Click a local path or an OSC 8 file link to open Files. Zoom images, read Markdown, format JSON and preview static HTML with scripts and external resources disabled. Hold `Shift` while clicking if a terminal program captures the mouse.
+- **Find a setting.** Press `Ctrl+Shift+P`, type `?idle` or `?休眠` and press Enter to locate idle suspension. Preview Nightfall, Daybreak and font changes. Retry or undo a failed save.
+- **Navigate a busy workspace.** Use `Ctrl+Shift+A` to find tabs in collapsed groups. Preview pane dimensions as you drag, press Esc to cancel, and search background shells by command or directory.
+- **Work with plugins.** Open changed files from Git workbench, pin snippets, pause log scrolling and explore JSON paths. Monitor resource trends, filter task results and convert text as you type. Press F6 to review a permission request with the keyboard.
+- **Desktop fixes.** Fixed startup on small Wayland displays, focus after closing a background task and accidental renames while composing text with an IME.
 
-- 右侧文件栏支持缩放图片、静态预览 HTML、阅读 Markdown 和格式化 JSON。可拖动调整预览高度，按 Enter 放大，按 Esc 返回列表。刷新保留选中的文件。
-- The Files panel now supports image zoom, static HTML, Markdown and formatted JSON. Drag to resize, press Enter to expand and Esc to return. Refresh keeps the selected file.
+**Upgrading from Term Manager** — The deb and rpm add the `felmux` command and keep `term-manager`. Your configuration, plugins and tmux session identifiers stay in place. Choose one Linux x86-64 package and verify it against `SHA256SUMS`. AppImage users need `tmux` installed.
 
-- Term Manager 更名为 **Felmux**。deb 和 rpm 增加 `felmux` 命令，保留 `term-manager`、应用标识、配置路径、插件和 tmux 会话。升级无需迁移数据。
-- 新版设置提供夜航与晨光配色、文字和终端预览、保存反馈、失败重试及撤销。在命令面板输入 `?休眠` 直达对应选项。标签和侧栏共用搜索，插件中心支持筛选。
-- 拖动分隔线预览目标行列数，按 Esc 取消。可用键盘调整尺寸。后台终端支持搜索，结束进程前需再次确认。
-- 安装前逐项显示插件权限。按 F6 进入权限请求，用 Tab 检查授权范围。改进了浅色警告、长路径、输入法和弹窗的焦点处理。
-- **Felmux** is the new name for Term Manager. The deb and rpm add the `felmux` launcher. Existing commands, app identifiers, settings, plugins and tmux sessions remain compatible.
-- Preview Nightfall, Daybreak and font changes in Settings. Retry or revert a failed save. Type `?idle` in the command palette to find suspension settings. Search tabs from either layout and filter installed plugins.
-- Preview pane dimensions while dragging a divider, press Esc to cancel or resize with the keyboard. Search background terminals and confirm before ending a process.
-- Inspect each plugin permission before installing. Press F6 to enter a permission request and Tab to review the scopes. Improved focus, IME handling, long paths and light theme warnings.
+[Installation](https://github.com/wskgithub/term-manager/blob/v1.4.0/README.md#install-v140-on-linux-x86-64) · [User guide](https://github.com/wskgithub/term-manager/blob/v1.4.0/docs/guide.md)
+
+### Term Manager 更名为 Felmux
+
+单击终端输出中的本地文件，就能在右侧查看内容，命令和结果依然留在眼前。Felmux 1.4.0 重新设计了设置页，更新了八个内置面板，并为新的薄荷绿猫耳图标单独优化了小尺寸留白。
+
+- **预览文件。** 单击本地路径或 OSC 8 文件链接，在文件面板缩放图片、阅读 Markdown、格式化 JSON 或预览静态 HTML。HTML 预览禁用脚本和外部资源。终端程序接管鼠标时，按住 `Shift` 再单击。
+- **查找设置。** 按 `Ctrl+Shift+P`，输入 `?休眠` 或 `?idle`，回车直达空闲标签休眠。设置页可以预览夜航、晨光和字体效果，保存失败时支持重试或撤销。
+- **管理工作区。** 按 `Ctrl+Shift+A` 找回折叠组内的标签。拖动分隔线时预览行列数，按 Esc 取消。后台终端可按命令或目录搜索。
+- **使用插件。** 从 Git 工作台打开改动文件，置顶常用命令，暂停日志滚动，查看 JSON 路径，跟踪资源趋势，筛选任务结果，实时转换文本。按 F6 可用键盘检查权限请求。
+- **桌面修复。** 修复小尺寸 Wayland 屏幕上的启动问题、结束后台任务后的焦点丢失，以及输入法选词时误提交重命名的问题。
+
+**从 Term Manager 升级** — deb 和 rpm 新增 `felmux` 命令，保留 `term-manager` 命令。原有配置、插件和 tmux 会话标识保持不变。请选择一个 Linux x86-64 安装包，使用 `SHA256SUMS` 校验。使用 AppImage 前请先安装 `tmux`。
+
+[安装指南](https://github.com/wskgithub/term-manager/blob/v1.4.0/README.zh-CN.md#在-linux-x86-64-上安装-v140) · [使用指南](https://github.com/wskgithub/term-manager/blob/v1.4.0/docs/guide.zh-CN.md)
 
 ## 1.4.0-alpha.2 — 2026-12-27
 
@@ -45,6 +52,28 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 - Fixed a startup crash on small fullscreen Wayland displays with client-side window decorations.
 - Felmux keeps the existing package identity, settings and sessions. The deb and rpm also install the `felmux` launcher.
 - Search Settings in English or Chinese, preview typography and colors, and try the optional Nightfall and Daybreak themes.
+
+## 1.3.0 — 2026-12-28
+
+### Keep typing while other panes stream logs
+
+Term Manager 1.3.0 starts your first local shell while the window loads. Search, settings and graphics acceleration load when needed. Existing sessions, workspaces and plugins carry over.
+
+- **Input and output.** Short keystrokes go to the shell sooner. A bundled Rust module decodes tmux output in batches, with automatic TypeScript fallback. You do not need to install Rust.
+- **Large workspaces.** Hidden panes skip redundant redraws. To let idle tabs release their display buffers when memory runs low, select **Settings → Terminal → Only under memory pressure**. This option is off by default. Shells keep running.
+- **Scrolling and focus.** Fixed the first wheel movement after leaving a full-screen app on fractional-scale displays. Keystrokes no longer reach the terminal while a dialog opens.
+
+The release candidate completed a 24-hour test with 50 plugins installed and 10 active. See the [test guide](https://github.com/wskgithub/term-manager/blob/v1.3.0/docs/testing.md) for the workloads and measurement methods.
+
+### 后台持续刷日志，前台照常输入
+
+Term Manager 1.3.0 在窗口加载时就启动首个本地 Shell，按需加载搜索、设置和图形加速。升级后可继续使用已有会话、工作区和插件。
+
+- **输入与输出。** 缩短按键等待时间，随包提供的 Rust 模块批量解码 tmux 输出。加载失败时自动切回 TypeScript，无需自行安装 Rust。
+- **多标签工作区。** 隐藏窗格减少重复重绘。可在「设置 → 终端」中选择「仅在内存紧张时」，让闲置标签按需释放显示缓冲，后台进程继续运行。此选项默认关闭。
+- **滚动与焦点。** 修复分数缩放下退出全屏程序后首次滚轮回看失效的问题，并避免打开对话框时按键误传到终端。
+
+候选版已在安装 50 个插件、同时启用 10 个插件的环境下完成 24 小时连续测试。测试场景和测量方法见[测试指南](https://github.com/wskgithub/term-manager/blob/v1.3.0/docs/testing.zh-CN.md)。
 
 ## 1.3.0-rc.5 — 2026-12-27
 
@@ -88,6 +117,26 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 - Add deterministic comparisons of both decoders and a repeatable 100-tab test with 1,000 foreground echo samples under concurrent output. Package builds now require Cargo. Installed users need no additional runtime.
 - 增加双实现差异测试和可复现的百标签压测，后台并发输出时采集 1,000 次前台回显。源码打包新增 Cargo 依赖，安装包用户无需额外安装运行库。
 
+## 1.2.0 — 2026-12-28
+
+### Project workspaces and community plugins
+
+Press `Ctrl+Shift+O` to save a project layout. Reuse it in another checkout with the same splits and relative directories. The copy leaves out startup commands and keeps your running shells intact.
+
+- Try Test Explorer, Diff Viewer and Project Tasks in **Settings → Plugins → Discover**. Inspect JUnit failures, compare files or copy a task command from package.json or a Makefile.
+- Review and revoke permissions by plugin or capability. Add an HTTPS catalog of your choice and load it on demand. Before installing, verify the signing key fingerprint with the publisher. Signed updates and rollbacks must use the same key.
+- [Plugin authors](https://github.com/wskgithub/term-manager/blob/v1.2.0/docs/plugin-sdk.md) can test in an isolated profile, sign packages and prepare a reviewed catalog. Existing unsigned local packages remain supported.
+- Global shortcuts for the palette, settings, plugins, workspaces and quitting work while a plugin input has focus.
+
+### 项目工作区与社区插件
+
+按 `Ctrl+Shift+O` 保存项目布局，换到另一个检出目录时可以复用分屏及相对路径。复制模板时会移除启动命令，原有终端进程继续运行。
+
+- 在 **设置 → 插件 → 发现** 试用测试报告、差异查看器和项目任务。可以查看 JUnit 失败详情、对比文件，或从 package.json 和 Makefile 复制任务命令。
+- 按插件或能力查找并撤销授权。可自行添加 HTTPS 插件目录，按需联网加载。首次安装签名包前，请向发布者核对密钥指纹。后续更新和回退均需使用同一密钥。
+- [插件作者](https://github.com/wskgithub/term-manager/blob/v1.2.0/docs/plugin-sdk.zh-CN.md) 可以在独立配置中调试、签名打包并生成审核目录。原有未签名本地包仍可使用。
+- 修复插件输入框获得焦点时命令面板、设置、插件、工作区和退出快捷键失效的问题。
+
 ## 1.2.0-rc.1 — 2026-12-27
 
 - First release candidate for community plugins and project workspaces. Keep palette, settings, plugin panel, workspace and quit shortcuts active in plugin frames. Verify Linux packages one at a time to reduce temporary disk usage.
@@ -128,6 +177,24 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 - 作者可以为 API 2 包签名。首次安装请通过独立渠道核对 Ed25519 密钥指纹。已签名插件的更新和回退需要同一把密钥。卸载时密钥绑定随本地数据保留。
 - 在「发现」离线安装测试报告插件，打开 JUnit XML 或选择目录切换报告。两项授权可单独勾选，无需全局文件读取权限。
 - 原有未签名包仍可使用。签名包和文件选择接口需要 1.2，详见[开发指南](docs/plugin-sdk.zh-CN.md)。
+
+## 1.1.0 — 2026-12-28
+
+### Plugin Center
+
+Press `Ctrl+Shift+P` to open any of eight built-in panels on demand. Explore Git changes, watch logs, save command snippets, inspect system resources and task results, browse files, format JSON or convert text. Try the two offline examples in **Settings → Plugins → Discover**.
+
+- Preview a package and review its permissions. Grant selected capabilities for one session, check startup time and subscriptions, or restore the previous package while keeping local data.
+- Build API 2 plugins with the [JavaScript and TypeScript guide](https://github.com/wskgithub/term-manager/blob/v1.1.0/docs/plugin-sdk.md). The app and CLI check syntax and local module references.
+- **Upgrading from 1.0** requires a new permission review. Legacy scripts request full terminal access. Rename custom plugins that use a reserved built-in ID and update their `termManager.init` calls. To skip user plugins, quit the application and run `term-manager --safe-plugins`.
+
+### 插件中心
+
+按 `Ctrl+Shift+P` 搜索并打开八款按需加载的内置插件。可以查看 Git 改动、观察日志、保存命令片段、监控系统资源、接收任务通知、浏览文件、格式化 JSON 或转换编码。在 **设置 → 插件 → 发现** 还可试用两个离线示例。
+
+- 安装前预览插件包，逐项检查权限，也可仅授权本次运行。查看启动耗时和订阅，更新后可恢复上一版插件包并保留本地数据。
+- 参阅 [JavaScript 与 TypeScript 插件开发指南](https://github.com/wskgithub/term-manager/blob/v1.1.0/docs/plugin-sdk.zh-CN.md) 开发 API 2 插件。应用和命令行工具都会检查语法与包内模块引用。
+- **从 1.0 升级**需重新确认授权。旧版脚本会请求完整终端权限。使用内置保留 ID 的自定义插件需改名并更新 `termManager.init` 参数。如需跳过用户插件，完全退出后运行 `term-manager --safe-plugins`。
 
 ## 1.1.0-rc.4 — 2026-12-27
 

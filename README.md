@@ -24,15 +24,15 @@ on the same machine to reconnect to the processes still running in tmux.
 
 ## 1.4.0 · Term Manager is now Felmux
 
-This branch builds **1.4.0**. Try `Ctrl+Shift+P`, type `?idle` or `?休眠`, then press Enter. Felmux takes you to idle suspension without changing it. Press Tab to edit. Use `Ctrl+Shift+A` to find a tab by group or directory, even in a collapsed group.
+Click a local file path in terminal output to open it in **Files**. Inspect a chart, read Markdown, format JSON or preview a static HTML report while your shell stays in view. Hold `Shift` while clicking if the terminal program handles mouse input.
 
-In Settings, preview Nightfall and Daybreak, or [explore the new Plugin Center](docs/screenshots/felmux-plugins.png) and filter installed plugins by enabled state.
+Press `Ctrl+Shift+P`, type `?idle` or `?休眠` and press Enter to find idle suspension. Press Tab to edit it. Use `Ctrl+Shift+A` to find a tab by group or directory, including tabs in collapsed groups.
+
+Try Nightfall and Daybreak in Settings or [explore the updated Plugin Center](docs/screenshots/felmux-plugins.png). All eight bundled panels have been updated.
 
 ![Felmux settings with a live terminal preview](docs/screenshots/felmux-settings.png)
 
-The deb and rpm built from this branch add the `felmux` command. Existing scripts can keep calling `term-manager`. Profile paths, plugins and tmux session identifiers stay the same. [Build from source](docs/development.md) or [explore Settings](docs/guide.md#settings).
-
-Drag a divider to preview pane dimensions. Press Esc to cancel. Search a background job by command or directory and restore its live shell. Press F6 to review a plugin request without sending keys to the shell.
+**Upgrading from Term Manager?** The deb and rpm provide both `felmux` and `term-manager`. Your settings, plugins and tmux session identifiers stay in place. [See the release notes](https://github.com/wskgithub/term-manager/releases/tag/v1.4.0) or [explore Settings](docs/guide.md#settings).
 
 ## 1.3.0 · Type while your builds run
 
@@ -73,8 +73,6 @@ Browse the offline examples in **Settings → Plugins → Discover**. Review ind
 [Build and share your own panel](docs/plugin-sdk.md).
 
 ## Install v1.4.0 on Linux x86-64
-
-[Latest public release](https://github.com/wskgithub/term-manager/releases/latest). The links below become available when v1.4.0 is published. Until then, build from this branch.
 
 Download one package and [SHA256SUMS](https://github.com/wskgithub/term-manager/releases/download/v1.4.0/SHA256SUMS) into an empty directory.
 Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
