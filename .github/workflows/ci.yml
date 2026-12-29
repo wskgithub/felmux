@@ -83,13 +83,13 @@ jobs:
         run: |
           python3 tests/performance/bench-startup.py --runs 5 --summary-file "$GITHUB_STEP_SUMMARY" \
             dist/linux-unpacked/term-manager > startup.jsonl
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-startup
           path: startup.jsonl
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-packages
           path: |
