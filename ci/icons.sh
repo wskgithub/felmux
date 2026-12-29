@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# 从同一矢量源直接渲染各个尺寸，避免逐级缩放导致小图标模糊。
+# 按目标尺寸选择矢量稿，保留小图标的留白和像素对齐。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+mkdir -p build/icons
 for size in 16 24 32 48 64 128 256 512; do
-  gdk-pixbuf-thumbnailer -s "$size" build/mark.svg "build/icons/${size}x${size}.png"
+  case "$size" in
+    16)    mark=build/mark-16.svg ;;
+    24|32) mark=build/mark-small.svg ;;
+    *)     mark=build/mark.svg ;;
+  esac
+  gdk-pixbuf-thumbnailer -s "$size" "$mark" "build/icons/${size}x${size}.png"
 done
 cp build/icons/512x512.png build/icon.png

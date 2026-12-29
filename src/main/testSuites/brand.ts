@@ -68,6 +68,10 @@ export async function runBrand(win: BrowserWindow, ctx: SuiteContext) {
     'brand',
     "document.title === 'Felmux' && document.querySelector('.settings-logo').textContent === 'Felmux'"
   )
+  await check(
+    'small-marks',
+    "document.querySelector('.settings-logo img')?.naturalWidth === 24 && document.querySelector('[data-key=nav-about] img')?.naturalWidth === 24"
+  )
   await check('saved', "!!document.querySelector('.settings-save').textContent")
   await contrast('mocha')
   await js("window.__e2eScheme('darkTheme', 'builtin/felmux/nightfall')")
@@ -160,7 +164,7 @@ export async function runBrand(win: BrowserWindow, ctx: SuiteContext) {
     'version',
     "document.querySelector('.about-info')?.textContent.includes(" +
       JSON.stringify(__APP_VERSION__) +
-      ") && document.querySelector('.brand-mark img').naturalWidth > 0"
+      ") && document.querySelector('.brand-mark img').naturalWidth === 512"
   )
   await check(
     'sky',

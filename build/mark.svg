@@ -1,23 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
-  <title>Term Manager</title>
-  <defs>
-    <linearGradient id="rim" x2=".82" y2="1">
-      <stop stop-color="#94f9dd"/>
-      <stop offset=".53" stop-color="#748de3"/>
-      <stop offset="1" stop-color="#6664bc"/>
-    </linearGradient>
-    <linearGradient id="ink" x1=".2" y1="0" x2=".72" y2="1">
-      <stop stop-color="#273960"/>
-      <stop offset=".55" stop-color="#19243f"/>
-      <stop offset="1" stop-color="#11172e"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#ink)" stroke="url(#rim)" stroke-width="3"
-    d="M7.5 79 11 18 Q12 4 25 12 L47 25 Q64 22 81 25 L103 12 Q116 4 117 18 L120.5 79 Q122 117 85 118 H43 Q6 117 7.5 79Z"/>
-  <path fill="#79ebd1" d="M20 22 37 32Q26 34 19 41Z"/>
-  <path fill="#abafff" d="M108 22 91 32Q102 34 109 41Z"/>
-  <path fill="#42c7b9" d="m31 84 19-16 10 5-20 21a7 7 0 0 1-9-10Z"/>
-  <path fill="#90ffe0" d="M31 57a7 7 0 0 1 9-11l20 18a7 7 0 0 1 0 10L45 89q5-10-3-18Z"/>
-  <rect x="65" y="82" width="34" height="13" rx="5" fill="#ffc16c"/>
-  <path fill="#ffe1a6" d="M88 43c2 11 4 13 14 15-10 2-12 4-14 15-2-11-4-13-14-15 10-2 12-4 14-15Z"/>
+  <title>Felmux · 午夜薄荷</title>
+  <rect x="2" y="2" width="124" height="124" rx="27" fill="#425477"/>
+  <rect x="3.75" y="3.75" width="120.5" height="120.5" rx="25.25" fill="#192542"/>
+  <g fill="none" stroke="#7AF5D8" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="9.5" d="M24 49V29.5Q24 20.5 31.5 25.5L52 39H76L96.5 25.5Q104 20.5 104 29.5V49"/>
+    <path stroke-width="12.5" d="M35 59L57 79L35 99"/>
+    <path stroke="#FFBF68" stroke-width="12.5" d="M68 99H94"/>
+  </g>
 </svg>

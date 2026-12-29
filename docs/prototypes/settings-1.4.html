@@ -14,7 +14,7 @@
   --text:#edf1f9; --sub:#a9b4c8; --quiet:#909db5; --line:#283140; --edge:#354155;
   --key:#80e5cc; --on:#132c29; --strong:#ffca83; --cool:#aab9ff; --tint:#1b3436;
   --field:#1b212d; --mono:'DejaVu Sans Mono','Noto Sans Mono CJK SC',monospace;
-  --brand:url('../../build/mark.svg'); --night:url('../../src/renderer/src/brand/night.svg')
+  --brand:url('../../build/mark-small.svg'); --night:url('../../src/renderer/src/brand/night.svg')
 }
 :root.light {
   color-scheme:light;
@@ -164,7 +164,7 @@ select { appearance:none; padding:0 31px 0 12px; text-overflow:ellipsis }
 .hits p { padding:15px 0; color:var(--sub) }
 :where(.hits,.row) svg { flex:none }
 .about { display:flex; align-items:center; gap:15px; padding:18px 0 }
-.about .mark { width:50px; height:50px }
+.about .mark { width:50px; height:50px; background-image:url('../../build/mark.svg') }
 strong { font-weight:600 }
 @media(max-width:1080px) {
   .B .search { width:155px }
