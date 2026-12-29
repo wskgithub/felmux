@@ -572,19 +572,16 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
   )
   await go(FIX)
 
-  // 先等 tmux 确认实际工作目录，再执行下一次 c，避免把旧提示符识别成成功。
+  // 9) 长路径会在终端折行，直接检查 tmux 的实际目录，避免把命令回显当成执行成功。
   const ids0 = await js<string[]>('window.__e2eIds()')
+  const inDirectory = (dir: string) => waitUntil(async () => (await backend.paneCwdOf(ids0[0])) === dir, 5000)
   await key('Home')
-  await key('c') // 选中 a-dir → cd（独立命令行）
-  const cdEcho = await waitUntil(
-    async () => (await backend.paneCwdOf(ids0[0])) === join(FIX, 'a-dir'),
-    5000,
-    200
-  )
-  await pv(2) // 选中 a.txt
-  // 在文件上按 c 应回到浏览目录。最后再按 y，避免粘贴的路径混入命令。
   await key('c')
-  const cwdEcho = await waitUntil(async () => (await backend.paneCwdOf(ids0[0])) === FIX, 5000, 200)
+  const enteredDirectory = await inDirectory(join(FIX, 'a-dir'))
+  await pv(2) // 选中 a.txt
+  // 光标在文件上时，c 应回到浏览目录。最后再按 y，避免粘贴的路径混入命令。
+  await key('c')
+  const returnedToParent = await inDirectory(FIX)
   await key('y')
   const yankEcho = await waitUntil(
     async () =>
@@ -600,10 +597,10 @@ export async function runFilesSequence(win: BrowserWindow, ctx: SuiteContext): P
   )
   check(
     'terminal-actions',
-    yankEcho && cdEcho && tabOpened,
-    JSON.stringify({ yankEcho, cdEcho, tabOpened, ids0: ids0.length })
+    yankEcho && enteredDirectory && tabOpened,
+    JSON.stringify({ yankEcho, enteredDirectory, tabOpened, ids0: ids0.length })
   )
-  check('cd-cwd-fallback', cwdEcho, JSON.stringify({ cwdEcho }))
+  check('cd-cwd-fallback', returnedToParent, JSON.stringify({ returnedToParent }))
 
   // 10) 文件操作：新建（a + 输入 + Enter）→ 改名（F2）→ 删除（x + y 确认），
   //     全部主进程侧核盘（写路径真实落盘、删除走回收站）。

@@ -1,5 +1,5 @@
 import { tr } from '../../../shared/i18n'
-import { useMemo, useEffect, useRef, useState } from 'react'
+import { useMemo, useLayoutEffect, useRef, useState } from 'react'
 import { api, type AppSettings, type UnparkedTab } from '../app/api'
 
 import { WorkspacePreview, selection } from './WorkspacePreview'
@@ -54,10 +54,15 @@ export function Workspaces(props: Props) {
   const [summary, setSummary] = useState('')
   const closeButton = useRef<HTMLButtonElement>(null)
   const firstPath = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    // 「跳过」和「恢复」会从结果页移除，不能让 Escape 落到 body。
-    if (!busy && (summary || error)) (firstPath.current ?? closeButton.current)?.focus()
-  }, [busy, summary, error])
+  useLayoutEffect(() => {
+    // 保存时按钮会被禁用，恢复后按钮可能被移除。保留仍有效的输入焦点，
+    // 若浏览器已把焦点移到 body，在下次按键前将它还给对话框。
+    // 快速保存可能合并 busy 的两次更新，也要在列表更新后检查焦点。
+    const active = document.activeElement
+    if (!busy && (summary || error || active === document.body || active?.matches(':disabled'))) {
+      (firstPath.current ?? closeButton.current)?.focus()
+    }
+  }, [busy, summary, error, list])
   const choose = (entry?: Workspace) => {
     exclude(new Set())
     partial.current.clear()
