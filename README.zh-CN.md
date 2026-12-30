@@ -21,11 +21,11 @@ Felmux 是为 Linux 开发者打造的终端工作区。左边写代码，右上
 - **双手留在键盘上。** 放大窗格、拆成独立标签，或把快捷键交给终端程序处理。记不住快捷键时，按 `Ctrl+Shift+P` 搜索操作。
 - **从当前目录继续。** 浏览和预览文件、粘贴带引号的路径，或就地启动已安装的 AI 命令行工具。SSH 连接沿用系统 OpenSSH 配置。
 
-## 1.5.0-rc.4 · 换电脑时带走熟悉的设置
+## 1.5.0 · 换电脑时带走熟悉的设置
 
-打开 **设置 → 关于 Felmux**，查看终端连接、传输引擎、内存和插件状态。导出偏好，在另一台电脑上预览差异后再应用。发生异常时可以从本机恢复点回退，或安排一次安全启动。
+按 `Ctrl+,` 打开 **关于 Felmux**，导出配色、快捷键和终端偏好。在新电脑上先预览差异，再确认导入。SSH 连接、历史命令和插件授权留在原机。
 
-RC4 更新了终端尺寸适配组件，修复了鼠标保存项目后 Esc 无法关闭弹窗的问题，并校验从 CI 下载的安装包。参阅[备份与安全启动](docs/guide.zh-CN.md)和[开发指南](docs/development.zh-CN.md)。
+遇到问题时，可以查看终端连接和插件状态，恢复导入前的设置，或让下次启动暂时跳过第三方插件和 GPU 加速。[了解备份与安全启动](docs/guide.zh-CN.md#运行健康备份与安全启动) · [查看全部更新](https://github.com/wskgithub/felmux/releases/tag/v1.5.0)
 
 ## 1.4.0 · Term Manager 更名为 Felmux
 
@@ -77,11 +77,20 @@ RC4 更新了终端尺寸适配组件，修复了鼠标保存项目后 Esc 无�
 在 **设置 → 插件 → 发现** 离线试装专注计时器或文本统计。按需勾选权限，用运行诊断查看耗时和订阅。更新出问题时可以预览并恢复上一版。
 想分享自己的工具？从[插件开发快速入门](docs/plugin-sdk.zh-CN.md)开始。
 
-## 在 Linux x86-64 上安装
+## 在 Linux x86-64 上安装 v1.5.0
 
-日常使用请从[最新正式版](https://github.com/wskgithub/felmux/releases/latest)下载对应的 deb、rpm 或 AppImage 和同版 `SHA256SUMS`。在空目录中运行 `sha256sum --check --ignore-missing SHA256SUMS`，确认安装包通过校验，再按该版本说明安装。AppImage 需要系统已安装 `tmux`。
+在空目录中下载一个安装包和 [SHA256SUMS](https://github.com/wskgithub/felmux/releases/download/v1.5.0/SHA256SUMS)，运行
+`sha256sum --check --ignore-missing SHA256SUMS`，确认对应安装包显示 `OK` 或「成功」。
 
-试用当前 RC 时，请按[构建指南](docs/development.zh-CN.md)在独立检出目录执行 `npm ci` 和 `npm run dist`。可直接运行 `dist/linux-unpacked/term-manager`。试用版与已安装版共用配置和会话，请先保存工作、退出旧实例，需要隔离时使用独立的系统账户。
+| 下载 | 安装或运行 |
+| --- | --- |
+| [Debian / Ubuntu（deb）](https://github.com/wskgithub/felmux/releases/download/v1.5.0/felmux_1.5.0_amd64.deb) | `sudo apt install ./felmux_1.5.0_amd64.deb` |
+| [Fedora（rpm）](https://github.com/wskgithub/felmux/releases/download/v1.5.0/felmux-1.5.0.x86_64.rpm) | `sudo dnf install ./felmux-1.5.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/felmux/releases/download/v1.5.0/Felmux-1.5.0.AppImage) | 先安装 `tmux`，再运行 `chmod +x Felmux-1.5.0.AppImage && ./Felmux-1.5.0.AppImage` |
+
+安装 v1.5.0 的 deb 或 rpm 后，从应用菜单打开 **Felmux**，也可以运行 `felmux`。
+系统没有 FUSE 时可尝试 `./Felmux-1.5.0.AppImage --appimage-extract-and-run`。
+如果系统限制 Chromium 沙箱启动，建议使用 deb 或 rpm。
 
 按 `Ctrl+,` 打开**设置 → 外观 → 界面语言**，可选择简体中文、English 或跟随系统。
 内置文件面板首次加载时会申请文件访问权限。拒绝授权后仍可使用终端，之后可在**设置 → 插件**中重新选择。

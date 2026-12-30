@@ -5,6 +5,30 @@ All notable changes to Felmux (formerly Term Manager) are documented in this fil
 
 ## Unreleased / 未发布
 
+## 1.5.0 — 2026-12-30
+
+### 换电脑时带走设置，遇到问题时可以回退
+
+按 `Ctrl+,` 打开 **关于 Felmux**，在同一页查看运行状态、备份偏好和恢复设置。
+
+- **换电脑时可以导出配色、快捷键和终端偏好**，也可以选择自定义 Agent 和本地工作区。导入前先预览差异。SSH 连接、命令历史和插件授权留在原机。备份为明文，分享前请检查路径和命令参数。
+- **排查启动问题时，可查看终端连接、传输引擎、内存和插件状态。**可以从升级、导入或编辑前的恢复点还原设置。完全退出后运行 `felmux --safe-mode`，本次启动会跳过第三方插件并关闭 GPU 加速。
+- **缩放窗口时，终端与 tmux 的行列数保持一致。**取消固定的标签可以正常拖动。编辑自定义 Agent 时保留上次有效配置。
+- **原有插件 SDK 和会话格式继续兼容。** 主进程、界面与共享契约按功能拆分。相同的 TypeScript 插件在不同目录打包时可生成一致的内容。
+
+[Linux 安装指南](https://github.com/wskgithub/felmux/blob/v1.5.0/README.zh-CN.md#在-linux-x86-64-上安装-v150) · [备份与安全启动](https://github.com/wskgithub/felmux/blob/v1.5.0/docs/guide.zh-CN.md#运行健康备份与安全启动)
+
+### Move your preferences and recover from a bad change
+
+Press `Ctrl+,` and open **About Felmux** to check the health of your workspace, back up preferences or restore settings.
+
+- **Export your colors, key bindings and terminal preferences.** Optionally include custom agents and local workspaces. Preview changes before applying them. SSH connections, command history and plugin permissions stay local. Check paths and command arguments before sharing a plain-text backup.
+- **Check terminal connections, transport, memory and plugin status.** Restore settings from before an upgrade, import or edit. Fully quit and run `felmux --safe-mode` to skip third-party plugins and GPU acceleration for one launch.
+- **Resizing the window now keeps the terminal grid aligned with tmux.** You can drag tabs again after unpinning them. Editing a custom agent preserves its last valid configuration.
+- **Existing plugins and sessions remain compatible.** The main process, UI and shared contracts are organized by feature. TypeScript plugin builds now produce consistent output across build directories.
+
+[Linux installation](https://github.com/wskgithub/felmux/blob/v1.5.0/README.md#install-v150-on-linux-x86-64) · [Backup and safe start](https://github.com/wskgithub/felmux/blob/v1.5.0/docs/guide.md#health-backup-and-safe-start) · [Full changelog](https://github.com/wskgithub/felmux/compare/v1.4.0...v1.5.0)
+
 ## 1.5.0-rc.4 — 2026-12-29
 
 - 升级终端尺寸适配组件 `@xterm/addon-fit` 到 0.11.0（[#30](https://github.com/wskgithub/felmux/pull/30)）。修复窗口缩放后 tmux 与终端显示的行列数可能相差一格的问题。

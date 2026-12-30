@@ -22,11 +22,11 @@ on the same machine to reconnect to the processes still running in tmux.
 - **Work from the keyboard.** Zoom a pane, move it to a new tab or send shortcuts through to a terminal app. Use `Ctrl+Shift+P` to find an action.
 - **Stay in the right directory.** Browse and preview files, paste a quoted path or launch an installed AI CLI in the active directory. SSH connections use your system OpenSSH configuration.
 
-## 1.5.0-rc.4 · Take your settings with you
+## 1.5.0 · Take your settings with you
 
-Open **Settings → About Felmux** to check the terminal connection, transport, memory and plugin status. Export preferences, preview changes on another machine and apply them when ready. Restore a local backup or queue a one-time safe start if something goes wrong.
+Press `Ctrl+,` and open **About Felmux** to export your colors, keyboard shortcuts and terminal preferences. Preview the changes on your new machine before applying them. SSH connections, command history and plugin permissions stay on the original machine.
 
-RC4 updates terminal sizing, restores keyboard focus after saving a project and verifies the packages downloaded from CI. See [backup and safe start](docs/guide.md) and the [developer guide](docs/development.md).
+If something goes wrong, check terminal and plugin status, restore your previous settings or skip third-party plugins and GPU acceleration for one launch. [Explore backup and safe start](docs/guide.md#health-backup-and-safe-start) · [See all changes](https://github.com/wskgithub/felmux/releases/tag/v1.5.0)
 
 ## 1.4.0 · Term Manager is now Felmux
 
@@ -78,11 +78,20 @@ Press `Ctrl+Shift+P` and type a plugin name. All eight bundled panels load on de
 Browse the offline examples in **Settings → Plugins → Discover**. Review individual permissions, inspect startup times and subscriptions, or roll back a package update.
 [Build and share your own panel](docs/plugin-sdk.md).
 
-## Install on Linux x86-64
+## Install v1.5.0 on Linux x86-64
 
-For everyday use, download a deb, rpm or AppImage and its matching `SHA256SUMS` from the [latest stable release](https://github.com/wskgithub/felmux/releases/latest). In an empty directory run `sha256sum --check --ignore-missing SHA256SUMS`. Confirm your package reports `OK` and follow that release’s instructions. AppImage users need `tmux` installed.
+Download one package and [SHA256SUMS](https://github.com/wskgithub/felmux/releases/download/v1.5.0/SHA256SUMS) into an empty directory.
+Run `sha256sum --check --ignore-missing SHA256SUMS` there. Confirm that your package reports `OK`.
 
-To try this RC, follow the [build guide](docs/development.md) in a separate checkout. Run `npm ci` and `npm run dist`, then launch `dist/linux-unpacked/term-manager`. It shares settings and sessions with an installed copy. Save your work and quit the previous instance first, or use a separate user account for isolation.
+| Download | Install or run |
+| --- | --- |
+| [Debian / Ubuntu (.deb)](https://github.com/wskgithub/felmux/releases/download/v1.5.0/felmux_1.5.0_amd64.deb) | `sudo apt install ./felmux_1.5.0_amd64.deb` |
+| [Fedora (.rpm)](https://github.com/wskgithub/felmux/releases/download/v1.5.0/felmux-1.5.0.x86_64.rpm) | `sudo dnf install ./felmux-1.5.0.x86_64.rpm` |
+| [AppImage](https://github.com/wskgithub/felmux/releases/download/v1.5.0/Felmux-1.5.0.AppImage) | Install `tmux` first, then run `chmod +x Felmux-1.5.0.AppImage && ./Felmux-1.5.0.AppImage` |
+
+Launch **Felmux** from the desktop or run `felmux` after installing a deb or rpm.
+Without FUSE, try `./Felmux-1.5.0.AppImage --appimage-extract-and-run`.
+If the desktop blocks the Chromium sandbox, use the native package.
 
 Press `Ctrl+,` and choose **Appearance → Language** to switch between English, 简体中文 and System.
 The bundled Files panel asks for file access on first use. You can decline and still use the terminal.

@@ -1,6 +1,8 @@
 # Roadmap / 路线图
 
-## 1.5.0-rc.4 · Project structure and compatibility / 代码结构与兼容性
+## 1.5.0 · Project structure and compatibility / 代码结构与兼容性
+
+[Release notes and packages / 更新说明与安装包](https://github.com/wskgithub/felmux/releases/tag/v1.5.0) · [Health, backup and safe start](docs/guide.md#health-backup-and-safe-start) · [运行健康、备份与安全启动](docs/guide.zh-CN.md#运行健康备份与安全启动)
 
 | Stage / 阶段 | Scope / 范围 |
 | --- | --- |
