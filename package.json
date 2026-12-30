@@ -150,7 +150,7 @@
     "@typescript-eslint/parser": "^8.77.0",
     "@vitejs/plugin-react": "^5.2.0",
     "acorn": "^8.19.2",
-    "electron": "^44.13.3",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "esbuild": "^0.25.12",
